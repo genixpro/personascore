@@ -7,6 +7,7 @@ from typing import Literal
 from personascore.general.backend.billing.catalog import PREMIUM, RESEARCH, STANDARD, VERSION
 from personascore.general.backend.billing.judge_refresh import custom_price, published_prices
 from personascore.general.backend.config import STANDARD_PANEL, Settings
+from personascore.general.backend.llm.features import feature_issues, missing_setting
 from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.wallet import BillingConflictError, Quote, Tier
@@ -16,6 +17,24 @@ from personascore.ontology.backend.stored import now
 
 Action = Literal["score", "research", "optimize"]
 """What a quote prices: a page's score, a persona's research, or an optimization's gradings."""
+
+
+def _require_provider(settings: Settings, action: Action, model: str, judge: JudgeConfiguration | None) -> None:
+    """Check the actual model pinned to the work before reserving a balance."""
+    if settings.deployment_preset not in ("local", "self-hosted"):
+        return
+    if judge:
+        for entry in judge.models:
+            _require_provider(settings, action, entry.model, None)
+        return
+    features = feature_issues(settings, grade=model)
+    issue = (
+        missing_setting(settings, model)
+        if action == "optimize"
+        else features["research" if action == "research" else "scoring"]
+    )
+    if issue:
+        raise BillingConflictError(f"Configure {issue} before starting this work.")
 
 
 async def offer(
@@ -39,7 +58,7 @@ async def offer(
     if judge_id is not None and (action != "score" or tier != "standard"):
         raise BillingConflictError("Choose a Judge for standard scorecard grading.")
     wallet = await store.wallet.open(scope.org)
-    free = action == "research" and wallet.free_available
+    free = settings.billing_mode == "prepaid" and action == "research" and wallet.free_available
     unit = (0 if free else RESEARCH) if action == "research" else (PREMIUM if tier == "premium" else STANDARD)
     ids = sorted(scorecard_ids or [])
     standard = action == "score" and tier == "standard"
@@ -59,6 +78,11 @@ async def offer(
         except ValueError as exc:
             raise BillingConflictError(str(exc)) from exc
         judge = saved.config
+    model = settings.standard_model if standard else settings.model_analysis
+    model = (settings.premium_model or model) if tier == "premium" else model
+    _require_provider(settings, action, model, judge)
+    if settings.billing_mode == "unmetered":
+        unit = Decimal(0)
     if action == "research":
         maximum = unit
     elif action == "optimize":
@@ -67,7 +91,6 @@ async def offer(
         maximum = unit * len(ids)
     else:
         maximum = unit * len(ids) * settings.grade_repeats
-    model = STANDARD_PANEL if standard else settings.model_analysis
     quote = Quote(
         id=new_id("job"),
         org_id=scope.org_id,
@@ -86,7 +109,7 @@ async def offer(
         judge_name=saved.name if saved else ("Standard" if standard else None),
         judge_revision=saved.revision if saved else None,
         price_version=version,
-        model=saved.name if saved else ((settings.premium_model or model) if tier == "premium" else model),
+        model=saved.name if saved else model,
         effort=settings.premium_effort if tier == "premium" else settings.effort_analysis,
         maximum=Decimal(maximum),
         expires=now() + timedelta(minutes=10),
@@ -129,6 +152,8 @@ async def reserve(
     quote = _require_terms(quote, action, subject, tier, scorecard_ids, gradings=gradings)
     if (judge_id is not None and quote.judge is None) or quote.judge_id != (None if judge_id == "standard" else judge_id):
         raise BillingConflictError("Choose the Judge on the quote.")
+
+    _require_provider(settings, action, quote.model, quote.judge)
     await store.wallet.post(
         scope.org, quote.id, "reserve", -quote.maximum, project_id=scope.project_id, free_change=-int(quote.free)
     )

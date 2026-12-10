@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api", tags=["billing"])
 class WalletOut(BaseModel):
     """Balance, price book and a cursor-addressable page of history."""
 
+    billing_mode: str = Field(default="prepaid", description="Workspace credit policy.")
     balance: float = Field(description="Currently available scores.")
     free_research: bool = Field(description="Whether one free research run remains.")
     owner: bool = Field(description="Whether the current user can purchase scores.")
@@ -52,11 +53,12 @@ async def wallet(
     history = await activity(store, access.scope, before=before)
     payment = await store.wallet.get(access.scope, purchase) if purchase else None
     return WalletOut(
+        billing_mode=settings.billing_mode,
         balance=float(latest.balance),
         free_research=latest.free_available,
         owner=access.membership.role == "owner",
-        packs=PACKS,
-        checkout_mode=settings.checkout_mode,
+        packs=PACKS if settings.billing_mode == "prepaid" else [],
+        checkout_mode=settings.checkout_mode if settings.billing_mode == "prepaid" else "disabled",
         history=history,
         confirmed=bool(payment and payment.kind == "purchase"),
     )
@@ -83,6 +85,9 @@ class QuoteOut(BaseModel):
 
     id: str = Field(description="Single-use quote id.")
     maximum: float = Field(description="Maximum charge in scores.")
+    billing_mode: str = Field(default="prepaid", description="Workspace credit policy.")
+    model: str | None = Field(default=None, description="Grading model or panel pinned for this quote.")
+    repeats: int | None = Field(default=None, description="Minimum requested samples per selected card.")
     standard_scores: int | None = Field(description="Standard total for these cards, or null for research.")
     premium_scores: int | None = Field(description="Premium total for these cards, or null for research.")
     shortfall: float = Field(description="Additional scores needed.")
@@ -122,9 +127,13 @@ async def quote(
         store, settings, scope, body.action, subject, tier=body.tier, scorecard_ids=ids, judge_id=body.judge_id
     )
     balance = await store.wallet.open(scope.org)
+    scale = int(settings.billing_mode == "prepaid")
     return QuoteOut(
-        standard_scores=len(ids) * STANDARD if body.action == "score" else None,
-        premium_scores=len(ids) * settings.grade_repeats * PREMIUM if body.action == "score" else None,
+        billing_mode=settings.billing_mode,
+        model=result.model,
+        repeats=result.repeats,
+        standard_scores=len(ids) * scale * STANDARD if body.action == "score" else None,
+        premium_scores=len(ids) * scale * settings.grade_repeats * PREMIUM if body.action == "score" else None,
         id=result.id,
         maximum=float(result.maximum),
         shortfall=float(max(0, result.maximum - balance.balance)),
@@ -159,7 +168,7 @@ async def checkout(
     if not pack:
         raise HTTPException(422, "Unknown score pack.")
     mode = settings.checkout_mode
-    if mode == "disabled":
+    if mode == "disabled" or settings.billing_mode == "unmetered":
         raise HTTPException(503, "Score purchases are unavailable.")
     live = mode == "live"
     # Preserve the sandbox key for existing retries. An old client request must create a separate live intent.

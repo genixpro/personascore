@@ -1634,6 +1634,12 @@ export interface QuoteOut {
   id: string;
   /** Maximum charge in scores. */
   maximum: number;
+  /** Workspace credit policy. */
+  billing_mode?: string;
+  /** Grading model or panel pinned for this quote. */
+  model?: string | null;
+  /** Minimum requested samples per selected card. */
+  repeats?: number | null;
   /** Standard total for these cards, or null for research. */
   standard_scores: number | null;
   /** Premium total for these cards, or null for research. */
@@ -2100,6 +2106,8 @@ export type Viewport = "desktop" | "phone";
 
 /** Balance, price book and a cursor-addressable page of history. */
 export interface WalletOut {
+  /** Workspace credit policy. */
+  billing_mode?: string;
   /** Currently available scores. */
   balance: number;
   /** Whether one free research run remains. */

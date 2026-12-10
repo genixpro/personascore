@@ -116,3 +116,14 @@ async def test_archived_scorecards_cannot_be_graded():
             await grade_document(llm, Settings(), [card], pdf=b"", source="sample.pdf")
     finally:
         await llm.aclose()
+
+
+async def test_cli_checks_the_compatible_endpoint_before_sending_evidence():
+    card = CardContent(name="Local", criteria=template_criteria(CardTemplate.first_impression))
+    settings = Settings(deployment_preset="local", model_grade="compatible:judge", compatible_base_url="http://localhost")
+    llm, _ = replying()
+    try:
+        with pytest.raises(ValueError, match="COMPATIBLE_PDF_INPUT"):
+            await grade_document(llm, settings, [card], pdf=b"", source="sample.pdf")
+    finally:
+        await llm.aclose()

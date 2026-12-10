@@ -48,7 +48,7 @@ class JudgeLibrary(BaseModel):
 async def _library(store: Store, scope: OrgScope, settings: Settings, owner: bool) -> JudgeLibrary:
     version, book = await published_prices(store)
     standard = JudgeConfiguration.standard(settings)
-    items = [JudgeView(id="standard", name="Standard", config=standard, scores=1)]
+    items = [JudgeView(id="standard", name="Standard", config=standard, scores=int(settings.billing_mode == "prepaid"))]
     # Display existing Judges even when their configuration can no longer be quoted.
     for saved in await store.judges.list(scope):
         try:
@@ -58,6 +58,10 @@ async def _library(store: Store, scope: OrgScope, settings: Settings, owner: boo
         items.append(JudgeView(id=saved.id, name=saved.name, config=saved.config, revision=saved.revision, scores=scores))
     allowed = settings.judge_models if settings.judge_models is not None else book.profiles
     models = {k: list(v) for k, v in book.profiles.items() if k in allowed}
+    # Self-hosted installations can expose model identifiers outside the hosted benchmark catalog.
+    if settings.deployment_preset in ("local", "self-hosted"):
+        choices = settings.judge_models if settings.judge_models is not None else [entry.model for entry in standard.models]
+        models = {name: models.get(name, [settings.effort_analysis]) for name in choices}
     return JudgeLibrary(judges=items, models=models, version=version, owner=owner)
 
 

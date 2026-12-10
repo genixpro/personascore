@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from personascore.general.backend.config import SAMPLES_PER_MODEL, STANDARD_MODELS, ModelEffort, Settings
+from personascore.general.backend.config import SAMPLES_PER_MODEL, STANDARD_MODELS, STANDARD_PANEL, ModelEffort, Settings
 
 
 class JudgeModel(BaseModel):
@@ -27,12 +27,18 @@ class JudgeConfiguration(BaseModel):
     @classmethod
     def standard(cls, settings: Settings) -> JudgeConfiguration:
         """Resolve the legacy panel's effective provider-specific settings."""
+        if settings.standard_model != STANDARD_PANEL:
+            single = JudgeModel(
+                model=settings.standard_model, effort=settings.effort_analysis, repeats=settings.grade_repeats
+            )
+            return cls(models=(single,), criteria_per_call=settings.grading_criteria_per_call)
         return cls.standard_terms(settings.effort_analysis, settings.grading_criteria_per_call)
 
     @classmethod
     def standard_terms(cls, reasoning: ModelEffort, criteria_per_call: int) -> JudgeConfiguration:
         """Reconstruct historical Standard using only the terms persisted on that run."""
         models: list[JudgeModel] = []
+        # Keep each hosted panel member's effective reasoning setting in its recorded slot.
         for name in STANDARD_MODELS:
             effort = reasoning
             if name == "gpt-6-luna":

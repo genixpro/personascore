@@ -121,7 +121,9 @@ export function BillingScreen() {
       {heading}
       {/* The balance leads, as the view's one featured surface, with the packs that top it up beside it. In the
           cart (a shortfall sent the person here) the packs are the whole screen. */}
-      {cart ? (
+      {wallet.billing_mode === "unmetered" ? (
+        <Text>This installation uses your configured provider.</Text>
+      ) : cart ? (
         packs
       ) : (
         <Columns layout="1:2" collapse="md">

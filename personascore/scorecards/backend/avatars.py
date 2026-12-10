@@ -28,6 +28,7 @@ from pydantic_ai import Agent, BinaryImage, NativeOutput
 
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.llm.artwork import thumbnail_data
+from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
@@ -160,6 +161,8 @@ async def request_avatar(store: Store, settings: Settings, card: Scorecard, uid:
     Raises JobRefusedError when the card already has an avatar, one is being drawn or requested, or the workspace
     has started the day's avatars. Starts for one card are serialized, so two tabs opening Scoring share one job.
     """
+    if issue := feature_issues(settings)["artwork"]:
+        raise JobRefusedError(f"Configure {issue} for artwork.")
     async with store.leases.hold(f"scorecard_avatar_start:{card.lineage}") as held:
         if held is None:
             raise JobRefusedError("This scorecard's avatar is already being requested.")

@@ -287,3 +287,12 @@ async def test_final_structural_failure_uses_previous_complete_round(store, proj
     assert saved.calibration.delivered_round == 9
     assert saved.criteria[0].question == "Price visibility"
     assert saved.calibration.attempts[9].issues
+
+
+@pytest.mark.component
+@pytest.mark.mongo
+async def test_self_hosted_calibration_requires_an_embedding_provider_before_queueing(store: Store, project: Project):
+    settings = Settings(deployment_preset="local", model_embedding="anthropic:text-only")
+    with pytest.raises(JobRefusedError, match="MODEL_EMBEDDING"):
+        await start_draft(store, settings, project, USER_ID, REQUEST)
+    assert await store.jobs.count(project.scope) == 0

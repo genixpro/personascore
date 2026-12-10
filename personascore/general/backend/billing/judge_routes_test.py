@@ -44,3 +44,20 @@ async def test_deployment_model_selection_controls_edits_and_new_quotes(store, p
         assert set(catalog["models"]) == {"gpt-6-luna"}
         config = {"models": [{"model": "claude-haiku-5-5", "repeats": 1, "effort": "medium"}], "criteria_per_call": 1}
         assert (await client.post(path + "/preview", json=config)).status_code == 422
+
+
+async def test_self_hosted_judge_library_offers_the_configured_model_at_zero_credits(store, project, monkeypatch):
+    from personascore.general.backend.config import Settings
+
+    settings = Settings(
+        deployment_preset="local", auth_mode="local", model_grade="openai:operator-model", openai_api_key="offline"
+    )
+    async with api_client(store, monkeypatch, settings=settings) as client:
+        path = f"/api/orgs/{ORG_ID}/judges"
+        catalog = (await client.get(path)).json()
+        assert set(catalog["models"]) == {settings.model_grade}
+        assert catalog["judges"][0]["scores"] == 0
+        config = catalog["judges"][0]["config"]
+        assert (await client.post(path + "/preview", json=config)).json() == 0
+        config["models"][0]["model"] = "openai:unconfigured"
+        assert (await client.post(path + "/preview", json=config)).status_code == 422

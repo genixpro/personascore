@@ -255,3 +255,28 @@ async def test_standard_judge_cannot_be_substituted_for_other_quote_terms(store,
     terms = await offer(store, SETTINGS, SCOPE, action, "subject", tier=tier)
     with pytest.raises(BillingConflictError, match="Judge"):
         await reserve(store, SETTINGS, SCOPE, action, "subject", tier=tier, judge_id="standard", quote_id=terms.id)
+
+
+async def test_self_hosted_standard_quote_pins_one_judge_and_needs_no_credits(store, project):
+    settings = Settings.model_validate(
+        {"deployment_preset": "local", "model_analysis": "openai:my-judge", "openai_api_key": "offline"}
+    )
+    terms = await offer(store, settings, SCOPE, "score", project.product.url, scorecard_ids=["card_a"])
+    assert (terms.model, terms.repeats, terms.maximum) == ("openai:my-judge", settings.grade_repeats, 0)
+    terms = await reserve(
+        store, settings, SCOPE, "score", project.product.url, tier="standard", quote_id=terms.id, scorecard_ids=["card_a"]
+    )
+    assert terms.judge and [entry.model for entry in terms.judge.models] == ["openai:my-judge"]
+    assert terms.unit == 0
+    with pytest.raises(BillingConflictError, match="already been used"):
+        await reserve(
+            store,
+            settings,
+            SCOPE,
+            "score",
+            project.product.url,
+            tier="standard",
+            quote_id=terms.id,
+            scorecard_ids=["card_a"],
+        )
+    assert (await store.wallet.open(SCOPE.org)).balance == 8

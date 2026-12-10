@@ -12,6 +12,7 @@ from pydantic_ai import Agent, BinaryImage, NativeOutput
 
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.llm.artwork import thumbnail_data
+from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
@@ -67,6 +68,8 @@ illustrator: Agent[CallInfo, BinaryImage] = Agent(
 
 async def request_character(store: Store, settings: Settings, persona: Persona, uid: str) -> Job:
     """Serialize starts for the same persona so duplicate clicks and import retries share a single generation."""
+    if issue := feature_issues(settings)["artwork"]:
+        raise JobRefusedError(f"Configure {issue} for artwork.")
     async with store.leases.hold(f"character-start:{persona.id}") as held:
         if held is None:
             raise JobRefusedError("Character generation is already starting.")

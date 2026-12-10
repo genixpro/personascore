@@ -21,6 +21,7 @@ from pydantic_ai.exceptions import AgentRunError
 
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.llm.errors import ModelUnavailable
+from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
 from personascore.general.backend.store import Store
@@ -43,7 +44,7 @@ from personascore.general.backend.store.scorecards import (
 )
 from personascore.general.backend.store.suggestions import ScorecardDraft
 from personascore.general.backend.work import task
-from personascore.general.backend.work.jobs import JobProgress, run_job, start_job
+from personascore.general.backend.work.jobs import JobProgress, JobRefusedError, run_job, start_job
 from personascore.ontology.backend.demographics import scorecard_demographics
 from personascore.ontology.backend.enums import CardTemplate, ClaimKind, JobKind, ScorecardSourceKind
 from personascore.ontology.backend.ids import ScorecardId, new_id
@@ -255,6 +256,8 @@ async def start_draft(
     Raises JobRefusedError when one is already at work on this draft, or the organization has used the day's
     proposals.
     """
+    if issue := feature_issues(settings)["calibration"]:
+        raise JobRefusedError(f"Configure {issue} for calibration.")
     return await start_job(
         store,
         project.scope,

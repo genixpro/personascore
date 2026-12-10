@@ -100,3 +100,10 @@ it("keeps the screen's title when the wallet cannot be loaded", async () => {
   expect(await screen.findByText("Billing could not be loaded")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1, name: "Workspace billing" })).toBeTruthy();
 });
+
+it("explains operator-funded model usage in an unmetered workspace", async () => {
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, billing_mode: "unmetered" }) });
+  await renderScreens(workspaceScreens, "/o/org_1/billing");
+  expect(await screen.findByText("This installation uses your configured provider.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Buy scores" })).toBeNull();
+});

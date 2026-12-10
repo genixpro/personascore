@@ -52,7 +52,8 @@ export function QuotedAction({ project, request, label, variant = "pri", confirm
     );
   return (
     <>
-      {typeof terms.standard_scores === "number" && (
+      {terms.billing_mode === "unmetered" && <Text>This action uses your configured provider.</Text>}
+      {terms.billing_mode !== "unmetered" && typeof terms.standard_scores === "number" && (
         <Text>
           Standard · {terms.standard_scores} scores. Premium · {terms.premium_scores} scores.
         </Text>
@@ -69,11 +70,13 @@ export function QuotedAction({ project, request, label, variant = "pri", confirm
         </>
       ) : (
         <Button type="button" variant={variant} isPending={start.isPending} onPress={() => start.mutate(terms.id)}>
-          {terms.maximum === 0
-            ? confirmLabel
-              ? `${confirmLabel} · Free`
-              : "Start free persona research"
-            : `${confirmLabel ?? "Confirm"} · ${terms.maximum} scores`}
+          {terms.billing_mode === "unmetered"
+            ? (confirmLabel ?? "Confirm")
+            : terms.maximum === 0
+              ? confirmLabel
+                ? `${confirmLabel} · Free`
+                : "Start free persona research"
+              : `${confirmLabel ?? "Confirm"} · ${terms.maximum} scores`}
         </Button>
       )}
     </>

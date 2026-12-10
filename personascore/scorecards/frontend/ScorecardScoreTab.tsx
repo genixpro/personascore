@@ -217,7 +217,10 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
             label="Judge"
             options={available.map((item) => ({
               id: item.id,
-              label: `${item.name} · ${item.scores} ${item.scores === 1 ? "score" : "scores"} per card`,
+              label:
+                terms?.billing_mode === "unmetered"
+                  ? item.name
+                  : `${item.name} · ${item.scores} ${item.scores === 1 ? "score" : "scores"} per card`,
             }))}
             value={judge}
             isDisabled={start.isPending}
@@ -228,7 +231,9 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
           />
           {terms && (
             <Text>
-              {terms.maximum} {terms.maximum === 1 ? "score" : "scores"} maximum
+              {terms.billing_mode === "unmetered"
+                ? `Uses your configured provider · ${terms.model} · ${terms.repeats} samples per card`
+                : `${terms.maximum} ${terms.maximum === 1 ? "score" : "scores"} maximum`}
             </Text>
           )}
           {terms?.shortfall ? (

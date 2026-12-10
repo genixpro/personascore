@@ -12,6 +12,7 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 from personascore.general.backend.llm.errors import ModelUnavailable
+from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.store.evaluations import CriterionResult, Score
 from personascore.general.backend.store.scoped import ProjectDocument
 from personascore.general.backend.store.score_runs import MAX_RUN_CARDS
@@ -108,6 +109,11 @@ async def grade_document(
         raise ValueError(f"Select between 1 and {MAX_RUN_CARDS} scorecards.")
     if any(card.archived for card in cards):
         raise ValueError("Select active scorecards.")
+    if settings.model_grade:
+        settings = settings.model_copy(update={"model_analysis": settings.model_grade})
+    # Apply the same PDF capability check as web quotes before opening a provider connection.
+    if issue := feature_issues(settings, grade=settings.model_analysis)["scoring"]:
+        raise ValueError(f"Configure {issue} before grading a document.")
     pages = pdf_pages(pdf)
     results = [await _score(llm, settings, card, pdf, pages) for card in cards]
     return DocumentGrade(

@@ -245,3 +245,13 @@ def test_a_proposed_object_is_kept_as_one_short_line():
     assert kept_subject(AvatarConcept(subject="  A door \n\n ajar.  ")) == "A door ajar."
     long = kept_subject(AvatarConcept(subject="word " * 200))
     assert len(long) <= avatars.SUBJECT_MAX and not long.endswith(" ")
+
+
+@pytest.mark.component
+@pytest.mark.mongo
+async def test_self_hosted_artwork_requires_an_image_provider_before_queueing(store: Store):
+    card = await store.scorecards.insert(SCOPE, scorecard())
+    settings = Settings(deployment_preset="local", model_portrait="anthropic:text-only")
+    with pytest.raises(JobRefusedError, match="MODEL_PORTRAIT"):
+        await request_avatar(store, settings, card, UID)
+    assert await store.jobs.count(SCOPE) == 0

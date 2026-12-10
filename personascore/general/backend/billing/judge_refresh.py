@@ -27,9 +27,16 @@ async def published_prices(store: Store) -> tuple[str, PriceBook]:
 
 def custom_price(book: PriceBook, config: JudgeConfiguration, settings: Settings) -> int:
     """Price only deployment-enabled entries against the complete Standard reference."""
-    if settings.judge_models is not None and any(entry.model not in settings.judge_models for entry in config.models):
+    allowed = settings.judge_models
+    if allowed is None and settings.deployment_preset in ("local", "self-hosted"):
+        allowed = [entry.model for entry in JudgeConfiguration.standard(settings).models]
+    if allowed is not None and any(entry.model not in allowed for entry in config.models):
         raise ValueError("Choose a model enabled for custom Judges on this deployment.")
-    return book.milliscores(config, JudgeConfiguration.standard(settings))
+    if settings.billing_mode == "unmetered":
+        return 0
+    return book.milliscores(
+        config, JudgeConfiguration.standard_terms(settings.effort_analysis, settings.grading_criteria_per_call)
+    )
 
 
 async def refresh(store: Store, today: datetime) -> None:
