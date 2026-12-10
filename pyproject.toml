@@ -40,6 +40,7 @@ capture = [
     "google-auth[requests]>=2.35",
     "httpx>=0.29.0",
     "playwright>=1.65.3",
+    "pydantic-settings>=2.6",
     "trafilatura>=2.4.0",
     "uvicorn[standard]>=0.32",
 ]
@@ -163,6 +164,10 @@ name = "platform"
 paths = [
     "personascore/general/backend/billing",
     "personascore/general/backend/config.py",
+    "personascore/general/backend/config_sources.py",
+    "personascore/general/backend/runtime_settings.py",
+    "personascore/general/backend/storage_settings.py",
+    "personascore/general/backend/work_settings.py",
     "personascore/general/backend/api/schemas.py",
     "personascore/general/backend/api/public_contract.py",
     "personascore/general/backend/api/public_references.py",

@@ -200,7 +200,7 @@ class _Chosen:
 
 
 def get_queue() -> WorkQueue:
-    """The queue chosen by the `work_backend` setting: local | memory | cloud_tasks."""
+    """The queue chosen by the validated work backend."""
     # Chosen once per process, on first use, so importing this module never reads settings or loads cloud clients.
     if _Chosen.queue is None:
         backend = get_settings().work_backend
@@ -215,7 +215,7 @@ def get_queue() -> WorkQueue:
             _Chosen.queue = Store().deliveries
         elif backend == "memory":
             _Chosen.queue = MemoryQueue()
-        # Anything else, including the default "local", runs tasks on this process's event loop.
+        # The default "local" runs tasks on this process's event loop.
         else:
             _Chosen.queue = LocalQueue()
     return _Chosen.queue

@@ -417,7 +417,7 @@ async def _remove_folder(folder: Path) -> None:
 
 @lru_cache
 def get_files() -> FileStore:
-    """The process-wide file store the settings name: "gcs" for Cloud Storage, anything else the local folder."""
+    """The process-wide store for the validated local or GCS file backend."""
     # Cached so every caller shares one store, and so the GCS client's HTTP session and download cache are shared.
     s = get_settings()
     if s.files_backend == "gcs":

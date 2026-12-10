@@ -43,10 +43,6 @@ def test_ensure_env_leaves_a_complete_file_untouched(tmp_path):
     assert path.read_text() == before
 
 
-def test_the_default_database_is_one_pscore_may_reset():
-    assert env.DEFAULT_ENV["MONGODB_DB"].startswith(env.DB_PREFIX)
-
-
 def test_pnpm_on_the_path_is_used_directly(monkeypatch):
     monkeypatch.setattr(env.shutil, "which", lambda _: "/usr/bin/pnpm")
     assert env.pnpm() == ["pnpm"]
@@ -59,17 +55,8 @@ def test_without_pnpm_the_pinned_version_runs_through_npx(monkeypatch, tmp_path)
     assert env.pnpm() == ["npx", "--yes", "pnpm@9.9.9"]
 
 
-def test_the_environment_wins_over_the_file_which_wins_over_the_default(monkeypatch, tmp_path):
-    path = tmp_path / ".env"
-    path.write_text("PSCORE_API_PORT=9001\n")
-    monkeypatch.setattr(env, "ENV_FILE", path)
-    monkeypatch.delenv("PSCORE_API_PORT", raising=False)
-    monkeypatch.delenv("PSCORE_WEB_PORT", raising=False)
-    assert env.setting("PSCORE_API_PORT") == "9001"
-    assert env.setting("PSCORE_WEB_PORT") == env.DEFAULT_ENV["PSCORE_WEB_PORT"]
-    monkeypatch.setenv("PSCORE_API_PORT", "9002")
-    assert env.setting("PSCORE_API_PORT") == "9002"
-    assert env.tool_env()["PSCORE_API_PORT"] == "9002"
+def test_bootstrap_recognizes_dotenv_syntax_used_by_the_app():
+    assert env.parse_env("export PSCORE_WEB_PORT=9100 # dev port\n") == {"PSCORE_WEB_PORT": "9100"}
 
 
 def test_linked_worktrees_receive_distinct_stable_resources(tmp_path):

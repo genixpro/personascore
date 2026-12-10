@@ -1,6 +1,7 @@
 # Running your own Persona Score
 
 See the [Google Cloud dependency audit](gcp-dependencies.md) for the services each customer workflow uses and who supplies the credentials.
+Use the [configuration guide](configuration.md) for TOML setup, source precedence, and offline validation.
 
 ## Choose a runtime
 

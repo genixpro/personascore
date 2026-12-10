@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import sys
 
@@ -52,17 +53,33 @@ async def reset(settings: Settings, db: Db) -> str:
     return db.name
 
 
-async def _main() -> int:
+async def _reset(settings: Settings) -> int:
     try:
-        name = await reset(get_settings(), get_db())
-    except ResetRefusedError as refused:
-        print(f"Not reset. {refused}", file=sys.stderr)  # noqa: T201  # the command's own output
-        return 1
+        name = await reset(settings, get_db())
     finally:
         await close_clients()
     print(f"Reset {name}: dropped and indexes rebuilt.")  # noqa: T201  # the command's own output
     return 0
 
 
+def main(argv: list[str] | None = None) -> int:
+    """Preview or reset the same resolved local installation."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--yes", action="store_true", help="Confirm deletion of all records in the local store.")
+    args = parser.parse_args(argv)
+    try:
+        settings = get_settings()
+        check_resettable(settings)
+        if not args.yes:
+            backend = settings.selected_data_backend
+            target = settings.mongodb_db if backend == "mongodb" else document_database(settings).name
+            print(f"This deletes every project in the {backend} store {target}. Run again with --yes to do it.")  # noqa: T201
+            return 1
+        return asyncio.run(_reset(settings))
+    except (ResetRefusedError, ValueError) as refused:
+        print(f"Not reset. {refused}", file=sys.stderr)  # noqa: T201
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(asyncio.run(_main()))
+    sys.exit(main())

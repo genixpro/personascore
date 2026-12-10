@@ -103,6 +103,8 @@ cd personascore
 
 ### Local web app
 
+Use `./pscore config show` to inspect the effective installation or `./pscore config init` to start a TOML configuration. See the [configuration guide](docs/operations/configuration.md) for overrides, validation and settings.
+
 To work with your hosted account, run `./pscore login`, approve the terminal in your browser,
 then run `./pscore workspace list` and `./pscore project list`. If you belong to several
 workspaces, select one with `./pscore context use https://app.personascore.app --org WORKSPACE`.

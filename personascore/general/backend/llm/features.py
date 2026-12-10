@@ -26,9 +26,10 @@ def missing_setting(settings: Settings, route: str) -> str | None:
     return None if value.strip() else name
 
 
-def feature_issues(settings: Settings, *, grade: str | None = None) -> dict[str, str | None]:
+def feature_issues(settings: Settings, *, grade: str | None = None, verify_worker: bool = False) -> dict[str, str | None]:
     """Check optional roles independently. Legacy hosted credentials can be worker-only."""
-    if settings.deployment_preset not in ("local", "self-hosted"):
+    portable = settings.deployment_preset in ("local", "self-hosted")
+    if not portable and not verify_worker:
         return dict.fromkeys(("scoring", "research", "artwork", "calibration"))
     grade = grade or settings.standard_model
     scoring = missing_setting(settings, grade)
@@ -48,6 +49,8 @@ def feature_issues(settings: Settings, *, grade: str | None = None) -> dict[str,
         if embedding.startswith(("openai:", "gemini:", "compatible:"))
         else "MODEL_EMBEDDING"
     )
+    if not embedding and not portable:
+        calibration = None if settings.gcp_project else "GCP_PROJECT"
     return {
         "scoring": scoring,
         "research": research,

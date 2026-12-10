@@ -1,6 +1,7 @@
 """Hosted CLI upload, quote approval and retry semantics with an offline service."""
 
 import hashlib
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import httpx
@@ -9,6 +10,29 @@ import pytest
 from personascore.general.backend.terminal_submit import _submit
 
 pytestmark = pytest.mark.unit
+
+
+def test_unattended_submission_uses_a_configured_origin_and_mounted_key(tmp_path, monkeypatch):
+    from personascore.general.backend import terminal_submit as cli
+
+    config = tmp_path / "client.toml"
+    config.write_text('[client]\npersonascore_origin = "https://team.invalid"\n')
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "PERSONASCORE_API_KEY").write_text("synthetic-project-key")
+    monkeypatch.setenv("PSCORE_CONFIG", str(config))
+    monkeypatch.setenv("PSCORE_SECRETS_DIR", str(secrets))
+    monkeypatch.delenv("PERSONASCORE_API_KEY", raising=False)
+    monkeypatch.delenv("PERSONASCORE_ORIGIN", raising=False)
+    client = MagicMock()
+    monkeypatch.setattr(cli.httpx, "Client", client)
+    monkeypatch.setattr(cli, "_submit", lambda *_args, **_kwargs: {"id": "run_1"})
+
+    cli.submit(file=tmp_path / "draft.md", project="study", card=["rubric"])
+
+    options = client.call_args.kwargs
+    assert options["base_url"] == "https://team.invalid/api/v1/projects/study/"
+    assert options["headers"] == {"Authorization": "Bearer synthetic-project-key"}
 
 
 @pytest.mark.parametrize(("price", "shortfall", "allowed"), [(2, 0, True), (3, 0, False), (2, 1, False)])

@@ -7,7 +7,7 @@ import pytest
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.orgs import Org
-from personascore.general.backend.store.reset import ResetRefusedError, check_resettable, reset
+from personascore.general.backend.store.reset import ResetRefusedError, check_resettable, main, reset
 
 
 @pytest.mark.unit
@@ -17,6 +17,16 @@ def test_only_a_local_personascore_database_may_be_reset():
         check_resettable(Settings(env="cloud", mongodb_db="personascore_dev"))
     with pytest.raises(ResetRefusedError, match="only databases named personascore_"):
         check_resettable(Settings(env="local", mongodb_db="unrelated_dev"))
+
+
+@pytest.mark.unit
+def test_reset_previews_the_app_target_without_opening_a_store(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "records.sqlite"
+    monkeypatch.setenv("DATA_BACKEND", "sqlite")
+    monkeypatch.setenv("SQLITE_PATH", str(path))
+    assert main([]) == 1
+    assert str(path) in capsys.readouterr().out
+    assert not path.exists()
 
 
 @pytest.mark.mongo

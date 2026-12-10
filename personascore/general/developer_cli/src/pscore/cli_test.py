@@ -18,6 +18,7 @@ def calls(monkeypatch, tmp_path):
         return 0
 
     monkeypatch.setattr(env, "run", fake_run)
+    monkeypatch.setattr(env, "config_output", lambda *_: "[8470, 5470]")
     monkeypatch.setattr(env.shutil, "which", lambda _: "/usr/bin/pnpm")
     monkeypatch.setattr(env, "ENV_FILE", tmp_path / ".env")
     for name in env.DEFAULT_ENV:
@@ -126,37 +127,19 @@ def test_generate_api_types_runs_the_backend_generator(calls):
 
 
 @pytest.mark.component
-def test_db_reset_does_nothing_without_yes(calls):
-    result = runner.invoke(cli.app, ["db", "reset"])
-    assert result.exit_code == 1
-    assert "--yes" in result.output
-    assert calls == []
-
-
-@pytest.mark.component
-def test_db_reset_refuses_a_database_that_is_not_personascores(monkeypatch, calls):
-    monkeypatch.setenv("MONGODB_DB", "unrelated_dev")
-    result = runner.invoke(cli.app, ["db", "reset", "--yes"])
-    assert result.exit_code == 1
-    assert "only databases named personascore_*" in result.output
-    assert calls == []
-
-
-@pytest.mark.component
-def test_db_reset_with_yes_runs_the_apps_reset_module(calls):
-    result = runner.invoke(cli.app, ["db", "reset", "--yes"])
+@pytest.mark.parametrize("flags", [[], ["--yes"]])
+def test_db_reset_delegates_preview_and_confirmation_to_the_app(calls, flags):
+    result = runner.invoke(cli.app, ["db", "reset", *flags])
     assert result.exit_code == 0, result.output
-    assert commands(calls) == ["uv run python -m personascore.general.backend.store.reset"]
+    assert commands(calls) == [" ".join(["uv run python -m personascore.general.backend.store.reset", *flags])]
 
 
 @pytest.mark.component
-def test_env_shows_the_database_and_ports(calls):
+def test_env_uses_the_app_resolver_for_the_installation(calls, monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_PRESET", "gcp")
     result = runner.invoke(cli.app, ["env"])
-    assert result.exit_code == 0
-    assert "filesystem" in result.output
-    assert ".local/data" in result.output
-    assert "8470" in result.output
-    assert "5470" in result.output
+    assert result.exit_code == 0, result.output
+    assert commands(calls) == ["uv run python -m personascore.general.backend.config_cli env"]
 
 
 @pytest.mark.component
@@ -188,10 +171,14 @@ def test_dev_refuses_a_port_in_the_background(calls):
 
 
 @pytest.mark.component
-def test_env_reports_selected_sqlite_path(calls, monkeypatch):
-    monkeypatch.setenv("DATA_BACKEND", "sqlite")
-    monkeypatch.setenv("SQLITE_PATH", "study.sqlite3")
-    result = runner.invoke(cli.app, ["env"])
-    assert "sqlite" in result.output
-    assert "study.sqlite3" in result.output
-    assert "MONGODB_DB" not in result.output
+def test_config_choices_reach_the_resolver(calls, monkeypatch, tmp_path):
+    monkeypatch.delenv("PSCORE_CONFIG", raising=False)
+    monkeypatch.delenv("PSCORE_OVERRIDES", raising=False)
+    path = tmp_path / "installation.toml"
+    result = runner.invoke(
+        cli.app, ["--config", str(path), "--set", "records.data_backend=sqlite", "config", "validate", "--role", "worker"]
+    )
+    assert result.exit_code == 0, result.output
+    assert env.tool_env()["PSCORE_CONFIG"] == str(path.resolve())
+    assert env.tool_env()["PSCORE_OVERRIDES"] == "records.data_backend=sqlite"
+    assert commands(calls) == ["uv run python -m personascore.general.backend.config_cli validate --role worker"]

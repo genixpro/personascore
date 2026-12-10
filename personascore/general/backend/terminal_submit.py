@@ -3,18 +3,19 @@
 
 import hashlib
 import json
-import os
 import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from uuid import UUID, uuid4, uuid5
 
 import httpx
 import typer
 import yaml
+from pydantic_settings import SettingsError
 
 from personascore.general.backend.terminal_io import Output, OutputOption
+from personascore.general.backend.terminal_settings import SubmitSettings
 from personascore.sites.backend.documents import FORMATS, MAX_BYTES
 
 
@@ -42,17 +43,17 @@ def submit(
     output: OutputOption = Output.text,
 ) -> None:
     """Upload, prepare and score in the hosted project. The run appears in web History."""
-    key = os.environ.get("PERSONASCORE_API_KEY")
-    origin = os.environ.get("PERSONASCORE_ORIGIN", "https://app.personascore.app").rstrip("/")
-    parts = urlsplit(origin)
-    if not key or not (parts.scheme == "https" or parts.hostname in {"localhost", "127.0.0.1"}):
-        raise typer.BadParameter("Set PERSONASCORE_API_KEY and use an HTTPS server origin.")
+    try:
+        settings = SubmitSettings()
+        origin = settings.submission_origin()
+    except (SettingsError, ValueError) as error:
+        raise typer.BadParameter(str(error)) from None
     retry = request_id or uuid4()
     typer.echo(f"Submission ID {retry}", err=True)
     try:
         with httpx.Client(
             base_url=f"{origin}/api/v1/projects/{quote(project, safe='')}/",
-            headers={"Authorization": f"Bearer {key}"},
+            headers={"Authorization": f"Bearer {settings.personascore_api_key}"},
             timeout=60,
         ) as client:
             result = _submit(client, file, card, tier, retry, maximum=max_scores, judge=judge)

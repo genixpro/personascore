@@ -25,8 +25,10 @@ from pscore.ui import browser
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Persona Score product and development commands.")
 generate_app = typer.Typer(no_args_is_help=True, help="Regenerate files that are derived from the code.")
 db_app = typer.Typer(no_args_is_help=True, help="Manage the configured data store.")
+config_app = typer.Typer(no_args_is_help=True, help="Inspect and initialize the installation configuration.")
 app.add_typer(generate_app, name="generate")
 app.add_typer(db_app, name="db")
+app.add_typer(config_app, name="config")
 judges_app = typer.Typer(no_args_is_help=True, help="Measure Judge configurations.")
 app.add_typer(judges_app, name="judges")
 
@@ -54,6 +56,49 @@ CLI_PATH = "personascore/general/developer_cli"
 VITE_CONFIG = "personascore/general/frontend/vite.config.ts"
 # Oxfmt gets the TypeScript sources as a glob it expands itself, so it never rewrites JSON, CSS or Markdown.
 WEB_SOURCES = "personascore/**/*.{ts,tsx}"
+
+
+@app.callback()
+def configure(
+    config: Annotated[Path | None, typer.Option(help="Installation TOML file, relative to this directory.")] = None,
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a non-secret section.key=value.")] = None,
+) -> None:
+    """Carry one set of installation overrides to every local process started by the command."""
+    if selected := config or os.environ.get("PSCORE_CONFIG"):
+        os.environ["PSCORE_CONFIG"] = str(Path(selected).expanduser().resolve())
+    if overrides:
+        if any("\n" in value or "\r" in value for value in overrides):
+            raise typer.BadParameter("Use one line per setting.", param_hint="--set")
+        os.environ["PSCORE_OVERRIDES"] = "\n".join(overrides)
+
+
+@config_app.command()
+def show(
+    role: Annotated[str, typer.Option(help="Show installation, capture or unattended client settings.")] = "installation",
+) -> None:
+    """Show effective settings and their winning sources, with credentials redacted."""
+    args = ["--role", role] if role != "installation" else []
+    raise typer.Exit(env.run(env.config_command("show", *args)))
+
+
+@config_app.command()
+def validate(
+    role: Annotated[str, typer.Option(help="Installation, api, worker, capture or client.")] = "installation",
+) -> None:
+    """Check a role's configuration offline."""
+    raise typer.Exit(env.run(env.config_command("validate", "--role", role)))
+
+
+@config_app.command()
+def init() -> None:
+    """Create the selected TOML file without overwriting any existing file."""
+    raise typer.Exit(env.run(env.config_command("init")))
+
+
+@config_app.command()
+def reference() -> None:
+    """Print the Markdown settings reference generated from the same schema."""
+    raise typer.Exit(env.run(env.config_command("reference")))
 
 
 class Part(StrEnum):
@@ -187,6 +232,8 @@ def dev_command(
         int | None,
         typer.Option(
             "--port",
+            min=1,
+            max=65535,
             help="Serve the web app on this port instead of the one in .env; the API keeps its own while it is free."
             " For launchers that choose a free port, such as Claude's preview (.claude/launch.json).",
         ),
@@ -205,8 +252,9 @@ def dev_command(
             fg=typer.colors.RED,
         )
         raise typer.Exit(2)
-    web = f"http://localhost:{env.setting('PSCORE_WEB_PORT')}"
-    _, not_ready = dev.start_detached()
+    ports = dev.configured_ports()
+    web = f"http://localhost:{ports.web}"
+    _, not_ready = dev.start_detached(ports)
     if not_ready:
         dev.stop()
         logs = dev.LOG_DIR.relative_to(env.REPO_ROOT)
@@ -410,32 +458,11 @@ def db_reset(
     yes: Annotated[bool, typer.Option("--yes", help="Confirm: this deletes every project in the local database.")] = False,
 ) -> None:
     """Reset the configured local installation after explicit confirmation."""
-    backend = env.data_backend()
-    if backend == "mongodb":
-        name = env.setting("MONGODB_DB")
-        if not name.startswith(env.DB_PREFIX):
-            typer.secho(f"MONGODB_DB is '{name}': only databases named {env.DB_PREFIX}* are reset.", fg=typer.colors.RED)
-            raise typer.Exit(1)
-    if not yes:
-        typer.echo(f"This deletes every project in the configured {backend} store. Run again with --yes to do it.")
-        raise typer.Exit(1)
-    # The app's own module does the drop: it knows the store, and repeats the name and environment checks.
-    raise typer.Exit(env.run(["uv", "run", "python", "-m", "personascore.general.backend.store.reset"]))
+    args = ["--yes"] if yes else []
+    raise typer.Exit(env.run(["uv", "run", "python", "-m", "personascore.general.backend.store.reset", *args]))
 
 
 @app.command(name="env")
 def env_command() -> None:
     """Show where this checkout runs: its database name and ports. Prints no secrets."""
-    typer.echo(f"{'repo':16} {env.REPO_ROOT}")
-    backend = env.data_backend()
-    typer.echo(f"{'DATA_BACKEND':16} {backend}")
-    location = {"filesystem": ("DATA_ROOT", ".local/data"), "sqlite": ("SQLITE_PATH", ".local/personascore_dev.sqlite3")}
-    if backend in location:
-        key, default = location[backend]
-        path = env.REPO_ROOT / (os.environ.get(key) or env.read_env().get(key, default))
-        typer.echo(f"{key:16} {path.resolve()}")
-    if backend == "mongodb":
-        typer.echo(f"{'MONGODB_DB':16} {env.setting('MONGODB_DB')}")
-    for name in ("PSCORE_API_PORT", "PSCORE_WEB_PORT"):
-        typer.echo(f"{name:16} {env.setting(name)}")
-    typer.echo(f"{'pnpm':16} {' '.join(env.pnpm())}")
+    raise typer.Exit(env.run(env.config_command("env")))

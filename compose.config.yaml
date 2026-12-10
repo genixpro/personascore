@@ -1,0 +1,17 @@
+# Optional operator TOML for the bundled API and worker topology.
+x-installation-config: &installation-config
+  environment:
+    PSCORE_CONFIG: /etc/personascore/personascore.toml
+  volumes:
+    - type: bind
+      source: ${PSCORE_CONFIG_FILE:?set the path to your installation TOML}
+      target: /etc/personascore/personascore.toml
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  api:
+    <<: *installation-config
+  worker:
+    <<: *installation-config

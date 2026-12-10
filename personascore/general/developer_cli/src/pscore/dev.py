@@ -41,6 +41,16 @@ class Ports:
     api: int
     web: int
 
+    def environment(self) -> dict[str, str]:
+        """Give both runtimes the exact pair chosen by the launcher."""
+        prior = os.environ.get("PSCORE_OVERRIDES", "")
+        return {
+            "PSCORE_API_PORT": str(self.api),
+            "PSCORE_WEB_PORT": str(self.web),
+            "PSCORE_LAUNCHED": "1",
+            "PSCORE_OVERRIDES": f"{prior}\nweb.pscore_api_port={self.api}\nweb.pscore_web_port={self.web}".lstrip("\n"),
+        }
+
 
 @dataclass(frozen=True)
 class Server:
@@ -53,8 +63,9 @@ class Server:
 
 
 def configured_ports() -> Ports:
-    """The ports `.env` names for this checkout (or the process environment, which overrides it)."""
-    return Ports(api=int(env.setting("PSCORE_API_PORT")), web=int(env.setting("PSCORE_WEB_PORT")))
+    """Resolve ports alongside the rest of the application's settings."""
+    api, web = json.loads(env.config_output("ports"))
+    return Ports(api=api, web=web)
 
 
 def port_free(port: int) -> bool:
@@ -92,12 +103,11 @@ def choose_ports(
 def servers(ports: Ports | None = None) -> list[Server]:
     """The two dev servers, on the given ports or else the ones `.env` names.
 
-    Both get the pair in their environment. Vite's config reads PSCORE_WEB_PORT for itself and PSCORE_API_PORT for
-    its `/api` proxy from the process environment before `.env`, so ports chosen here override the file's.
+    Both get the same pair, including a command-specific port chosen for a foreground preview.
     """
     ports = ports or configured_ports()
     api, web = str(ports.api), str(ports.web)
-    overrides = {"PSCORE_API_PORT": api, "PSCORE_WEB_PORT": web}
+    overrides = ports.environment()
     return [
         Server(
             "api",
@@ -162,9 +172,11 @@ def stop(path: Path | None = None) -> list[str]:
     return stopped
 
 
-def wait_ready(started: dict[str, subprocess.Popen[bytes]], seconds: int = READY_SECONDS) -> list[str]:
+def wait_ready(
+    started: dict[str, subprocess.Popen[bytes]], launched: list[Server], seconds: int = READY_SECONDS
+) -> list[str]:
     """Wait until every server answers. Returns the names that did not: exited early, or still silent at the end."""
-    pending = {s.name: s.url for s in servers() if s.name in started}
+    pending = {s.name: s.url for s in launched if s.name in started}
     deadline = time.monotonic() + seconds
     while pending and time.monotonic() < deadline:
         for name, url in list(pending.items()):
@@ -177,12 +189,13 @@ def wait_ready(started: dict[str, subprocess.Popen[bytes]], seconds: int = READY
     return sorted(pending)
 
 
-def start_detached() -> tuple[dict[str, int], list[str]]:
+def start_detached(ports: Ports) -> tuple[dict[str, int], list[str]]:
     """Start both servers in the background. Returns their process ids and the names that failed to come up."""
     stop()
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     started: dict[str, subprocess.Popen[bytes]] = {}
-    for server in servers():
+    launched = servers(ports)
+    for server in launched:
         # The log handle is inherited by the child, which keeps the file open after this process exits.
         with (LOG_DIR / f"{server.name}.log").open("wb") as log:
             # Its own session, so it outlives this terminal and `stop` can end the whole group by its id.
@@ -197,7 +210,7 @@ def start_detached() -> tuple[dict[str, int], list[str]]:
             )
     pids = {name: proc.pid for name, proc in started.items()}
     STATE_FILE.write_text(json.dumps(pids), encoding="utf-8")
-    return pids, wait_ready(started)
+    return pids, wait_ready(started, launched)
 
 
 def _interrupt(_signum: int, _frame: object) -> None:

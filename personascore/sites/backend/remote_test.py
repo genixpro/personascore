@@ -36,3 +36,12 @@ async def test_private_capture_requires_the_worker_secret(monkeypatch):
         response = await client.post("/capture", json={"url": "https://example.org", "viewport": "desktop"})
     assert response.status_code == 401
     browser.assert_not_awaited()
+
+
+def test_capture_configuration_is_checked_offline(monkeypatch, capsys):
+    from personascore.general.backend.config_cli import main
+
+    monkeypatch.setenv("CAPTURE_AUTH_MODE", "shared-secret")
+    monkeypatch.setenv("CAPTURE_SHARED_SECRET", "short")
+    assert main(["validate", "--role", "capture"]) == 1
+    assert "CAPTURE_SHARED_SECRET" in capsys.readouterr().err

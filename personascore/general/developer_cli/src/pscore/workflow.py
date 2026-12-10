@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from pscore import env, gates, hooks
+from pscore import dev, env, gates, hooks
 from pscore.core import analyzers, coverage, reports
 from pscore.ui import browser, tokens
 
@@ -110,7 +110,8 @@ def measured_coverage() -> analyzers.Report:
 @ui.command()
 def gallery() -> None:
     """Serve the development component gallery from this worktree."""
-    port = env.setting("PSCORE_WEB_PORT")
+    ports = dev.configured_ports()
+    port = str(ports.web)
     typer.echo(f"Opening the kit gallery at http://localhost:{port}/__ui")
     raise typer.Exit(
         env.run(
@@ -125,7 +126,8 @@ def gallery() -> None:
                 "--strictPort",
                 "--open",
                 "/__ui",
-            ]
+            ],
+            env=env.tool_env() | ports.environment(),
         )
     )
 

@@ -15,17 +15,13 @@ from pscore import dev, env
 
 
 @pytest.fixture
-def ports(monkeypatch, tmp_path):
-    path = tmp_path / ".env"
-    path.write_text("PSCORE_API_PORT=9101\nPSCORE_WEB_PORT=9102\n")
-    monkeypatch.setattr(env, "ENV_FILE", path)
-    monkeypatch.delenv("PSCORE_API_PORT", raising=False)
-    monkeypatch.delenv("PSCORE_WEB_PORT", raising=False)
+def ports(monkeypatch):
+    monkeypatch.setattr(env, "config_output", lambda *_: "[9101, 9102]")
     monkeypatch.setattr(env.shutil, "which", lambda _: "/usr/bin/pnpm")
 
 
 @pytest.mark.unit
-def test_the_servers_use_the_ports_from_env(ports):
+def test_the_servers_use_the_ports_from_application_settings(ports):
     api, web = dev.servers()
     assert api.name == "api"
     assert api.cmd[-2:] == ["--port", "9101"]

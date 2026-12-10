@@ -3,7 +3,6 @@
 
 import hashlib
 from typing import Protocol, cast
-from urllib.parse import urlsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.starlette_client import OAuth
@@ -29,14 +28,9 @@ class _Client(Protocol):
 
 def configure_oidc(app: FastAPI, settings: Settings) -> None:
     """Keep state, nonce and the PKCE verifier in a short-lived signed HttpOnly cookie."""
-    issuer = urlsplit(settings.oidc_issuer)
-    if issuer.scheme != "https" or not issuer.hostname or issuer.query or issuer.fragment:
-        raise ValueError("Set OIDC_ISSUER to the provider's HTTPS issuer.")
-    if not settings.oidc_client_id or len(settings.oidc_session_key) < 32:
-        raise ValueError("Configure OIDC_CLIENT_ID and a random OIDC_SESSION_KEY of at least 32 characters.")
     # Require a canonical origin so Host and forwarding headers cannot choose the callback.
-    if not settings.mcp_origin:
-        raise ValueError("Set MCP_ORIGIN to the canonical origin for OIDC callbacks.")
+    if issue := settings.oidc_issue(settings.mcp_origin):
+        raise ValueError(issue)
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.oidc_session_key,

@@ -12,7 +12,11 @@ import shutil
 import sqlite3
 import subprocess
 import uuid
+from io import StringIO
 from pathlib import Path
+
+import typer
+from dotenv import dotenv_values
 
 # <repo>/personascore/general/developer_cli/src/pscore/env.py
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -32,8 +36,6 @@ DEFAULT_ENV = {
     "PSCORE_API_PORT": "8470",
     "PSCORE_WEB_PORT": "5470",
 }
-# pscore only ever drops a database whose name starts with this, so a mistyped MONGODB_DB cannot cost real data.
-DB_PREFIX = "personascore_"
 
 
 def worktree_defaults(root: Path) -> dict[str, str]:
@@ -64,19 +66,8 @@ def worktree_defaults(root: Path) -> dict[str, str]:
 
 
 def parse_env(text: str) -> dict[str, str]:
-    """The KEY=VALUE pairs of a `.env` file. Blank lines and `#` comments are skipped; quotes around a value go."""
-    out: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        value = value.strip()
-        # A value wrapped in matching quotes is the text between them, as dotenv readers treat it.
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        out[key.strip()] = value
-    return out
+    """Use the same dotenv syntax as the application settings loader."""
+    return {key: value for key, value in dotenv_values(stream=StringIO(text)).items() if value is not None}
 
 
 def read_env(path: Path | None = None) -> dict[str, str]:
@@ -104,21 +95,6 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
         sep = "" if not body or body.endswith("\n") else "\n"
         path.write_text(head + body + sep + "".join(f"{k}={v}\n" for k, v in missing.items()), encoding="utf-8")
     return {**missing, **current}
-
-
-def setting(name: str) -> str:
-    """One setting: the process environment first, then `.env`, then the local default."""
-    return os.environ.get(name) or read_env().get(name) or worktree_defaults(ENV_FILE.parent)[name]
-
-
-def data_backend() -> str:
-    """Read the backend selection without importing application dependencies into the developer CLI."""
-    settings = read_env() | dict(os.environ)
-    return settings.get("DATA_BACKEND") or (
-        "mongodb"
-        if {"MONGODB_DB", "MONGODB_URI"} & settings.keys() or settings.get("ENV", "local") != "local"
-        else "filesystem"
-    )
 
 
 def tool_env() -> dict[str, str]:
@@ -151,3 +127,16 @@ def pnpm() -> list[str]:
 def run(cmd: list[str], *, cwd: Path = REPO_ROOT, env: dict[str, str] | None = None) -> int:
     """Run a tool in the foreground, with its output going straight to the terminal. Returns its exit code."""
     return subprocess.run(cmd, cwd=cwd, env=env or tool_env(), check=False).returncode
+
+
+def config_command(*args: str) -> list[str]:
+    """The application resolver, used by installation commands in the developer CLI."""
+    return ["uv", "run", "python", "-m", "personascore.general.backend.config_cli", *args]
+
+
+def config_output(*args: str) -> str:
+    """Read a machine-readable result, leaving configuration errors on stderr."""
+    result = subprocess.run(config_command(*args), cwd=REPO_ROOT, stdout=subprocess.PIPE, text=True, check=False)
+    if result.returncode:
+        raise typer.Exit(result.returncode)
+    return result.stdout

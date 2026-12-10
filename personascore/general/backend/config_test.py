@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 from personascore.general.backend.config import Settings
+from personascore.general.backend.config_sources import inspect_settings
 
 pytestmark = pytest.mark.unit
 
@@ -85,3 +87,57 @@ def test_explicit_gcp_preset_configures_the_hosted_runtime():
     settings = Settings.model_validate({"deployment_preset": "gcp", "auth_dev_user": "old-local-user"})
     assert (settings.selected_auth_mode, settings.work_backend, settings.files_backend) == ("firebase", "cloud_tasks", "gcs")
     assert settings.billing_mode == "prepaid"
+
+
+def test_a_sectioned_file_yields_to_environment_and_explicit_overrides(tmp_path, monkeypatch):
+    path = tmp_path / "instance.toml"
+    path.write_text('[records]\ndata_backend = "sqlite"\n[deployment]\ndeployment_preset = "local"\n')
+    monkeypatch.setenv("PSCORE_CONFIG", str(path))
+    from_file = Settings()
+    assert (from_file.selected_data_backend, from_file.billing_mode) == ("sqlite", "unmetered")
+    monkeypatch.setenv("DATA_BACKEND", "filesystem")
+    assert Settings().selected_data_backend == "filesystem"
+    assert Settings(data_backend="mongodb").selected_data_backend == "mongodb"
+
+
+@pytest.mark.parametrize(("key", "value"), [("files_backend", "gcss"), ("work_backend", "databse")])
+def test_misspelled_backend_cannot_fall_back_to_local(key, value):
+    with pytest.raises(ValidationError, match=key):
+        Settings.model_validate({key: value})
+
+
+def test_all_sources_use_one_precedence_order(tmp_path, monkeypatch):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("export PSCORE_WEB_PORT=5610 # legacy\nOPENAI_API_KEY=\n")
+    mounted = tmp_path / "secrets"
+    mounted.mkdir()
+    (mounted / "OPENAI_API_KEY").write_text("synthetic-mounted-key")
+    config = tmp_path / "installation.toml"
+    config.write_text("[web]\npscore_web_port = 5611\n")
+    monkeypatch.setitem(Settings.model_config, "env_file", dotenv)
+    monkeypatch.setenv("PSCORE_SECRETS_DIR", str(mounted))
+    monkeypatch.setenv("PSCORE_CONFIG", str(config))
+    monkeypatch.setenv("PSCORE_WEB_PORT", "5612")
+    monkeypatch.setenv("PSCORE_OVERRIDES", "web.pscore_web_port=5613")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    settings, sources = inspect_settings(Settings)
+    assert settings.pscore_web_port == 5613 and sources["pscore_web_port"] == "CLI override"
+    assert settings.openai_api_key == "" and sources["openai_api_key"] == ".env"
+    monkeypatch.delenv("PSCORE_OVERRIDES")
+    assert Settings().pscore_web_port == 5612
+    monkeypatch.delenv("PSCORE_WEB_PORT")
+    assert Settings().pscore_web_port == 5611
+    config.write_text("")
+    assert Settings().pscore_web_port == 5610
+    dotenv.write_text("")
+    settings, sources = inspect_settings(Settings)
+    assert settings.openai_api_key == "synthetic-mounted-key" and sources["openai_api_key"] == "mounted secret"
+
+
+def test_config_rejects_a_misspelled_toml_key(tmp_path, monkeypatch):
+    config = tmp_path / "installation.toml"
+    config.write_text('[records]\ndata_backed = "sqlite"\n')
+    monkeypatch.setenv("PSCORE_CONFIG", str(config))
+    with pytest.raises(SettingsError, match=r"records\.data_backed"):
+        Settings()

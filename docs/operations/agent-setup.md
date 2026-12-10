@@ -62,7 +62,7 @@ says so, add `~/.local/bin` to the person's `PATH`. Check the install with `psco
 ## 3. Connect the CLI to the same account
 
 `pscore score submit` uploads a local draft to a hosted project and the run appears in the project's History. It
-reads a project API key from `PERSONASCORE_API_KEY`.
+reads a project API key from `PERSONASCORE_API_KEY` or a mounted secret. A dedicated client configuration can select the installation origin. [Configuration guide](configuration.md)
 
 1. Ask the person to open **API keys** in their workspace sidebar at https://app.personascore.app and issue a key
    for the project, with **Read project data and results** and **Start jobs and spend workspace credits**.

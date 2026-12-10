@@ -789,3 +789,19 @@ def test_doctor_describes_missing_operator_credentials_without_loading_a_model(m
         assert "unmetered" in result.output
     finally:
         get_settings.cache_clear()
+
+
+def test_doctor_checks_the_gcp_worker_configuration_without_calling_it(monkeypatch):
+    from personascore.general.backend.config import get_settings
+
+    monkeypatch.setenv("DEPLOYMENT_PRESET", "gcp")
+    monkeypatch.setenv("GCP_PROJECT", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    get_settings.cache_clear()
+    try:
+        result = runner.invoke(app, ["doctor"])
+        assert result.exit_code == 0, result.output
+        assert "scoring: configure OPENAI_API_KEY" in result.output
+        assert "research: configure GCP_PROJECT" in result.output
+    finally:
+        get_settings.cache_clear()

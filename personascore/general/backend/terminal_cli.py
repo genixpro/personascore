@@ -89,7 +89,9 @@ register_views(committee_app, "committees", Committee)
 
 
 @app.command()
-def doctor() -> None:
+def doctor(
+    worker: Annotated[bool, typer.Option("--worker/--api", help="Inspect worker or API capabilities.")] = True,
+) -> None:
     """Show installation settings and feature requirements without contacting providers."""
     from personascore.general.backend.llm.features import feature_issues  # noqa: PLC0415
 
@@ -103,8 +105,10 @@ def doctor() -> None:
     typer.echo(f"Analysis: {settings.model_analysis}; extraction: {settings.model_extract}")
     typer.echo(f"Artwork: {settings.model_portrait}; embeddings: {settings.model_embedding or 'preset default'}")
     typer.echo(f"Standard grading: {settings.standard_model}")
-    for name, issue in feature_issues(settings).items():
-        typer.echo(f"{name}: configure {issue}" if issue else f"{name}: enabled")
+    remote_credentials = not worker and settings.deployment_preset not in ("local", "self-hosted")
+    for name, issue in feature_issues(settings, verify_worker=worker).items():
+        status = "check worker configuration" if remote_credentials else f"configure {issue}" if issue else "configured"
+        typer.echo(f"{name}: {status}")
 
 
 account_app = typer.Typer(help="Manage operator-provisioned local accounts.")

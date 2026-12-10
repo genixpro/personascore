@@ -13,6 +13,8 @@ repository and emit JSON to another tool. The existing `pscore dev` entry point 
 | Persistent memory | Initialize an explicit folder, create a project, save personas and cards, and retrieve a run and its evidence in a later invocation. |
 | Foreground work | Show progress on stderr and return a failing exit status if every scorecard fails. |
 | Provider and evidence boundaries | Use the installation's configured model provider, preserve public URL restrictions, and render static HTML with bundled assets only. |
+| Inspect an installation | An operator uses `pscore config show` to see effective settings and their sources without exposing credentials. `pscore env` and database reset preview describe the same installation. |
+| Configure an installation | An operator can initialize a sectioned TOML file, select it explicitly and check it offline with `pscore config validate` before starting a service. Environment and invocation overrides have the same precedence across entry points. |
 
 ## Install from the website
 

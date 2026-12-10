@@ -1279,6 +1279,7 @@ capture = [
     { name = "google-auth", extra = ["requests"] },
     { name = "httpx" },
     { name = "playwright" },
+    { name = "pydantic-settings" },
     { name = "trafilatura" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1292,6 +1293,7 @@ dev = [
     { name = "httpx" },
     { name = "pip-audit" },
     { name = "playwright" },
+    { name = "pydantic-settings" },
     { name = "pypdf" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1342,6 +1344,7 @@ capture = [
     { name = "google-auth", extras = ["requests"], specifier = ">=2.35" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "playwright", specifier = ">=1.65.3" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "trafilatura", specifier = ">=2.4.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
@@ -1355,6 +1358,7 @@ dev = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pip-audit", specifier = ">=2.10.1" },
     { name = "playwright", specifier = ">=1.65.3" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },

@@ -3,11 +3,11 @@
  * its sources live in every personascore/<module>/frontend/ and the manifests at the repository root, so the root,
  * the environment folder, the `@` alias and the build output are all set explicitly here.
  */
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { parse as parseToml } from "smol-toml";
-import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
 /** The web app's entry folder (index.html, main.tsx); sources live in every personascore/<module>/frontend/. */
@@ -35,23 +35,23 @@ function testTags(): { name: string; description: string; timeout?: number }[] {
 }
 
 /**
- * The dev server's ports: PSCORE_WEB_PORT for the web app and PSCORE_API_PORT for the API its `/api` calls are
- * forwarded to. A variable set in the shell (by the dev CLI, for one) wins over the repository's .env, which wins
- * over the defaults. A value that is not a number falls back to the default rather than failing the start.
+ * Use the same installation settings as the API. The launcher supplies its final pair when it has chosen one.
  */
-function devPorts(mode: string): { api: number; web: number } {
-  // The "PSCORE_" prefix: loadEnv returns only variables starting with it, from .env files and from process.env
-  // (process.env taking precedence), so nothing else in the .env file is read here.
-  const env = loadEnv(mode, repoRoot, "PSCORE_");
-  return {
-    api: Number(env.PSCORE_API_PORT) || DEFAULT_PORTS.api,
-    web: Number(env.PSCORE_WEB_PORT) || DEFAULT_PORTS.web,
-  };
+function devPorts(): { api: number; web: number } {
+  if (process.env.PSCORE_LAUNCHED === "1") {
+    return { api: Number(process.env.PSCORE_API_PORT), web: Number(process.env.PSCORE_WEB_PORT) };
+  }
+  const output = execFileSync("uv", ["run", "python", "-m", "personascore.general.backend.config_cli", "ports"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  const [api, web] = JSON.parse(output) as [number, number];
+  return { api, web };
 }
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command }) => {
   // Only the dev server and the preview need real ports; tests and builds skip the lookup.
-  const ports = command === "serve" && !process.env.VITEST ? devPorts(mode) : DEFAULT_PORTS;
+  const ports = command === "serve" && !process.env.VITEST ? devPorts() : DEFAULT_PORTS;
   // The app calls a same-origin /api, so in dev (and in a local preview of a build) Vite forwards it to the API.
   const backend = { target: `http://127.0.0.1:${ports.api}`, changeOrigin: true };
   const proxy = {

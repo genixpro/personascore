@@ -366,9 +366,9 @@ async def test_gcs_without_an_injected_token_uses_the_storage_clients_token(tmp_
     assert await store._access_token() == "managed-token", "the managed token must be used when none is injected"
 
 
-@pytest.mark.parametrize(("backend", "kind"), [("gcs", GcsFileStore), ("local", LocalFileStore), ("other", LocalFileStore)])
+@pytest.mark.parametrize(("backend", "kind"), [("gcs", GcsFileStore), ("local", LocalFileStore)])
 def test_get_files_picks_the_backend_the_settings_name(monkeypatch, tmp_path, backend, kind):
-    """FILES_BACKEND=gcs means Cloud Storage; anything else is the local folder, so a typo never reaches the cloud."""
+    """Each validated file backend opens its own type of store."""
     monkeypatch.setattr(
         files_module, "get_settings", lambda: Settings(files_backend=backend, files_root=str(tmp_path / "f"), gcs_bucket="b")
     )
