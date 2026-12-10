@@ -1,5 +1,7 @@
 # Running your own Persona Score
 
+See the [Google Cloud dependency audit](gcp-dependencies.md) for the services each customer workflow uses and who supplies the credentials.
+
 ## Choose a runtime
 
 For local scoring, install from a clone or extracted source archive with uv and Node. Run `./pscore install` and see the [worked example](../../examples/landing-page/README.md). The foreground CLI stores optional workspace data in the directory you choose. Exclude its `.personascore/` folder from version control when it contains private briefs or captures.
