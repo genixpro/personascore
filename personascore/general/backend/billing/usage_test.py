@@ -190,3 +190,15 @@ async def test_standard_score_reserves_one_credit_per_card_and_charges_only_comp
     await store.jobs.update(SCOPE, started.id, JobPatch(state=JobState.done))
     await settle(store, SCOPE, started.id)
     assert (await store.wallet.open(SCOPE.org)).balance == 7
+
+
+async def test_standard_run_pins_grouping_from_its_quote(store, project):
+    card = await store.scorecards.insert(SCOPE, scorecard())
+    original = Settings(grading_criteria_per_call=2)
+    quote = await offer(store, original, SCOPE, "score", project.product.url, scorecard_ids=[card.id])
+    run, _ = await start_run(
+        store, Settings(grading_criteria_per_call=1), project, "user", None, quote_id=quote.id, scorecard_ids=[card.id]
+    )
+    assert run.grading_criteria_per_call == 2
+    assert run.judge == quote.judge
+    assert run.judge is not None and sum(entry.repeats for entry in run.judge.models) == 9

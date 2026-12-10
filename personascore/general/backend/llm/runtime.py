@@ -88,7 +88,7 @@ class CallSettings:
         if model.model_name == "gpt-6-luna":
             from pydantic_ai.models.openai import OpenAIResponsesModelSettings  # noqa: PLC0415
 
-            openai = OpenAIResponsesModelSettings(max_tokens=self.max_tokens, thinking="medium")
+            openai = OpenAIResponsesModelSettings(max_tokens=self.max_tokens, thinking=self.effort)
             if self.cache_document:
                 openai["openai_prompt_cache_options"] = {"mode": "explicit"}
             return openai

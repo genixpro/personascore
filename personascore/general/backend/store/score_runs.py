@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from personascore.general.backend.config import ModelEffort
+from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store.evaluations import Score
 from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository, read_page
@@ -70,6 +71,7 @@ class ScoreRun(ProjectDocument):
     )
     url: str = Field(description="The page being scored.")
     viewport: Viewport = Field(default=Viewport.desktop, description="The screen size it is captured and judged at.")
+    judge: JudgeConfiguration | None = Field(default=None, description="Grading configuration pinned at quotation.")
     tier: Tier = Field(default="standard", description="Grading tier used for this run.")
     model: str | None = Field(default=None, description="Pinned grading model for billed runs.")
     effort: ModelEffort | None = Field(default=None, description="Pinned grading effort.")

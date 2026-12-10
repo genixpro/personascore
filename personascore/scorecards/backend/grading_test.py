@@ -216,3 +216,36 @@ async def test_grading_groups_only_the_requested_criteria_and_preserves_the_weig
         assert isinstance(part.content[0], BinaryContent) and part.content[0].data == PDF
         prompt = next(p for p in part.content if isinstance(p, str))
         assert {f.criterion for f in findings if f'"{f.criterion}"' in prompt} == {f.criterion for f in group}
+
+
+@pytest.mark.unit
+async def test_judge_configuration_controls_the_model_slots_and_criteria_per_call():
+    from personascore.general.backend.llm.judges import JudgeConfiguration, JudgeModel
+
+    config = JudgeConfiguration(
+        models=(
+            JudgeModel(model="gpt-6-luna", effort="medium", repeats=1),
+            JudgeModel(model="claude-haiku-5-5", effort="high", repeats=2),
+        ),
+        criteria_per_call=2,
+    )
+    llm, seen = replying(*[_grade(60, 40)] * 3)
+    results, totals = await grade(llm, Settings(), CARD, pdf=PDF, pages=3, judge=config)
+    assert totals == [55.0] * 3
+    assert len(seen) == 3
+    assert [result.score for result in results] == [60, 40]
+
+
+@pytest.mark.unit
+async def test_grading_usage_records_group_size_effort_and_delivery():
+    from personascore.general.backend.llm.calls import LlmCall
+
+    recorded: list[LlmCall] = []
+    llm, _ = replying(_grade(60, 40), _grade(60, 40))
+
+    async def collect(row: LlmCall) -> None:
+        recorded.append(row)
+
+    llm.record_call = collect
+    await grade(llm, SETTINGS, CARD, pdf=PDF, pages=3)
+    assert [(row.criteria_count, row.effort, row.delivery) for row in recorded] == [(2, "medium", "online")] * 2

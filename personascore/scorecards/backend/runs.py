@@ -190,7 +190,8 @@ async def _start_run(
         model=quote.model,
         effort=quote.effort,
         repeats=quote.repeats,
-        grading_criteria_per_call=settings.grading_criteria_per_call,
+        judge=quote.judge,
+        grading_criteria_per_call=quote.judge.criteria_per_call if quote.judge else settings.grading_criteria_per_call,
         passing_score=50 if all(card.calibration is not None for card in cards) else 60,
         scorecard_ids=[card.id for card in cards],
         cards=[RunCard(card_id=card.id, lineage=card.lineage, name=card.name, version=card.version) for card in cards],
@@ -344,7 +345,9 @@ async def _evaluate(
     error = None
     try:
         card_ref = await reference(store, scope, SidKind.scorecard, card.id)
-        criteria, totals = await grade(bench.llm, settings, card, pdf=pdf, pages=capture.frames, reference=card_ref)
+        criteria, totals = await grade(
+            bench.llm, settings, card, pdf=pdf, pages=capture.frames, reference=card_ref, judge=run.judge
+        )
     except GradingFailedError as exc:
         error = str(exc)
     except ModelUnavailable:

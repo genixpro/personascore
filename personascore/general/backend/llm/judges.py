@@ -1,0 +1,38 @@
+# pyright: strict
+"""The model slots and request grouping that define how a Judge grades one card."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from personascore.general.backend.config import SAMPLES_PER_MODEL, STANDARD_MODELS, ModelEffort, Settings
+
+
+class JudgeModel(BaseModel):
+    """One model's contribution to the final mean."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    model: str = Field(min_length=1, description="Provider model identifier.")
+    effort: ModelEffort = Field(description="Effective reasoning level for this model.")
+    repeats: int = Field(ge=1, description="Required complete samples from this model.")
+
+
+class JudgeConfiguration(BaseModel):
+    """Execution parameters pinned together when a Judge is quoted."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    models: tuple[JudgeModel, ...] = Field(min_length=1, description="Ordered grading model entries.")
+    criteria_per_call: int = Field(ge=1, description="Maximum rubric criteria in each grading request.")
+
+    @classmethod
+    def standard(cls, settings: Settings) -> JudgeConfiguration:
+        """Resolve the legacy panel's effective provider-specific settings."""
+        models: list[JudgeModel] = []
+        for name in STANDARD_MODELS:
+            effort = settings.effort_analysis
+            if name == "gpt-6-luna":
+                effort = "medium"
+            elif name.startswith("gemini") and effort in ("xhigh", "max"):
+                effort = "high"
+            models.append(JudgeModel(model=name, effort=effort, repeats=SAMPLES_PER_MODEL))
+        return cls(models=tuple(models), criteria_per_call=settings.grading_criteria_per_call)

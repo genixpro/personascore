@@ -19,12 +19,13 @@ import warnings
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic_ai import ModelRequestContext, ModelResponse, RunContext
 from pydantic_ai.capabilities import Hooks
 
+from personascore.general.backend.config import ModelEffort
 from personascore.general.backend.llm.calls import LlmCall
 from personascore.general.backend.llm.errors import BatchPendingError, BatchRowError
 from personascore.ontology.backend import new_id
@@ -58,6 +59,9 @@ class CallInfo:
 
     llm: Account
     purpose: str
+    criteria_count: int | None = None
+    effort: ModelEffort | None = None
+    delivery: Literal["online", "batch"] | None = None
 
 
 def call_log() -> Hooks[CallInfo]:
@@ -89,6 +93,8 @@ def call_log() -> Hooks[CallInfo]:
             batch_row=(response.provider_details or {}).get("batch_row"),
             input_tokens=uncached,
             output_tokens=usage.output_tokens,
+            reasoning_tokens=usage.output_reasoning_tokens
+            or usage.details.get("reasoning_tokens", usage.details.get("thoughts_tokens")),
             cache_read_input_tokens=cache_read,
             cache_write_input_tokens=cache_write,
             cost_usd=cost,
@@ -160,6 +166,9 @@ async def _write(info: CallInfo, agent: str | None, model: str, **fields: str | 
             "project_id": llm.project_id,
             "job_id": llm.job_id,
             "purpose": info.purpose,
+            "criteria_count": info.criteria_count,
+            "effort": info.effort,
+            "delivery": info.delivery,
             "agent": agent,
             "model": model,
             **fields,

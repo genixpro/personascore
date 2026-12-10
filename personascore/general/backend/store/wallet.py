@@ -8,6 +8,7 @@ from pymongo.errors import DuplicateKeyError
 
 from personascore.general.backend.billing.catalog import STARTER
 from personascore.general.backend.config import ModelEffort
+from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.ids import OrgId, ProjectId
@@ -43,6 +44,7 @@ class Quote(ProjectDocument):
 
     subject: str = Field(description="Page address, persona id, or an optimization's terms.")
     action: Literal["research", "score", "optimize"] = Field(description="Kind of work.")
+    judge: JudgeConfiguration | None = Field(default=None, description="Grading configuration pinned at quotation.")
     tier: Tier = Field(default="standard", description="Selected grading tier.")
     scorecard_ids: list[str] = Field(default_factory=list, description="Sorted ids pinned at quotation.")
     model: str = Field(description="Configured model at quotation.")

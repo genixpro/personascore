@@ -5,6 +5,7 @@ from typing import Literal
 
 from personascore.general.backend.billing.catalog import PREMIUM, RESEARCH, STANDARD, VERSION
 from personascore.general.backend.config import STANDARD_PANEL, STANDARD_SAMPLES, Settings
+from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.wallet import BillingConflictError, Quote, Tier
 from personascore.ontology.backend.ids import new_id
@@ -59,6 +60,7 @@ async def offer(
         free=free,
         repeats=STANDARD_SAMPLES if standard else settings.grade_repeats,
         gradings=gradings,
+        judge=JudgeConfiguration.standard(settings) if standard else None,
         model=(settings.premium_model or model) if tier == "premium" else model,
         effort=settings.premium_effort if tier == "premium" else settings.effort_analysis,
         maximum=maximum,

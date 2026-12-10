@@ -7,8 +7,11 @@ and a purpose. Nothing in the app reads it back; it is for people investigating 
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 
+from personascore.general.backend.config import ModelEffort
 from personascore.ontology.backend.ids import JobId, OrgId, ProjectId
 from personascore.ontology.backend.stored import StoredModel
 
@@ -27,6 +30,10 @@ class LlmCall(StoredModel):
     job_id: JobId | None = Field(default=None, description="The job the call was made in, if any.")
     purpose: str = Field(description='What the call was for, in the caller\'s words, e.g. "research role per_1a2b".')
     model: str = Field(description="The model id the request named.")
+    criteria_count: int | None = Field(default=None, ge=1, description="Rubric criteria sent in this request.")
+    effort: ModelEffort | None = Field(default=None, description="Reasoning level applied to this grading request.")
+    delivery: Literal["online", "batch"] | None = Field(default=None, description="Grading request delivery mode.")
+    reasoning_tokens: int | None = Field(default=None, ge=0, description="Reasoning tokens included in billed output.")
     input_tokens: int | None = Field(default=None, description="Input tokens billed, as the API reported them.")
     output_tokens: int | None = Field(default=None, description="Output tokens billed, as the API reported them.")
     cache_read_input_tokens: int | None = Field(

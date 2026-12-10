@@ -22,7 +22,8 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, BinaryContent, CachePoint, NativeOutput, UsageLimits, UserContent
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
-from personascore.general.backend.config import SAMPLES_PER_MODEL, STANDARD_MODELS, STANDARD_PANEL, Settings
+from personascore.general.backend.config import STANDARD_PANEL, Settings
+from personascore.general.backend.llm.judges import JudgeConfiguration, JudgeModel
 from personascore.general.backend.llm.ledger import CallInfo, batch_row_id
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
 from personascore.general.backend.store.evaluations import CriterionResult
@@ -190,11 +191,19 @@ async def _grade_once(
         chosen_agent, content = agent, [document, CachePoint(), prompt]
     else:
         chosen_agent, content = agent, [prompt, document]
+    purpose = f"grade {card.id}" if isinstance(card, Scorecard) else "grade local rubric"
     try:
         result = await llm.run(
             chosen_agent,
             content,
-            purpose=f"grade {card.id}" if isinstance(card, Scorecard) else "grade local rubric",
+            purpose=purpose,
+            deps=CallInfo(
+                llm=llm,
+                purpose=purpose,
+                criteria_count=len(group.criteria),
+                effort=settings.effort_analysis,
+                delivery="batch" if llm.grading_batched else "online",
+            ),
             model=settings.model_analysis,
             call=CallSettings(
                 max_tokens=MAX_TOKENS,
@@ -220,6 +229,7 @@ async def grade(
     pdf: bytes,
     pages: int,
     reference: str | None = None,
+    judge: JudgeConfiguration | None = None,
 ) -> tuple[list[CriterionResult], list[float]]:
     """Grade the capture `settings.grade_repeats` times and return each criterion's result and the repeats' totals.
 
@@ -227,14 +237,15 @@ async def grade(
     are re-asked and one extra repeat is available for noisy single-model scores.
     """
     wanted = settings.grade_repeats
-    size = settings.grading_criteria_per_call
+    if judge is None and settings.model_analysis == STANDARD_PANEL:
+        judge = JudgeConfiguration.standard(settings)
+    size = judge.criteria_per_call if judge else settings.grading_criteria_per_call
     groups = (
         [card]
         if size >= len(card.criteria)
         else [card.model_copy(update={"criteria": card.criteria[i : i + size]}) for i in range(0, len(card.criteria), size)]
     )
-    panel = settings.model_analysis == STANDARD_PANEL
-    models = STANDARD_MODELS if panel else (settings.model_analysis,)
+    models = tuple(dict.fromkeys(entry.model for entry in judge.models)) if judge else (settings.model_analysis,)
     # Cache only for grouped requests, where the same document will be read several times by a single judge.
     caches = (
         {model: await llm.grading_document_cache(model, pdf, INSTRUCTIONS) for model in models} if len(groups) > 1 else {}
@@ -253,8 +264,8 @@ async def grade(
         )
 
     # The panel requires all slots. Single-model scoring can still report the complete repeats that survived.
-    if panel:
-        return await _panel(settings, card, groups, ask, batched=llm.grading_batched)
+    if judge:
+        return await _panel(judge, settings, card, groups, ask, batched=llm.grading_batched)
 
     async def once() -> Grade | None:
         findings: list[Finding] = []
@@ -287,6 +298,7 @@ async def grade(
 
 
 async def _panel(
+    config: JudgeConfiguration,
     settings: Settings,
     card: CardContent,
     groups: list[CardContent],
@@ -294,7 +306,7 @@ async def _panel(
     *,
     batched: bool,
 ) -> tuple[list[CriterionResult], list[float]]:
-    """Fill exactly three slots per judge. A rejected slot can only be replaced by the same judge."""
+    """Fill every configured slot. A rejected slot can only be replaced by the same judge."""
     card_id = card.id if isinstance(card, Scorecard) else "local"
 
     async def group_sample(selected: Settings, slot: int, index: int, group: CardContent) -> Grade:
@@ -319,14 +331,21 @@ async def _panel(
             parts = [await group_sample(selected, slot, index, group) for index, group in enumerate(groups)]
         return Grade(findings=[finding for part in parts for finding in part.findings])
 
-    async def judge(model: str) -> list[Grade]:
-        selected = settings.model_copy(update={"model_analysis": model})
+    async def judge(entry: JudgeModel, offset: int) -> list[Grade]:
+        selected = settings.model_copy(update={"model_analysis": entry.model, "effort_analysis": entry.effort})
+        slots = range(offset, offset + entry.repeats)
         if batched or len(groups) == 1:
-            return await _gather_grades(*(sample(selected, slot) for slot in range(SAMPLES_PER_MODEL)))
-        return [await sample(selected, slot) for slot in range(SAMPLES_PER_MODEL)]
+            return await _gather_grades(*(sample(selected, slot) for slot in slots))
+        return [await sample(selected, slot) for slot in slots]
 
     # Judges have separate caches. Run them concurrently and retain their configured order when combining results.
-    grades = [grade for samples in await _gather_grades(*(judge(model) for model in STANDARD_MODELS)) for grade in samples]
+    offsets: dict[str, int] = {}
+    requests: list[Awaitable[list[Grade]]] = []
+    for entry in config.models:
+        offset = offsets.get(entry.model, 0)
+        requests.append(judge(entry, offset))
+        offsets[entry.model] = offset + entry.repeats
+    grades = [grade for samples in await _gather_grades(*requests) for grade in samples]
     criteria, _ = summarise(card, grades)
     # Retain precision until the final nine-way mean is rounded for display.
     return criteria, [weighted_total(card, grade) for grade in grades]
