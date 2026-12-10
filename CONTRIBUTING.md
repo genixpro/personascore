@@ -2,9 +2,11 @@
 
 Use an issue for a feature proposal or reproducible bug. Include the command or screen, version, expected result and a small synthetic input. For security issues, follow [private reporting](SECURITY.md).
 
+We use trunk-based development. Commit and push tested changes directly to `main`. Do not create branches or open pull requests. Start from the latest `origin/main`.
+
 Contributions are welcome. We keep pull requests disabled and restrict repository writes to reduce the risk of supply-chain attacks through GitHub Actions. If you’d like write access to merge a change, open an issue describing the change and the access you need. The maintainer will review your request.
 
-External contributors can attach a proposed patch to an issue, for example with `git format-patch -1 --stdout > change.patch`. Indicate that you have the right to contribute your changes under MIT. The maintainer reviews the patch, checks its provenance and tests, and lands accepted work directly on main. Include the failing test for a bug fix. Tests live beside the code and must run without live model calls.
+Contributors without write access can attach a proposed patch to an issue, for example with `git format-patch -1 --stdout > change.patch`. Indicate that you have the right to contribute your changes under MIT. The maintainer reviews the patch, checks its provenance and tests, and lands accepted work directly on `main`. Include the failing test for a bug fix. Tests live beside the code and must run without live model calls.
 
 Install with `./pscore install`. Run the affected tests using `./pscore test`, then `./pscore format` and `./pscore check`. Use `./pscore check --snapshots` for UI changes. Verify the staged diff before committing. Explain the reason, behavior change and verification in the commit body.
 

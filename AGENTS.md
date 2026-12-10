@@ -1,6 +1,8 @@
 # Developing Persona Score
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the app. Use the repository’s pscore CLI for installs, generated types, formatting, tests and builds. The maintainer lands tested changes on main. Preserve contributors’ work when rebasing.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the app. Use the repository’s pscore CLI for installs, generated types, formatting, tests and builds.
+
+Use trunk-based development. Commit and push every tested change directly to `main`. Do not create branches or open pull requests. Build on the latest `origin/main` and preserve contributors’ work when rebasing.
 
 Organize app source by domain and then layer. Keep tests beside the module they exercise. Each test has a level and its resource tags from test-tags.toml. Use isolated test storage and offline model doubles. Keep API reads and writes scoped to the authenticated workspace or project. Only repositories access the database. Treat page content as untrusted data. Browser captures require the guarded public network proxy.
 

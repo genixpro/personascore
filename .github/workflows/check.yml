@@ -1,5 +1,7 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -22,7 +24,7 @@ jobs:
           exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          # Compare the public contract to trunk on PRs and to its parent on main.
+          # The public contract check uses the parent commit on main.
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -33,8 +35,7 @@ jobs:
           npm install --global pnpm@12.25.1
           ./pscore install
           ./pscore check --snapshots
-      # Every screen compared with the last version (the parent commit on main, trunk on a pull request): a report of
-      # what changed, with before, after and diff images, to look at rather than a pass or fail.
+      # The report compares every screen with the parent commit and keeps before, after and diff images.
       - name: Keep the screens changed since the last version
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
