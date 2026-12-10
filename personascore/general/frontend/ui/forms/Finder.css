@@ -1,0 +1,65 @@
+/* Finder (Finder.tsx): the chosen items, a search with the screen's filters, and a page of matches. */
+.finder { gap: var(--ps-space-xs); }
+/* Both lists are one frame with hairlines between rows: hundreds of framed rows would be a wall of boxes. */
+.finder-chosen, .finder-rows {
+  list-style: none; margin: 0; padding: 0; min-width: 0;
+  border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control); background: var(--ps-raised);
+}
+.finder-chosen-row, .finder-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs) var(--ps-space-md);
+  border-bottom: var(--ps-hairline); min-width: 0; overflow-wrap: anywhere;
+}
+.finder-chosen-row:last-child, .finder-row:last-child { border-bottom: 0; }
+.finder-empty {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs) var(--ps-space-md);
+  padding: var(--ps-space-sm) var(--ps-space-md); font-size: var(--ps-text-sm); color: var(--ps-text-muted);
+}
+
+/* The chosen list: what it is, then the screen's control and Remove at the end; they wrap under it on a phone. */
+.finder-chosen-row { padding: var(--ps-space-xs) var(--ps-space-md); }
+.finder-chosen-item { flex: 1 1 14rem; display: flex; align-items: center; gap: var(--ps-space-xs); min-width: 0; }
+.finder-chosen-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs) var(--ps-space-md); }
+/* An invalid finder draws the chosen list's frame heavier, as an invalid field's is: that is where the choice goes. */
+.finder[data-invalid] .finder-chosen { border-color: var(--ps-ink); border-width: 2px; }
+
+/* The search takes the free width; the screen's filters sit beside it and wrap under it when there is no room. */
+.finder-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ps-space-sm); min-width: 0; margin-top: var(--ps-space-sm); }
+.finder-search { flex: 1 1 16rem; min-width: 0; }
+
+/* A match: the whole of it up to the note is the click target, not only the words. */
+.finder-row { padding-right: var(--ps-space-md); }
+.finder-pick { flex: 1 1 14rem; display: flex; align-items: center; gap: var(--ps-space-xs); min-width: 0; padding: var(--ps-space-xs) 0 var(--ps-space-xs) var(--ps-space-md); cursor: pointer; }
+.finder-pick .check-box, .finder-pick .radio-dot { margin-top: 0; }
+/* A chosen row takes the selected tint, as a chosen ChoiceList row does. */
+.finder-row:has([data-selected]) { background: var(--ps-selected); }
+.finder-row:first-child { border-radius: var(--ps-radius-control) var(--ps-radius-control) 0 0; }
+.finder-row:last-child { border-radius: 0 0 var(--ps-radius-control) var(--ps-radius-control); }
+.finder-row:only-child { border-radius: var(--ps-radius-control); }
+/* A chosen box is ink, not the brand colour, which a screen spends at most twice (as on ChoiceList). */
+.finder-pick[data-selected] .check-box { background: var(--ps-inverse); border-color: var(--ps-inverse); }
+.finder-pick[data-selected] .check-box svg { stroke: var(--ps-on-inverse); }
+.finder-pick[data-hovered] .check-box, .finder-pick[data-hovered] .radio-dot { border-color: var(--ps-ink); }
+/* A thick border in the inverse colour over the surface centre reads as a filled dot in both themes. */
+.finder-radio[data-selected] .radio-dot { border: 5px solid var(--ps-inverse); }
+/* The ring sits inside the row so neighbouring rows never cover it; the box's own ring is dropped. */
+.finder-pick[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; border-radius: var(--ps-radius-control); }
+.finder-pick[data-focus-visible] .check-box { outline: none; }
+/* The fields only hold state; `contents` keeps them out of the row, so the click target is the flex item. */
+.finder-radio-field { display: contents; }
+.finder-radios { display: block; }
+.finder-row-end { display: flex; align-items: center; gap: var(--ps-space-md); }
+.finder-note { font-size: var(--ps-text-xs); color: var(--ps-text-muted); white-space: nowrap; }
+.finder-more { font-size: var(--ps-text-xs); }
+/* Details take the row's full width under it, in line with the row's words. */
+.finder-details {
+  flex-basis: 100%; padding: 0 0 var(--ps-space-sm) var(--ps-space-md);
+  font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); overflow-wrap: anywhere;
+}
+/* On a phone the note and Details always take their own line under the row's words, so every row reads alike
+   instead of some wrapping and some not. */
+@container main (max-width: 640px) {
+  .finder-pick { flex-basis: 100%; padding-right: var(--ps-space-md); }
+  .finder-row { padding-right: 0; gap: 0; }
+  .finder-row-end { flex-basis: 100%; justify-content: space-between; padding: 0 var(--ps-space-md) var(--ps-space-xs); }
+  .finder-details { padding-right: var(--ps-space-md); }
+}

@@ -35,6 +35,7 @@ header or at the foot of its form. Then assemble the screen from the frame above
 | A form too long for one card | One `Panel` per group, then `FormActions` under the last | Buttons in a loose `Inline` |
 | Things the founder manages and acts on (keys, members, invitations, connections) | `ItemList` of `Item`s: title, `StatusMark`, a line of details, the row's actions | A `Panel` per item holding lines of `Text` |
 | Records to compare across columns | `Table` on a flush card (`Section card="flush"` or `Panel padding="none"`) | A table on the page with no frame |
+| Choosing from more things than fit on a screen (a committee's members, a scorecard's source) | `Finder`: the chosen at the top, a search, the screen's filters, matches a page at a time | A `ChoiceList` or `Select` of every one |
 | Things to open (personas, scorecards) | A `Grid` of `Panel lift` cards or tile links | Rows of links |
 | The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid or the rows; the `Empty` state's action when there is nothing listed | A "New …" button in the header |
 | The one figure the screen is about | `Stat`, as the view's one `featured` surface | A heading with a number in it |
