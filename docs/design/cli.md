@@ -124,9 +124,9 @@ The API server can be stopped while the command runs.
 ```
 
 A command with `--project` and no directory uses the configured filesystem, SQLite, PostgreSQL, or
-MongoDB records and the installation's artifact store. Research, grading, and optimization use the
+MongoDB records and the installation's artifact store. Research, grading, and AI improvements use the
 installation's job and credit lifecycle. The CLI waits for the job while the web app can display its
-progress. A portable scorecard supplied for persisted grading or optimization is saved as a project
+progress. A portable scorecard supplied for persisted grading or an AI improvement is saved as a project
 revision so the result can refer to its exact rubric. Repeating the command with identical rubric content in
 the same project reuses that revision, including after a credit refusal. An explicit `scorecard add`
 creates a new scorecard each time. Omitting both `--project` and `--workspace-dir` on
@@ -148,21 +148,24 @@ Save the proposal explicitly with `scorecard add`. Use `scorecard list` to see s
 
 ```sh
 ./pscore content-format template hero --out format.yaml
-./pscore optimize run "Homepage hero" --product-file brief.yaml --format format.yaml \
-  --scorecard-file card.yaml --size quick --out optimization.json
+./pscore improve write "Homepage hero" --product-file brief.yaml --format format.yaml \
+  --scorecard-file card.yaml --size quick --out improvement.json
 ```
 
 Use `content-format save` to keep a reusable format in a workspace, then pass its ID with
-`optimize run --format-id`. `optimize show` retrieves the completed result. `improve start GOAL
-BASELINE_ID` and `improve finish LOOP_ID REVISION_ID DECISION` record decisions with two comparable
-runs. Use the same `score run --subject LABEL` for differently named files that show revisions of
-the same page.
+`improve write --format-id`. An improvement is one of two kinds ([Improve](improve.md)): You revise,
+where the team scores each new version of a page, and AI writes, where `improve write` writes and ranks
+versions. `improve start NAME STARTING_ID` starts a You revise improvement from a finished score; every
+later score of the same page with the same scorecard is a new version of it. `improve list` and
+`improve show ID` read both kinds, and `improve decide ID VERSION_ID NOTE` records the team's decision
+once. Use the same `score run --subject LABEL` for differently named files that are versions of the same
+page.
 
 ## Engineering follow-through
 
 The terminal and web surfaces share the model processing for product reads, persona generation and
-research, rubric calibration, grading, and optimization. The repository layer shares scoped document,
-scorecard revision, and optimization state contracts. The installation mode uses the same scoped services as the web application.
+research, rubric calibration, grading, and AI improvements. The repository layer shares scoped document,
+scorecard revision, and improvement state contracts. The installation mode uses the same scoped services as the web application.
 
 ## Concurrent development
 
@@ -240,7 +243,7 @@ to return to direct installation access. In the web app, open the account menu a
 | Author, revise, archive and restore scorecards | `scorecard` commands, including `draft`, `draft-for-job`, `draft-show`, `create`, `publish-revision` and `archive` |
 | Upload a document and retrieve its artifacts | `document upload`, `document show`, `document original`, `document cover` |
 | Grade evidence and inspect History | `score run`, `score list`, `score show`, `score evidence`, `job show` |
-| Improve content and record a decision | `content-format`, `optimize` and `improve` commands |
+| Improve content and record a decision | `content-format` and `improve` commands |
 | Share, publish, import and review personas | `persona sharing`, `share`, `submit`, `unshare`, `import` and `directory` commands |
 | Manage members, roles and invitations | `team show`, `invite`, `role`, `remove`, `revoke`, `invitation` and `join` |
 | Configure a workspace Judge and use it for scoring | `judge list`, `judge choices`, `judge preview`, `judge create`, `judge edit` and `score run --judge ID` |
@@ -256,7 +259,7 @@ For example, `pscore team invite teammate@example.org --workspace WORKSPACE` use
 account's membership. A workspace owner can create an integration key with
 `pscore api-key create --workspace WORKSPACE --data key-settings.yaml --out issued-key.json`.
 
-Score, research and optimization commands show the quoted maximum before starting a job.
+Score, research and AI improvement commands show the quoted maximum before starting a job.
 To publish a portable definition against the current revision, use
 `pscore scorecard publish-revision SCORECARD_ID --base-scorecard-revision-id REVISION_ID --scorecard-file card.yaml`.
 For a hosted draft, run `scorecard draft-for-job JOB_ID` to get its draft ID, then use `--draft-id DRAFT_ID`

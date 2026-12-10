@@ -24,7 +24,7 @@ it("names what a job did and what it was done to", () => {
     "Researched Procurement manager",
   );
   expect(activityTitle({ ...job, action: "research", subject: null })).toBe("Persona research");
-  expect(activityTitle({ ...job, action: "optimize", subject: null })).toBe("Improvement run");
+  expect(activityTitle({ ...job, action: "improve", subject: null })).toBe("AI improvement");
   expect(activityTitle({ ...job, kind: "grant", job_id: null, action: null })).toBe("Starter credits");
   expect(activityTitle({ ...job, kind: "purchase", job_id: null, action: null })).toBe("Credit pack bought");
 });

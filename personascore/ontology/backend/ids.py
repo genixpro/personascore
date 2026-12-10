@@ -60,10 +60,10 @@ ScoreRunId = Annotated[str, id_pattern("run")]
 """The id of one scoring run: a site's evaluation by one or more saved scorecards."""
 ContentFormatId = Annotated[str, id_pattern("fmt")]
 """The id of one saved content format: the fields a piece of content is made of."""
-ContentOptimizationId = Annotated[str, id_pattern("opt")]
-"""The id of one optimization: rounds of candidates written to a format and judged with scorecards."""
-CandidateId = Annotated[str, id_pattern("cand")]
-"""The id of one candidate: one piece of content written or given in an optimization."""
+ImprovementId = Annotated[str, id_pattern("imp")]
+"""The id of one improvement: a starting version, later versions judged against it, and the team's decision."""
+VersionId = Annotated[str, id_pattern("ver")]
+"""The id of one version written or given in an AI writes improvement."""
 
 
 def new_id(prefix: str) -> str:

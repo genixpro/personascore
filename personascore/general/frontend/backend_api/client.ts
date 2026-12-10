@@ -20,9 +20,13 @@ import type {
   AgentApproval,
   AgentInventory,
   ConsentInfo,
-  ImprovementLoopCreate,
+  AiImprovementRequest,
+  AiQuoteOut,
+  AiQuoteRequest,
+  HumanImprovementRequest,
   ImprovementDecision,
-  ImprovementLoopOut,
+  ImprovementDetailOut,
+  ImprovementOut,
   IssuedKey,
   KeyCreate,
   KeyInfo,
@@ -61,11 +65,6 @@ import type {
   ContentFormatDefinition,
   ContentFormatOut,
   ContentFormatTemplateOut,
-  ContentOptimizationDetailOut,
-  ContentOptimizationOut,
-  ContentOptimizationQuoteOut,
-  ContentOptimizationQuoteRequest,
-  ContentOptimizationRequest,
   ArchiveChange,
   CardCreate,
   TemplateOut,
@@ -361,15 +360,22 @@ export const api = {
   saveScorecard: (project: string, card: string, body: CardEdit) =>
     getJson<CardDetail>(`/projects/${enc(project)}/scorecards/${enc(card)}/revisions`, { method: "POST", json: body }),
   // Scoring runs: the personas grading one page. Newest first; one run carries its capture and evaluations.
-  improvementLoops: (project: string) => getJson<ImprovementLoopOut[]>(`/projects/${enc(project)}/improvement-loops`),
-  createImprovementLoop: (project: string, body: ImprovementLoopCreate) =>
-    getJson<ImprovementLoopOut>(`/projects/${enc(project)}/improvement-loops`, { method: "POST", json: body }),
-  recordImprovementDecision: (project: string, loop: string, body: ImprovementDecision) =>
-    getJson<ImprovementLoopOut>(`/projects/${enc(project)}/improvement-loops/${enc(loop)}/decision`, {
+  // Improvements of both kinds (docs/design/improve.md): You revise starts from a score; AI writes is priced first.
+  improvements: (project: string) => getJson<ImprovementOut[]>(`/projects/${enc(project)}/improvements`),
+  improvement: (project: string, improvement: string) =>
+    getJson<ImprovementDetailOut>(`/projects/${enc(project)}/improvements/${enc(improvement)}`),
+  startImprovement: (project: string, body: HumanImprovementRequest) =>
+    getJson<ImprovementOut>(`/projects/${enc(project)}/improvements`, { method: "POST", json: body }),
+  quoteAiImprovement: (project: string, body: AiQuoteRequest) =>
+    getJson<AiQuoteOut>(`/projects/${enc(project)}/improvements/ai/quote`, { method: "POST", json: body }),
+  startAiImprovement: (project: string, body: AiImprovementRequest) =>
+    getJson<ImprovementOut>(`/projects/${enc(project)}/improvements/ai`, { method: "POST", json: body }),
+  decideImprovement: (project: string, improvement: string, body: ImprovementDecision) =>
+    getJson<ImprovementOut>(`/projects/${enc(project)}/improvements/${enc(improvement)}/decision`, {
       method: "POST",
       json: body,
     }),
-  // Content optimization: the formats content can take, and the optimizations that write and judge candidates.
+  // The formats an AI writes improvement's content can take.
   formatTemplates: (project: string) =>
     getJson<ContentFormatTemplateOut[]>(`/projects/${enc(project)}/content-formats/templates`),
   formats: (project: string) => getJson<ContentFormatOut[]>(`/projects/${enc(project)}/content-formats`),
@@ -380,17 +386,6 @@ export const api = {
     getJson<ContentFormatOut>(`/projects/${enc(project)}/content-formats`, { method: "POST", json: body }),
   deleteFormat: (project: string, format: string) =>
     noContent(`/projects/${enc(project)}/content-formats/${enc(format)}`, { method: "DELETE" }),
-  quoteOptimization: (project: string, body: ContentOptimizationQuoteRequest) =>
-    getJson<ContentOptimizationQuoteOut>(`/projects/${enc(project)}/content-optimizations/quote`, {
-      method: "POST",
-      json: body,
-    }),
-  optimizations: (project: string) =>
-    getJson<ContentOptimizationOut[]>(`/projects/${enc(project)}/content-optimizations`),
-  startOptimization: (project: string, body: ContentOptimizationRequest) =>
-    getJson<ContentOptimizationOut>(`/projects/${enc(project)}/content-optimizations`, { method: "POST", json: body }),
-  optimization: (project: string, optimization: string) =>
-    getJson<ContentOptimizationDetailOut>(`/projects/${enc(project)}/content-optimizations/${enc(optimization)}`),
   scoreRuns: (project: string) => getJson<ScoreRunOut[]>(`/projects/${enc(project)}/score-runs`),
   /** The runs graded with any revision of one scorecard, newest first. */
   scorecardRuns: (project: string, scorecardId: string) =>
@@ -444,13 +439,11 @@ export const keys = {
   scorecardTemplates: (project: string) => ["project", project, "scorecards", "templates"] as const,
   scorecardDraft: (project: string, job: string) => ["project", project, "scorecards", "drafts", job] as const,
   scorecard: (project: string, card: string) => ["project", project, "scorecards", card] as const,
-  improvementLoops: (project: string) => ["project", project, "improvement-loops"] as const,
+  improvements: (project: string) => ["project", project, "improvements"] as const,
+  improvement: (project: string, improvement: string) => ["project", project, "improvements", improvement] as const,
   scoreRuns: (project: string) => ["project", project, "score-runs"] as const,
   formats: (project: string) => ["project", project, "content-formats"] as const,
   formatTemplates: (project: string) => ["project", project, "content-formats", "templates"] as const,
-  optimizations: (project: string) => ["project", project, "content-optimizations"] as const,
-  optimization: (project: string, optimization: string) =>
-    ["project", project, "content-optimizations", optimization] as const,
   scorecardRuns: (project: string, scorecardId: string) =>
     ["project", project, "score-runs", "scorecard", scorecardId] as const,
   // Under the list's key, so whatever marks the list stale (a new run, progress) marks each open run stale too.

@@ -35,16 +35,16 @@ knows the next step towards a first score and is never shown a finished checklis
 4. **Next up is one thing.** The page's featured card holds the single most useful action and its one primary
    button. The next three follow as a short list under "After that"; anything further is left to its own screen.
    The order is fixed, most pressing first:
-   1. a run or an optimization that is working now;
-   2. an open loop whose page has been scored again since its baseline: keep the changes?
-   3. an open loop still waiting for that second score;
-   4. the lowest latest score below 90 that no open loop already starts from;
+   1. a run or an AI writes improvement that is working now;
+   2. an open You revise improvement whose page has been scored again since its starting version: keep the changes?
+   3. an open You revise improvement still waiting for that new version;
+   4. the lowest latest score below 90 that no open improvement already starts from;
    5. a page whose latest run failed;
    6. a persona that has not been researched;
    7. a researched persona with no scorecard.
 
    With none of these, the card says the project is up to date and offers to score a page.
-5. **A loop's decision shows its two scores.** The baseline and the revision sit side by side with their ranges
+5. **An improvement's decision shows its two scores.** The starting version and the new version sit side by side with their ranges
    and dates, on one ruler, with the change and whether it is beyond noise, in the words the revision review uses.
 6. **Latest results has three lenses on the same scores.** Scores (one tile per scorecard), Personas (one per
    persona) and Pages (one per page or document). The switch sits on the section's heading, beside what it
@@ -64,13 +64,13 @@ knows the next step towards a first score and is never shown a finished checklis
    diamond when the run has one, as in docs/design/visual-system.md) with its range. A change shows its sign and whether it
    is beyond noise, in words, never by color alone.
 8. **Lists that fail to load are said once.** The project itself failing to open shows the error and nothing else.
-   The personas, scorecards or runs failing shows one error with a retry in place of the results. Loops and
-   optimizations failing only removes their entries from Next up; their own screens report the failure.
+   The personas, scorecards or runs failing shows one error with a retry in place of the results. Improvements
+   failing to load only removes their entries from Next up; Improve reports the failure.
 
 ## Placement
 
 The overview summarizes every project module, so it sits above them: the `insights` module
-(`personascore/insights/frontend`), the layer `pyproject.toml` already places over scorecards and the optimizer.
+(`personascore/insights/frontend`), the layer `pyproject.toml` already places over scorecards and improvements.
 It was in the workspace module, which may not import the modules it now draws scores, covers, avatars and
 addresses from. The address and the screen id (`project-overview`) are unchanged, and the sidebar still opens it
 as Overview.
@@ -100,9 +100,9 @@ Next up rests on the principles above, and is the first thing to revisit if foun
 - A project with a scorecard and no score is asked to score a page.
 - A project with a finished score shows no steps.
 - Next up shows one primary action; After that shows at most three more, in the fixed order.
-- An open loop with a later score of the same page and card asks for the decision and shows both scores and the
-  change in the revision review's words; without a later score it asks for that score.
-- The weakest score is not offered when an open loop already starts from it.
+- An open You revise improvement with a later score of the same page and card asks for the decision and shows both scores and the
+  change in the version review's words; without a later score it asks for a new version.
+- The weakest score is not offered when an open improvement already starts from it.
 - With nothing pending the page says so and offers to score a page.
 - The three lenses show the same latest scores; the chosen lens survives a reload.
 - A score never appears without its range; a change never appears without "beyond noise" or "within noise".

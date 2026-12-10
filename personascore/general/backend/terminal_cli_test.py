@@ -300,14 +300,14 @@ def test_working_with_formats_preserves_validated_content(tmp_path: Path):
     assert json.loads(checked.stdout) == example
 
 
-def test_optimization_uses_the_final_check_and_persists_the_report(
+def test_ai_writes_uses_the_final_check_and_persists_the_report(
     tmp_path: Path,
     saved_project: list[str],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """A saved optimization ranks candidates with the normal second grading."""
-    from personascore.general.backend import terminal_optimization
-    from personascore.optimizer.backend.optimizer_testing import hero, scripted
+    """A saved AI writes improvement ranks versions with the normal second grading."""
+    from personascore.general.backend import terminal_writing
+    from personascore.improvements.backend.improvements_testing import hero, scripted
 
     card = tmp_path / "card.yaml"
     card_model = json.loads(_invoke("scorecard", "template", "--output", "json").stdout)
@@ -334,10 +334,10 @@ def test_optimization_uses_the_final_check_and_persists_the_report(
         {"Better result": [90, 70], "Another choice": [55, 55]},
         criteria=[criterion["id"] for criterion in card_model["criteria"]],
     )
-    monkeypatch.setattr(terminal_optimization, "foreground_llm", lambda *_: script.llm)
+    monkeypatch.setattr(terminal_writing, "foreground_llm", lambda *_: script.llm)
     result = _invoke(
-        "optimize",
-        "run",
+        "improve",
+        "write",
         "Landing page",
         "--format-id",
         format_id,
@@ -352,8 +352,8 @@ def test_optimization_uses_the_final_check_and_persists_the_report(
         "json",
     )
     report = json.loads(result.stdout)
-    assert report["plan"]["best_score"] == 80 and report["plan"]["final_check_completed"]
-    restored = _invoke("optimize", "show", report["id"], *saved_project, "--output", "json")
+    assert report["improvement"]["best_score"] == 80 and report["improvement"]["ai"]["final_check_completed"]
+    restored = _invoke("improve", "show", report["id"], *saved_project, "--output", "json")
     assert json.loads(restored.stdout) == report
 
 
@@ -409,11 +409,12 @@ def test_an_improvement_decision_can_use_two_comparable_local_pdfs(
     goal = json.loads(
         _invoke("improve", "start", "Improve proof", baseline["id"], *saved_project, "--output", "json").stdout
     )
+    assert goal["mode"] == "human" and goal["starting_version_id"] == baseline["id"]
     too_early = runner.invoke(
         app,
         [
             "improve",
-            "record-decision",
+            "decide",
             goal["id"],
             baseline["id"],
             "Ship",
@@ -424,16 +425,16 @@ def test_an_improvement_decision_can_use_two_comparable_local_pdfs(
     )
     assert too_early.exit_code == 1 and "later score" in too_early.stderr
     changed = json.loads(_invoke("score", "run", "--pdf", str(revised), *common).stdout)
-    closed = _invoke("improve", "record-decision", goal["id"], changed["id"], "Ship", *saved_project, "--output", "json")
-    assert json.loads(closed.stdout)["decision"]["comparison_run_id"] == changed["id"]
+    closed = _invoke("improve", "decide", goal["id"], changed["id"], "Ship", *saved_project, "--output", "json")
+    assert json.loads(closed.stdout)["decision"] == {"version_id": changed["id"], "note": "Ship"}
     listed = _invoke("improve", "list", *saved_project, "--output", "json")
     assert json.loads(listed.stdout) == [json.loads(closed.stdout)]
 
 
-def test_portable_optimization_uses_definitions_without_a_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_portable_ai_writes_uses_definitions_without_a_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A set of standalone inputs produces a ranked report without creating local memory."""
-    from personascore.general.backend import terminal_optimization
-    from personascore.optimizer.backend.optimizer_testing import scripted
+    from personascore.general.backend import terminal_writing
+    from personascore.improvements.backend.improvements_testing import scripted
 
     card = tmp_path / "card.json"
     _invoke("scorecard", "template", "--out", str(card))
@@ -446,10 +447,10 @@ def test_portable_optimization_uses_definitions_without_a_workspace(tmp_path: Pa
         {},
         criteria=[item["id"] for item in json.loads(card.read_text())["criteria"]],
     )
-    monkeypatch.setattr(terminal_optimization, "foreground_llm", lambda *_: script.llm)
+    monkeypatch.setattr(terminal_writing, "foreground_llm", lambda *_: script.llm)
     report = _invoke(
-        "optimize",
-        "run",
+        "improve",
+        "write",
         "Pitch",
         "--product-file",
         str(brief),
@@ -462,7 +463,7 @@ def test_portable_optimization_uses_definitions_without_a_workspace(tmp_path: Pa
         "--size",
         "quick",
     )
-    assert json.loads(report.stdout)["plan"]["best_score"] == 50
+    assert json.loads(report.stdout)["improvement"]["best_score"] == 50
     assert not (tmp_path / ".personascore").exists()
 
 
@@ -713,17 +714,15 @@ def test_installed_research_informs_a_committee_draft(installation_project, tmp_
     assert json.loads(_invoke("scorecard", "show", original["id"], *options).stdout) == original
 
 
-def test_installed_optimization_prices_then_persists_imported_rubric_and_ranking(
-    installation_project, tmp_path, monkeypatch
-):
-    """A funded optimization pins the supplied rubric and exposes the same final result on later reads."""
+def test_installed_ai_writes_prices_then_persists_imported_rubric_and_ranking(installation_project, tmp_path, monkeypatch):
+    """A funded AI writes improvement pins the supplied rubric and exposes the same result on later reads."""
     import asyncio
 
     from personascore.general.backend import terminal_cli
     from personascore.general.backend.store import Store
+    from personascore.improvements.backend import writing
+    from personascore.improvements.backend.improvements_testing import hero, scripted
     from personascore.ontology.backend.scope import WorkspaceScope
-    from personascore.optimizer.backend import runs
-    from personascore.optimizer.backend.optimizer_testing import hero, scripted
     from personascore.scorecards.backend import runs as scoring
 
     options = ["--project", installation_project["id"], "--output", "json"]
@@ -732,7 +731,7 @@ def test_installed_optimization_prices_then_persists_imported_rubric_and_ranking
     _invoke("content-format", "template", "hero", "--out", str(fmt))
     scorecard_revision_id = json.loads(_invoke("scorecard", "add", str(card), *options).stdout)["id"]
     format_id = json.loads(_invoke("content-format", "save", str(fmt), *options).stdout)["id"]
-    common = ["optimize", "run", "Pricing", "--format-id", format_id, "--size", "quick", *options]
+    common = ["improve", "write", "Pricing", "--format-id", format_id, "--size", "quick", *options]
     for _ in range(2):
         refused = runner.invoke(app, [*common, "--scorecard-file", str(card)])
         assert refused.exit_code == 1 and "more credits" in refused.stderr
@@ -759,10 +758,10 @@ def test_installed_optimization_prices_then_persists_imported_rubric_and_ranking
         {"Better result": 80, "Runner up": 55},
         criteria=[criterion["id"] for criterion in json.loads(card.read_text())["criteria"]],
     )
-    monkeypatch.setattr(runs, "LlmRun", lambda *_args, **_kwargs: script.llm)
+    monkeypatch.setattr(writing, "LlmRun", lambda *_args, **_kwargs: script.llm)
     detail = json.loads(_invoke(*common, "--scorecard-file", str(card)).stdout)
-    assert detail["final_check_completed"] and detail["best_score"] == 80 and detail["job"]["state"] == "done"
-    assert json.loads(_invoke("optimize", "show", detail["id"], *options).stdout) == detail
+    assert detail["ai"]["final_check_completed"] and detail["best_score"] == 80 and detail["ai"]["job"]["state"] == "done"
+    assert json.loads(_invoke("improve", "show", detail["id"], *options).stdout) == detail
     assert detail["scorecards"][0]["scorecard_revision_id"] == imported_id
     pinned = json.loads(_invoke("scorecard", "show", imported_id, *options).stdout)
     assert pinned["criteria"] == json.loads(card.read_text())["criteria"]

@@ -13,23 +13,23 @@ from personascore.general.backend.billing.judge_routes import JudgeLibrary
 from personascore.general.backend.billing.routes import CheckoutOut, PackRequest, QuoteOut, WalletOut
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.formats import ContentFormatDefinition
-from personascore.general.backend.store.loops import ImprovementDecision, ImprovementLoopCreate
-from personascore.general.backend.store.optimizations import MAX_SCORECARDS
+from personascore.general.backend.store.improvements import MAX_SCORECARDS, ImprovementDecision
 from personascore.general.backend.tenancy.agent_oauth import AgentInventory
 from personascore.general.backend.tenancy.api_keys import AgentKeyCreate, KeyDeliveryOut
-from personascore.ontology.backend.enums import OptimizationSize
-from personascore.ontology.backend.ids import PersonaId, ScorecardId
-from personascore.ontology.backend.sids import ScorecardRevisionSid
-from personascore.optimizer.backend.runs import ContentOptimizationRequest
-from personascore.optimizer.backend.schemas import (
+from personascore.improvements.backend.schemas import (
+    AiQuoteOut,
+    AiQuoteRequest,
     ContentFormatCheckOut,
     ContentFormatOut,
     ContentFormatTemplateOut,
-    ContentOptimizationDetailOut,
-    ContentOptimizationOut,
-    ContentOptimizationQuoteOut,
-    ContentOptimizationQuoteRequest,
+    HumanImprovementRequest,
+    ImprovementDetailOut,
+    ImprovementOut,
 )
+from personascore.improvements.backend.writing import AiImprovementRequest
+from personascore.ontology.backend.enums import ImprovementSize
+from personascore.ontology.backend.ids import PersonaId, ScorecardId
+from personascore.ontology.backend.sids import ScorecardRevisionSid
 from personascore.personas.backend.directory import (
     DirectoryDetail,
     DirectoryPage,
@@ -40,7 +40,6 @@ from personascore.personas.backend.directory import (
 )
 from personascore.personas.backend.schemas import CommitteeCreate, CommitteeEdit, CommitteeOut, NewPersona, PersonaOut
 from personascore.scorecards.backend.drafts import DraftRequest
-from personascore.scorecards.backend.loop_routes import ImprovementLoopOut
 from personascore.scorecards.backend.schemas import (
     ArchiveChange,
     CardCreate,
@@ -62,7 +61,7 @@ _SHARING = _PERSONA + "/sharing"
 _DIRECTORY = "/api/persona-directory"
 _TEAM = _O + "/team"
 _FORMATS = _P + "/content-formats"
-_OPTIMIZATIONS = _P + "/content-optimizations"
+_IMPROVEMENTS = _P + "/improvements"
 
 _IDS = {
     "workspace_slug": "Workspace slug from get_connection.",
@@ -74,9 +73,8 @@ _IDS = {
     "scorecard_revision_id": "Pinned revision from list_runnable_scorecard_revisions or a score run.",
     "job_id": "Job ID returned by start_scorecard_draft.",
     "draft_id": "Completed scorecard draft ID returned by get_scorecard_draft_for_job.",
-    "loop_id": "Improvement loop ID from list_improvement_loops.",
     "format_id": "Saved format ID from list_content_formats.",
-    "optimization_id": "ContentOptimization ID from start_content_optimization or list_content_optimizations.",
+    "improvement_id": "Improvement ID from list_improvements, start_improvement or start_ai_improvement.",
     "key": "Directory listing ID or share link ID from Persona Score.",
     "user_id": "Member ID from get_workspace_team.",
     "token": "Invitation code returned by get_workspace_team.",
@@ -84,13 +82,13 @@ _IDS = {
     "connection": "Connection ID returned by list_agent_connections.",
 }
 
-_OPT_TERMS: dict[str, JsonValue] = {
+_AI_TERMS: dict[str, JsonValue] = {
     "project_id": "acme-onboarding",
     "scorecard_revision_ids": ["scorecard:first-impression@2"],
     "size": "quick",
 }
-_OPT_START: dict[str, JsonValue] = {
-    **_OPT_TERMS,
+_AI_START: dict[str, JsonValue] = {
+    **_AI_TERMS,
     "name": "Homepage headline",
     "goal": "Explain the product value in one sentence",
     "request_id": "123e4567-e89b-42d3-a456-426614174000",
@@ -104,10 +102,10 @@ class Records[T](BaseModel):
     value: list[T] = Field(description="Records returned by this operation.")
 
 
-class AgentOptimizationQuote(ContentOptimizationQuoteRequest):
-    """Price content generation and grading without starting a job."""
+class AgentAiQuote(AiQuoteRequest):
+    """Price AI writes (writing and grading versions) without starting a job."""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [_OPT_TERMS]})
+    model_config = ConfigDict(json_schema_extra={"examples": [_AI_TERMS]})
     scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
         max_length=MAX_SCORECARDS,
@@ -115,27 +113,27 @@ class AgentOptimizationQuote(ContentOptimizationQuoteRequest):
     )
 
 
-class AgentOptimizationQuoteOut(ContentOptimizationQuoteOut):
-    """ContentOptimization pricing and the terms required by the submission tool."""
+class AgentAiQuoteOut(AiQuoteOut):
+    """AI writes pricing and the terms required by start_ai_improvement."""
 
     scorecard_revision_ids: list[ScorecardRevisionSid] = Field(description="Quoted revision IDs.")
-    size: OptimizationSize = Field(description="Quoted optimization size.")
-    has_starting: bool = Field(description="Whether the quoted work includes scoring the original version.")
+    size: ImprovementSize = Field(description="Quoted AI writes size.")
+    has_starting: bool = Field(description="Whether the quoted work includes scoring the starting version.")
 
 
-class AgentOptimizationStart(ContentOptimizationRequest):
-    """Start paid optimization and optionally apply a previously obtained estimate."""
+class AgentAiStart(AiImprovementRequest):
+    """Start a paid AI writes improvement and optionally apply a previously obtained estimate."""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [_OPT_START]})
+    model_config = ConfigDict(json_schema_extra={"examples": [_AI_START]})
     request_id: str = Field(
         pattern=r"^[A-Za-z0-9_-]{1,64}$",
-        description="Generate a new UUID for a new optimization. Reuse it if you retry this operation.",
+        description="Generate a new UUID for a new AI improvement. Reuse it if you retry this operation.",
     )
     quote_id: str | None = Field(
         None,
         min_length=1,
         max_length=64,
-        description="Optional price from quote_content_optimization. Omit to price and start in one call.",
+        description="Optional price from quote_ai_improvement. Omit to price and start in one call.",
     )
     scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
@@ -475,29 +473,38 @@ def app_operations() -> tuple[Operation, ...]:
             destructive=True,
         ),
         action(
-            "list_improvement_loops",
-            "List improvement loops",
-            "Read the project's planned improvements and decisions.",
+            "list_improvements",
+            "List improvements",
+            "Read the project's improvements of both kinds (you revise, AI writes), their best scores and decisions.",
             "GET",
-            _P + "/improvement-loops",
-            output=Records[ImprovementLoopOut],
+            _IMPROVEMENTS,
+            output=Records[ImprovementOut],
         ),
         action(
-            "create_improvement_loop",
-            "Create improvement loop",
-            "Record an improvement goal using a completed single-scorecard run as the baseline.",
-            "POST",
-            _P + "/improvement-loops",
-            output=ImprovementLoopOut,
-            body=ImprovementLoopCreate,
+            "get_improvement",
+            "Read improvement",
+            "Read one improvement's starting version and every later version with its scores, best first.",
+            "GET",
+            _IMPROVEMENTS + "/{improvement_id}",
+            output=ImprovementDetailOut,
         ),
         action(
-            "record_improvement_decision",
-            "Decide improvement loop",
-            "Record a final decision using a later run of the same page, scorecard revision, and grading settings.",
+            "start_improvement",
+            "Start a you-revise improvement",
+            "Start an improvement the team revises by hand, from a completed single-scorecard run as the starting "
+            "version. Later runs of the same page, scorecard revision and settings become its versions.",
             "POST",
-            _P + "/improvement-loops/{loop_id}/decision",
-            output=ImprovementLoopOut,
+            _IMPROVEMENTS,
+            output=ImprovementOut,
+            body=HumanImprovementRequest,
+        ),
+        action(
+            "decide_improvement",
+            "Decide improvement",
+            "Record the version the team chose and why: a later run (you revise) or a judged version (AI writes).",
+            "POST",
+            _IMPROVEMENTS + "/{improvement_id}/decision",
+            output=ImprovementOut,
             body=ImprovementDecision,
             destructive=True,
         ),
@@ -539,7 +546,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "replace_content_format",
             "Replace content format",
-            "Replace a saved format. Existing optimizations keep their copy.",
+            "Replace a saved format. Existing AI improvements keep their copy.",
             "PUT",
             _FORMATS + "/{format_id}",
             output=ContentFormatOut,
@@ -555,42 +562,27 @@ def app_operations() -> tuple[Operation, ...]:
             destructive=True,
         ),
         action(
-            "quote_content_optimization",
-            "Quote content optimization",
-            "Estimate the cost without starting work. Match size, scorecards, and baseline presence when submitting.",
+            "quote_ai_improvement",
+            "Quote AI writes",
+            "Estimate the cost without starting work. Match size, scorecards, and starting version when submitting.",
             "POST",
-            _OPTIMIZATIONS + "/quote",
-            output=AgentOptimizationQuoteOut,
+            _IMPROVEMENTS + "/ai/quote",
+            output=AgentAiQuoteOut,
             echoed_fields=frozenset({"scorecard_revision_ids", "size", "has_starting"}),
-            body=AgentOptimizationQuote,
+            body=AgentAiQuote,
             resolve_scorecards=True,
         ),
         action(
-            "start_content_optimization",
-            "Optimize content",
-            "Start paid content optimization. Poll get_job with job.id, then use get_content_optimization.",
+            "start_ai_improvement",
+            "Start an AI-writes improvement",
+            "Start a paid improvement in which Persona Score writes, judges and refines versions of content. Poll "
+            "get_job with ai.job.id, then use get_improvement.",
             "POST",
-            _OPTIMIZATIONS,
-            output=ContentOptimizationOut,
-            body=AgentOptimizationStart,
+            _IMPROVEMENTS + "/ai",
+            output=ImprovementOut,
+            body=AgentAiStart,
             destructive=True,
             resolve_scorecards=True,
-        ),
-        action(
-            "list_content_optimizations",
-            "List content optimizations",
-            "Find optimization jobs and their outcomes.",
-            "GET",
-            _OPTIMIZATIONS,
-            output=Records[ContentOptimizationOut],
-        ),
-        action(
-            "get_content_optimization",
-            "Read content optimization",
-            "Read original content, generated candidates and their score evidence.",
-            "GET",
-            _OPTIMIZATIONS + "/{optimization_id}",
-            output=ContentOptimizationDetailOut,
         ),
         action(
             "get_workspace_team",

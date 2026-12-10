@@ -2,7 +2,6 @@
 /** The scorecards module's addresses: each matches its route in screens.ts and keeps an odd id inside one path segment. */
 import { describe, expect, it } from "vitest";
 import {
-  improveHref,
   scorecardHref,
   scorecardsHref,
   scorecardTabHref,
@@ -30,7 +29,6 @@ describe("scorecards links", () => {
       scorecardsHref("proj_1"),
       scorecardWizardHref("proj_1"),
       scorecardHref("proj_1", "card_1"),
-      improveHref("proj_1"),
       scoresHref("proj_1"),
       scoreRunHref("proj_1", "run_1"),
     ]);
@@ -42,11 +40,11 @@ describe("scorecards links", () => {
       "/p/proj_1/scorecards/card_1?tab=score",
     );
     expect(
-      scorecardTabHref("proj_1", "card_1", "score", { url: "https://a.example/?x=1&y", loop: "loop_1" }),
-      "an address and a loop ride beside it, escaped",
-    ).toBe("/p/proj_1/scorecards/card_1?tab=score&url=https%3A%2F%2Fa.example%2F%3Fx%3D1%26y&loop=loop_1");
+      scorecardTabHref("proj_1", "card_1", "score", { url: "https://a.example/?x=1&y", improvement: "imp_1" }),
+      "an address and an improvement ride beside it, escaped",
+    ).toBe("/p/proj_1/scorecards/card_1?tab=score&url=https%3A%2F%2Fa.example%2F%3Fx%3D1%26y&improvement=imp_1");
     expect(
-      scorecardTabHref("proj_1", "card_1", "history", { url: null, loop: undefined }),
+      scorecardTabHref("proj_1", "card_1", "history", { url: null, improvement: undefined }),
       "missing context is left out",
     ).toBe("/p/proj_1/scorecards/card_1?tab=history");
   });

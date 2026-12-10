@@ -15,8 +15,8 @@ from personascore.ontology.backend.ids import new_id
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.stored import now
 
-Action = Literal["score", "research", "optimize"]
-"""What a quote prices: a page's score, a persona's research, or an optimization's gradings."""
+Action = Literal["score", "research", "improve"]
+"""What a quote prices: a page's score, a persona's research, or an AI improvement's gradings."""
 
 
 def _require_provider(settings: Settings, action: Action, model: str, judge: JudgeConfiguration | None) -> None:
@@ -30,7 +30,7 @@ def _require_provider(settings: Settings, action: Action, model: str, judge: Jud
     features = feature_issues(settings, grade=model)
     issue = (
         missing_setting(settings, model)
-        if action == "optimize"
+        if action == "improve"
         else features["research" if action == "research" else "scoring"]
     )
     if issue:
@@ -52,8 +52,8 @@ async def offer(
     """Snapshot the maximum cost and grader, and reserve an ID for the eventual job.
 
     A standard credit buys one complete nine-grade card. Premium quotes retain their per-repeat price.
-    An optimization is priced per grading it may make (`gradings`): every
-    candidate graded by every judge, which the optimizer counts (optimizer/backend/runs.py).
+    An AI improvement is priced per grading it may make (`gradings`): every
+    version graded by every judge, which the AI writer counts (improvements/backend/writing.py).
     """
     if judge_id is not None and (action != "score" or tier != "standard"):
         raise BillingConflictError("Choose a Judge for standard scorecard grading.")
@@ -88,7 +88,7 @@ async def offer(
         unit = Decimal(0)
     if action == "research":
         maximum = unit
-    elif action == "optimize":
+    elif action == "improve":
         maximum = unit * gradings
     elif standard:
         maximum = unit * len(ids)
@@ -234,9 +234,9 @@ async def settle(store: Store, scope: ProjectScope, job_id: str) -> None:
     delivered = 0
     if quote.action == "research":
         delivered = int(await store.research.produced_by(scope, job_id))
-    elif quote.action == "optimize":
-        # Every grading a candidate holds was a usable answer from one judge: that is what was delivered.
-        delivered = await store.candidates.gradings_delivered(scope, job.target_id) if job else 0
+    elif quote.action == "improve":
+        # Every grading a version holds was a usable answer from one judge: that is what was delivered.
+        delivered = await store.improvement_versions.gradings_delivered(scope, job.target_id) if job else 0
     elif job:
         evaluations = await store.scorecard_evaluations.for_run(scope, job.target_id)
         if quote.tier == "standard":

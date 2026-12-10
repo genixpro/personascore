@@ -47,7 +47,7 @@ _TOPICS: dict[JobKind, list[str]] = {
     JobKind.persona_suggestions: ["personas", "jobs"],
     JobKind.scorecard_draft: ["scorecards", "jobs"],
     JobKind.scorecard_avatar: ["scorecards", "jobs"],
-    JobKind.content_optimization: ["content_optimizations", "jobs"],
+    JobKind.ai_improvement: ["improvements", "jobs"],
 }
 
 

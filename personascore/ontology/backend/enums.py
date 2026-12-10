@@ -142,8 +142,8 @@ class JobKind(StrEnum):
     """Propose a scorecard's questions, weights and anchors from a founder's description of it."""
     scorecard_avatar = "scorecard_avatar"
     """Choose and draw the icon one scorecard is recognised by."""
-    content_optimization = "content_optimization"
-    """Write variants of a piece of content, have scorecards judge them, and refine the best over several rounds."""
+    ai_improvement = "ai_improvement"
+    """Write versions of a piece of content, have scorecards judge them, and refine the best over several rounds."""
 
 
 class JobState(StrEnum):
@@ -232,19 +232,30 @@ class TextFormat(StrEnum):
     """An email address."""
 
 
-class CandidateOrigin(StrEnum):
-    """Where one candidate in an optimization came from."""
+class ImprovementMode(StrEnum):
+    """Who makes an improvement's new versions (docs/design/improve.md)."""
+
+    human = "human"
+    """You revise: the team changes the page and scores each version."""
+    ai = "ai"
+    """AI writes: Persona Score writes versions to a format, judges them and refines the best over rounds."""
+
+
+class VersionOrigin(StrEnum):
+    """Where one version of an improvement came from."""
 
     starting = "starting"
-    """The founder's own current version, scored beside the rest as the baseline."""
+    """The starting version: the first score (You revise), or the founder's own text (AI writes)."""
+    revised = "revised"
+    """A later score of the same page, made after the team changed it (You revise)."""
     fresh = "fresh"
-    """Written from the goal alone, before any candidate had a score."""
+    """Written from the goal alone, before any version had a score."""
     refined = "refined"
-    """Written from earlier candidates, their scores and what the judges said would improve them."""
+    """Written from earlier versions, their scores and what the judges said would improve them."""
 
 
-class OptimizationSize(StrEnum):
-    """How much work an optimization does: how many rounds, and how many new candidates in each."""
+class ImprovementSize(StrEnum):
+    """How much work an AI writes improvement does: how many rounds, and how many new versions in each."""
 
     quick = "quick"
     standard = "standard"

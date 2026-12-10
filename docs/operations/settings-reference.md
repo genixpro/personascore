@@ -142,7 +142,7 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | `max_persona_suggestion_runs_per_day` | `MAX_PERSONA_SUGGESTION_RUNS_PER_DAY` | Most persona suggestion runs a workspace may start in 24 hours. |
 | `max_product_analyses_per_day` | `MAX_PRODUCT_ANALYSES_PER_DAY` | Most product analyses a workspace may start in 24 hours. |
 | `max_scorecard_drafts_per_day` | `MAX_SCORECARD_DRAFTS_PER_DAY` | Most scorecard drafts a workspace may start in 24 hours. |
-| `max_optimizations_per_day` | `MAX_OPTIMIZATIONS_PER_DAY` | Most content optimizations one workspace may start in any 24 hours. |
+| `max_ai_improvements_per_day` | `MAX_AI_IMPROVEMENTS_PER_DAY` | Most AI writes improvements one workspace may start in any 24 hours. |
 | `max_research_runs_per_day` | `MAX_RESEARCH_RUNS_PER_DAY` | Most persona research runs one workspace may start in any 24 hours. |
 
 ## `[capture_service]`

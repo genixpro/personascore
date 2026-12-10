@@ -69,8 +69,8 @@ class Quote(ProjectDocument):
     """Server-issued terms, including the exact participants and grader the worker will use."""
 
     job_id: JobId = Field(description="Job identifier reserved for the work these terms authorize.")
-    subject: str = Field(description="Page address, persona id, or an optimization's terms.")
-    action: Literal["research", "score", "optimize"] = Field(description="Kind of work.")
+    subject: str = Field(description="Page address, persona id, or an AI improvement's terms.")
+    action: Literal["research", "score", "improve"] = Field(description="Kind of work.")
     judge_id: str | None = Field(default=None, description="Workspace Judge selected for this quote or run.")
     judge_name: str | None = Field(default=None, description="Judge display name when the work was quoted.")
     judge_revision: int | None = Field(default=None, description="Workspace definition revision at quotation.")
@@ -81,7 +81,7 @@ class Quote(ProjectDocument):
     model: str = Field(description="Configured model at quotation.")
     effort: ModelEffort = Field(description="Grading effort at quotation.")
     repeats: int = Field(ge=1, description="Maximum charged repetitions per persona.")
-    gradings: int = Field(default=0, ge=0, description="For an optimization: the most gradings it may make.")
+    gradings: int = Field(default=0, ge=0, description="For an AI improvement: the most gradings it may make.")
     unit: CreditAmount = Field(ge=0, description="Price per evaluation or research packet.")
     maximum: CreditAmount = Field(ge=0, description="Maximum charge.")
     free: bool = Field(description="Whether this quote uses the research entitlement.")

@@ -20,7 +20,7 @@ PATH_KINDS = {
     "run_id": SidKind.run,
     "evidence_id": SidKind.evidence,
     "job_id": SidKind.job,
-    "loop_id": SidKind.loop,
+    "improvement_id": SidKind.improvement,
 }
 
 

@@ -34,12 +34,12 @@ describe("parseMessage", () => {
 
   it("keeps every topic the server sends for personas and scoring", () => {
     expect(
-      change(6, "personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "content_optimizations"),
+      change(6, "personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "improvements"),
       "each is a topic this build acts on",
     ).toEqual({
       kind: "change",
       seq: 6,
-      topics: ["personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "content_optimizations"],
+      topics: ["personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "improvements"],
     });
   });
 
@@ -169,8 +169,8 @@ describe("matchesAction", () => {
     at(["project", "p1", "score-runs"], 100);
     at(["project", "p1", "score-runs", "run_1"], 100);
     at(["project", "p2", "score-runs"], 100);
-    at(["project", "p1", "content-optimizations"], 100);
-    at(["project", "p1", "content-optimizations", "opt_1"], 100);
+    at(["project", "p1", "improvements"], 100);
+    at(["project", "p1", "improvements", "imp_1"], 100);
     return qc
       .getQueryCache()
       .findAll({ predicate: matchesAction(action, "p1", openedAt) })
@@ -188,8 +188,8 @@ describe("matchesAction", () => {
   it("refetches everything under the project on a full refetch, and never another project", () => {
     const all = keysOf({ type: "refetchAll" });
     expect(all, "every key under the followed project, and only those").toEqual([
-      '["project","p1","content-optimizations","opt_1"]',
-      '["project","p1","content-optimizations"]',
+      '["project","p1","improvements","imp_1"]',
+      '["project","p1","improvements"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',
@@ -214,23 +214,27 @@ describe("matchesAction", () => {
     ]);
   });
 
-  it.each(["score_runs", "scoring_evidence"] as const)(
-    "refreshes the list of scoring runs and every open run on a %s change",
-    (topic) => {
-      expect(
-        keysOf({ type: "invalidate", topics: [topic] }),
-        "a run shows its evaluations and its capture, so both topics reach the runs",
-      ).toEqual(['["project","p1","score-runs","run_1"]', '["project","p1","score-runs"]', '["project","p1"]']);
-    },
-  );
-
-  it("refreshes the list of optimizations and every open one when a candidate is written or judged", () => {
+  it("refreshes the list of scoring runs and every open run on a scoring_evidence change", () => {
     expect(
-      keysOf({ type: "invalidate", topics: ["content_optimizations"] }),
-      "the list and the open one share a part",
-    ).toEqual([
-      '["project","p1","content-optimizations","opt_1"]',
-      '["project","p1","content-optimizations"]',
+      keysOf({ type: "invalidate", topics: ["scoring_evidence"] }),
+      "a run shows its capture, so the topic reaches the runs",
+    ).toEqual(['["project","p1","score-runs","run_1"]', '["project","p1","score-runs"]', '["project","p1"]']);
+  });
+
+  it("refreshes the runs and the improvements on a score_runs change, since a new score may be a new version", () => {
+    expect(keysOf({ type: "invalidate", topics: ["score_runs"] })).toEqual([
+      '["project","p1","improvements","imp_1"]',
+      '["project","p1","improvements"]',
+      '["project","p1","score-runs","run_1"]',
+      '["project","p1","score-runs"]',
+      '["project","p1"]',
+    ]);
+  });
+
+  it("refreshes the list of improvements and every open one when a version is written or judged", () => {
+    expect(keysOf({ type: "invalidate", topics: ["improvements"] }), "the list and the open one share a part").toEqual([
+      '["project","p1","improvements","imp_1"]',
+      '["project","p1","improvements"]',
       '["project","p1"]',
     ]);
   });
@@ -238,10 +242,10 @@ describe("matchesAction", () => {
   it("refreshes everything that shows a job's progress on a jobs change", () => {
     expect(
       keysOf({ type: "invalidate", topics: ["jobs"] }),
-      "a scoring run's job is on the run, a research run's on its persona, an optimization's on the optimization",
+      "a scoring run's job is on the run, a research run's on its persona, an AI improvement's on the improvement",
     ).toEqual([
-      '["project","p1","content-optimizations","opt_1"]',
-      '["project","p1","content-optimizations"]',
+      '["project","p1","improvements","imp_1"]',
+      '["project","p1","improvements"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',
@@ -264,8 +268,8 @@ describe("matchesAction", () => {
       '["project","p1","targets"]',
     );
     expect(synced, "the seven keys fetched before the stream opened").toEqual([
-      '["project","p1","content-optimizations","opt_1"]',
-      '["project","p1","content-optimizations"]',
+      '["project","p1","improvements","imp_1"]',
+      '["project","p1","improvements"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',

@@ -1,7 +1,7 @@
 /**
  * The insights module's screens. It sits above every project module (pyproject.toml's layers), so it is where a
- * screen that summarizes them all belongs: the project's overview, which draws on personas, scorecards, loops
- * and optimizations (docs/design/project-overview.md).
+ * screen that summarizes them all belongs: the project's overview, which draws on personas, scorecards
+ * and improvements (docs/design/project-overview.md).
  */
 import { lazyScreen } from "@/general/frontend/navigation/lazyScreen";
 import type { ScreenEntry } from "@/general/frontend/navigation/types";

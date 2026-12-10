@@ -20,7 +20,7 @@ import { RefreshNotice, ErrorState, Loading } from "@/general/frontend/ui/layout
 import { Fact, Facts, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { formatCost, jobStateMark, pageName, scoringInputLabel } from "./format";
-import { improveHref, loopHref, scorecardTabHref, scoringHref } from "./links";
+import { improveWizardHref, improvementHref, scorecardTabHref, scoringHref } from "./links";
 import { OpenEvidenceButton, useEvidencePdf, type EvidencePdf } from "./evidencePdf";
 import { RunCover } from "./RunCover";
 import { CardScoreBox, RunResults, ScorecardUsed } from "./RunResults";
@@ -68,7 +68,7 @@ export function ScoreRunScreen() {
 /** The run's page for whatever state it is in. Each part below appears once the run has what it shows. */
 function RunView({ projectId, run }: { projectId: string; run: ScoreRunDetailOut }) {
   const [params] = useSearchParams();
-  const loop = useAddressSelection("loop", params.get("loop"));
+  const improvement = useAddressSelection("improvement", params.get("improvement"));
   const { job, evaluation_summaries: summaries, evidence: capture, evaluations, scoring_input: input } = run;
   const sourceLabel = pageName(scoringInputLabel(input));
   const medium = input.kind === "document" ? "Document" : VIEWPORTS[input.viewport];
@@ -82,14 +82,16 @@ function RunView({ projectId, run }: { projectId: string; run: ScoreRunDetailOut
   const canImprove = Boolean(single && single.score !== null && job.state === "done");
   // Only a capture that worked has a PDF; the opener is given no capture otherwise, and no button is drawn.
   const pdf = useEvidencePdf(projectId, capture?.outcome === "ok" ? capture.id : null);
-  // A shared result URL also leads back to goals that use its evidence.
-  const goals = useQuery({
-    queryKey: keys.improvementLoops(projectId),
-    queryFn: () => api.improvementLoops(projectId),
-    enabled: canImprove && !loop,
+  // A shared result URL also leads back to the improvements that started from it or decided on it.
+  const improvements = useQuery({
+    queryKey: keys.improvements(projectId),
+    queryFn: () => api.improvements(projectId),
+    enabled: canImprove && !improvement,
   });
   const related =
-    goals.data?.filter((goal) => goal.baseline_run_id === run.id || goal.decision?.comparison_run_id === run.id) ?? [];
+    improvements.data?.filter(
+      (item) => item.mode === "human" && (item.starting_version_id === run.id || item.decision?.version_id === run.id),
+    ) ?? [];
   const state = jobStateMark(job.state);
   const cost = formatCost(job.cost_usd);
   // Only for the browser tab's title; the same query the overview uses, so it is usually cached, and its failure
@@ -118,17 +120,14 @@ function RunView({ projectId, run }: { projectId: string; run: ScoreRunDetailOut
         // A finished scorecard is a form to hand on: printed, or saved as a PDF from the same dialog.
         secondary={job.state === "done" && <Button onPress={() => window.print()}>Print scorecard</Button>}
         primary={
-          loop ? (
-            <Link button="pri" href={loopHref(projectId, loop)}>
-              Return to loop
+          improvement ? (
+            <Link button="pri" href={improvementHref(projectId, improvement)}>
+              Return to improvement
             </Link>
           ) : (
             canImprove && (
-              <Link
-                button="pri"
-                href={improveHref(projectId) + "?baseline=" + encodeURIComponent(run.url_segment ?? run.id)}
-              >
-                Start a loop
+              <Link button="pri" href={improveWizardHref(projectId, "goal", run.url_segment ?? run.id)}>
+                Start an improvement
               </Link>
             )
           )
@@ -143,12 +142,12 @@ function RunView({ projectId, run }: { projectId: string; run: ScoreRunDetailOut
         </Inline>
       </ScreenHeader>
 
-      {!loop && related.length > 0 && (
-        <Section title="Improvement loops">
+      {!improvement && related.length > 0 && (
+        <Section title="Improvements">
           <Inline>
-            {related.map((goal) => (
-              <Link key={goal.id} href={loopHref(projectId, goal.url_segment ?? goal.id)} icon="improve">
-                {goal.goal}
+            {related.map((item) => (
+              <Link key={item.id} href={improvementHref(projectId, item.url_segment ?? item.id)} icon="improve">
+                {item.name}
               </Link>
             ))}
           </Inline>

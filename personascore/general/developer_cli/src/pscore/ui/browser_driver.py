@@ -7,6 +7,7 @@ import runpy
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Browser, BrowserContext, Locator, Page, Route, sync_playwright
@@ -518,7 +519,7 @@ API = {
             },
         ],
     },
-    "/api/projects/proj_demo/improvement-loops": [],
+    "/api/projects/proj_demo/improvements": [],
     "/api/projects/proj_demo/score-runs": [],
     "/api/projects/proj_demo/score-runs/run_demo": {
         "id": "run_demo",
@@ -756,14 +757,62 @@ API["/api/projects/proj_loop/score-runs/run_rev"] = _REVISION
 API["/api/projects/proj_loop/score-runs"] = [
     {k: v for k, v in run.items() if k not in ("evidence", "evaluations")} for run in (_REVISION, _BASELINE)
 ]
-API["/api/projects/proj_loop/improvement-loops"] = [
-    {"id": "loop_demo", "goal": "Make the proof land for store owners", "baseline_run_id": "run_base", "decision": None}
-]
+# You revise: an improvement of the pricing page started from run_base, with run_rev as its one new version.
+_REVISE = {
+    "id": "imp_loop",
+    "project_id": "proj_loop",
+    "mode": "human",
+    "name": "Make the proof land for store owners",
+    "goal": "",
+    "scorecards": [
+        {
+            "scorecard_revision_id": _BASELINE["evaluation_summaries"][0]["scorecard_revision_id"],
+            "name": _BASELINE["evaluation_summaries"][0]["name"],
+        }
+    ],
+    "starting_version_id": "run_base",
+    "starting_score": _BASELINE["evaluation_summaries"][0]["score"],
+    "best_version_id": "run_rev",
+    "best_score": 84,
+    "version_count": 1,
+    "decision": None,
+    "created_at": "2026-03-09T09:00:00Z",
+    "ai": None,
+}
 
 
-# Content optimization: the ready-made formats are the app's own, so the wizard's first step is reviewed as it
-# ships; then one finished optimization of a hero, whose best candidate beat the founder's version.
-from personascore.optimizer.backend.templates import TEMPLATES  # noqa: E402  # after the fixtures it joins
+def _scored(run: dict, origin: str) -> dict:
+    """A score run as a You revise version."""
+    card = run["evaluation_summaries"][0]
+    return {
+        "id": run["id"],
+        "origin": origin,
+        "label": run["scoring_input"]["url"],
+        "score": card["score"],
+        "low": card["low"],
+        "high": card["high"],
+        "agreement": card.get("agreement"),
+        "checks": 1,
+        "created_at": run["created_at"],
+        "round": 0,
+        "parent_ids": [],
+        "content": None,
+        "gradings": [],
+    }
+
+
+API["/api/projects/proj_loop/improvements"] = [_REVISE]
+API["/api/projects/proj_loop/improvements/imp_loop"] = {
+    **_REVISE,
+    "fields": [],
+    "versions": [_scored(_REVISION, "revised"), _scored(_BASELINE, "starting")],
+    "outcome": None,
+}
+
+
+# AI writes: the ready-made formats are the app's own, so the wizard's What step is reviewed as it ships; then one
+# finished AI improvement of a hero, whose best version beat the founder's.
+from personascore.improvements.backend.templates import TEMPLATES  # noqa: E402  # after the fixtures it joins
 
 API["/api/projects/proj_demo/content-formats/templates"] = [t.model_dump(mode="json") for t in TEMPLATES]
 API["/api/projects/proj_demo/content-formats"] = []
@@ -794,15 +843,16 @@ def _grading(check: int, total: int, proof: int, relevance: int) -> dict:
     }
 
 
-def _candidate(n: int, origin: str, round_: int, idea: str, words: tuple[str, str], *, scores: list[int]) -> dict:
-    """A hero candidate, its headline and subheadline in `words`, judged once for each score given."""
+def _version(n: int, origin: str, round_: int, idea: str, words: tuple[str, str], *, scores: list[int]) -> dict:
+    """A written hero, its headline and subheadline in `words`, judged once for each score given."""
     headline, sub = words
     return {
-        "id": f"cand_{n}",
+        "id": f"ver_{n}",
         "round": round_,
         "origin": origin,
         "parent_ids": [],
-        "idea": idea,
+        "label": idea,
+        "created_at": "2026-03-11T09:02:00Z",
         "content": {"headline": headline, "subheadline": sub, "button_label": "See a sample report"},
         "score": sum(scores) / len(scores),
         "low": min(scores),
@@ -814,22 +864,27 @@ def _candidate(n: int, origin: str, round_: int, idea: str, words: tuple[str, st
     }
 
 
-_OPTIMIZATION = {
-    "id": "opt_demo",
+_AI_WRITES = {
+    "id": "imp_demo",
     "project_id": "proj_demo",
+    "mode": "ai",
     "name": "Home page hero",
     "goal": "Make a shop owner who has never heard of us read on.",
+    "scorecards": [{"scorecard_revision_id": "card_demo", "name": "First impression"}],
+    "best_version_id": "ver_1",
+    "best_score": 76,
+    "starting_version_id": "ver_4",
+    "starting_score": 46,
+    "version_count": 3,
+    "decision": None,
+    "created_at": "2026-03-11T09:00:00Z",
+}
+_AI_WRITES["ai"] = {
     "format_name": "Hero",
     "size": "quick",
     "rounds": 2,
     "rounds_done": 2,
     "final_check_completed": True,
-    "scorecards": [{"scorecard_revision_id": "card_demo", "name": "First impression"}],
-    "best_candidate_id": "cand_1",
-    "best_score": 76,
-    "best_agreement": {"samples": 2, "sd": 2.83, "level": 3},
-    "baseline_candidate_id": "cand_4",
-    "created_at": "2026-03-11T09:00:00Z",
     "job": {
         "id": "job_opt",
         "state": "done",
@@ -842,14 +897,23 @@ _OPTIMIZATION = {
         "finished_at": "2026-03-11T09:03:40Z",
     },
 }
-API["/api/projects/proj_demo/content-optimizations"] = [_OPTIMIZATION]
-API["/api/projects/proj_loop/content-optimizations"] = []
-API["/api/projects/proj_demo/content-optimizations/opt_demo"] = {
-    **_OPTIMIZATION,
+# The list shows both kinds together: this AI improvement, and a You revise one decided earlier.
+API["/api/projects/proj_demo/improvements"] = [
+    _AI_WRITES,
+    {
+        **_REVISE,
+        "id": "imp_pricing",
+        "project_id": "proj_demo",
+        "name": "Clarify pricing for procurement",
+        "decision": {"version_id": "run_rev", "note": "Keep the new pricing table."},
+    },
+]
+API["/api/projects/proj_demo/improvements/imp_demo"] = {
+    **_AI_WRITES,
     "fields": _HERO["fields"],
     "outcome": "better",
-    "candidates": [
-        _candidate(
+    "versions": [
+        _version(
             1,
             "refined",
             2,
@@ -860,7 +924,7 @@ API["/api/projects/proj_demo/content-optimizations/opt_demo"] = {
             ),
             scores=[78, 74],
         ),
-        _candidate(
+        _version(
             2,
             "fresh",
             1,
@@ -868,7 +932,7 @@ API["/api/projects/proj_demo/content-optimizations/opt_demo"] = {
             ("Stop guessing what sold", "See what moved, what sat and what it earned you, without a spreadsheet."),
             scores=[70, 66],
         ),
-        _candidate(
+        _version(
             3,
             "fresh",
             1,
@@ -876,7 +940,7 @@ API["/api/projects/proj_demo/content-optimizations/opt_demo"] = {
             ("Set up in an afternoon", "Connect your till once and the dashboards fill themselves in."),
             scores=[58],
         ),
-        _candidate(
+        _version(
             4, "starting", 0, "Your version", ("Analytics for shops", "Dashboards for your business."), scores=[44, 48]
         ),
     ],
@@ -1101,6 +1165,21 @@ def pixel_change(page: Page, before: bytes, after: bytes) -> tuple[str, bytes | 
     return f"{share:.1%} of pixels changed", diff
 
 
+def _run_base_driver(base_driver: Path) -> dict[str, Any]:
+    """Load the last version's driver, letting it import app modules that this version has since moved or removed.
+
+    Its fixtures import app modules such as content templates. Those resolve from this checkout first, so a module
+    the last version had and this one renamed is found in the last version's own source instead.
+    """
+    package = sys.modules["personascore"]  # imported by this version's own fixtures
+    base_package = str(base_driver.parents[5])
+    package.__path__.append(base_package)
+    try:
+        return runpy.run_path(str(base_driver))
+    finally:
+        package.__path__.remove(base_package)
+
+
 class Comparison:
     """The last version's captures, taken now or reused from `cache`, and what changed in this version against them.
 
@@ -1134,7 +1213,7 @@ class Comparison:
         self.hold_loading = hold_loading_scene
         self.stage_scene = stage
         if base_driver is not None and not self.reuse:
-            driver = runpy.run_path(str(base_driver))
+            driver = _run_base_driver(base_driver)
             scenes = parse_scenes(base_driver.with_name("scenes.json").read_text())
             self.open_context = driver["new_context"]
             self.hold_loading = driver["hold_loading_scene"]
@@ -1253,11 +1332,11 @@ def new_context(browser: Browser, width: int, theme: str, build: Path) -> Browse
     return context
 
 
-def check_long_optimization(page: Page) -> bool:
-    """Long candidate copy and grading text should stay inside expanded result panels."""
-    path = "/api/projects/proj_demo/content-optimizations/opt_demo"
+def check_long_ai_improvement(page: Page) -> bool:
+    """Long written copy and grading text should stay inside expanded result panels."""
+    path = "/api/projects/proj_demo/improvements/imp_demo"
     result = API[path]
-    best, *others = result["candidates"]
+    best, *others = result["versions"]
     gradings = [
         {
             **grading,
@@ -1271,12 +1350,12 @@ def check_long_optimization(page: Page) -> bool:
     long_best = {
         **best,
         "content": {**best["content"], "headline": "headline" * 7},
-        "idea": "approach" * 14,
+        "label": "approach" * 14,
         "gradings": gradings,
     }
-    page.route(_at(path), lambda route: route.fulfill(json={**result, "candidates": [long_best, *others]}))
+    page.route(_at(path), lambda route: route.fulfill(json={**result, "versions": [long_best, *others]}))
     page.reload()
-    page.get_by_role("button", name="Candidate 1 in full", exact=False).click()
+    page.get_by_role("button", name="Version 1 in full", exact=False).click()
     return page.locator("main .l-panel").evaluate_all(
         "panels => panels.every(panel => panel.scrollWidth <= panel.clientWidth)"
     )
@@ -1462,8 +1541,8 @@ def check_scene_interactions(page: Page, scene: Scene, width: int) -> list[str]:
         return ["a long result overflowed the scorecard"]
     if name == "scorecard" and width == 390 and not check_long_scorecard(page, scene):
         return ["long scorecard text overflowed its container"]
-    if name == "optimization" and not check_long_optimization(page):
-        return ["long candidate content or grading notes overflowed the result"]
+    if name == "improvement" and not check_long_ai_improvement(page):
+        return ["long written content or grading notes overflowed the result"]
     if name == "projects":
         return check_workspace_navigation(page, scene, width)
     if name == "judges" and not check_long_judge_name(page):

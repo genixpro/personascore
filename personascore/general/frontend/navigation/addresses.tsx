@@ -13,7 +13,7 @@ type Records = Readonly<Partial<Record<string, AddressIdentity>>>;
 const EMPTY: Records = {};
 const AddressContext = createContext<Records>(EMPTY);
 const AddressPendingContext = createContext(false);
-const QUERY_RESOURCES = ["persona", "committee", "loop", "baseline"] as const;
+const QUERY_RESOURCES = ["persona", "committee", "improvement", "starting"] as const;
 
 /** Decode one segment without turning malformed pasted URLs into a render error. */
 function decode(part: string): string {
@@ -33,6 +33,8 @@ function resourceAt(parts: string[]): [string, number] | undefined {
   }
   if (parts[3] === "scorecards") return ["card", 4];
   if (parts[3] === "scores") return ["run", 4];
+  // `/improve/optimize/...` is an old address that redirects (improvements/frontend/screens.ts).
+  if (parts[3] === "improve") return parts[4] === "optimize" ? undefined : ["improvement", 4];
   return undefined;
 }
 

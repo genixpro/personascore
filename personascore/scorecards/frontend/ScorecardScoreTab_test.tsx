@@ -86,7 +86,7 @@ describe("ScorecardScoreTab", () => {
     expect((await addressField()).value, "a page sent in the address wins").toBe("https://acme.example/pricing");
   });
 
-  it("prices and starts a run graded with this card, then opens it, keeping its loop", async () => {
+  it("prices and starts a run graded with this card, then opens it, keeping its improvement", async () => {
     const api = fakeServer({
       [START]: () =>
         json(
@@ -94,7 +94,7 @@ describe("ScorecardScoreTab", () => {
           201,
         ),
     });
-    const { user, address } = await renderScreens(scorecardsScreens, path + "&loop=loop_1");
+    const { user, address } = await renderScreens(scorecardsScreens, path + "&improvement=imp_1");
     const field = await addressField();
     await waitFor(() => expect(field.value, "the website has loaded into the field").not.toBe(""));
     expect(screen.queryByRole("button", { name: /Scorecard$/ }), "the card is this one: no choice").toBeNull();
@@ -102,7 +102,7 @@ describe("ScorecardScoreTab", () => {
     await user.type(field, " https://acme.example/pricing ");
     await scorePage(user);
 
-    await waitFor(() => expect(address(), "the new run opened").toBe("/p/proj_1/scores/run_9?loop=loop_1"));
+    await waitFor(() => expect(address(), "the new run opened").toBe("/p/proj_1/scores/run_9?improvement=imp_1"));
     expect(api.sent("POST", "/api/projects/proj_1/billing/quote").at(-1)?.body, "the price is for this card").toEqual({
       pricing_target: { kind: "score_run", scoring_input: { kind: "web", url: "https://acme.example/pricing" } },
       judge_id: "standard",
@@ -188,12 +188,12 @@ describe("ScorecardScoreTab", () => {
           shortfall_credits: "3",
         }),
     });
-    await renderScreens(scorecardsScreens, path + "&loop=loop_1&url=https%3A%2F%2Facme.example");
+    await renderScreens(scorecardsScreens, path + "&improvement=imp_1&url=https%3A%2F%2Facme.example");
     const link = await screen.findByRole("link", { name: "Buy credits" });
     const cart = new URL(link.getAttribute("href")!, "https://app.example");
     expect(cart.pathname).toBe("/w/workspace_1/billing");
     expect(cart.searchParams.get("cart")).toBe("credits");
-    expect(cart.searchParams.get("return")).toContain("loop=loop_1");
+    expect(cart.searchParams.get("return")).toContain("improvement=imp_1");
     expect(screen.getByText("You need 3 more credits to start.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
   });

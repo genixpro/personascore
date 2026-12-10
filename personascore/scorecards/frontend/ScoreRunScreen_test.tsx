@@ -281,7 +281,7 @@ describe("ScoreRunScreen for a finished run", () => {
     expect(screen.getByRole("button", { name: /Buying readiness.*65/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /First impression.*No score/ }));
     expect(screen.getByText("No usable grades.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Start a loop" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start an improvement" })).toBeNull();
   });
 
   it("shows the capture's facts: the address that answered and how many frames it holds", async () => {
@@ -364,13 +364,15 @@ describe("ScoreRunScreen for a run that cannot be opened", () => {
   });
 });
 
-it("shows the goal a teammate started from a directly opened baseline", async () => {
+it("shows the improvement a teammate started from a directly opened score", async () => {
   await renderRun(scoreRunDetail(), {
-    "GET /api/projects/proj_1/improvement-loops": () =>
-      json([{ id: "loop_pricing", goal: "Clarify pricing", baseline_run_id: "run_1", decision: null }]),
+    "GET /api/projects/proj_1/improvements": () =>
+      json([
+        { id: "imp_pricing", mode: "human", name: "Clarify pricing", starting_version_id: "run_1", decision: null },
+      ]),
   });
   expect((await screen.findByRole("link", { name: "Clarify pricing" })).getAttribute("href")).toBe(
-    "/p/proj_1/improve?loop=loop_pricing",
+    "/p/proj_1/improve/imp_pricing",
   );
 });
 

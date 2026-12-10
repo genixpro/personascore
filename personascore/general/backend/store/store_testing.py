@@ -8,14 +8,15 @@ from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend.store.committees import Committee, CommitteeMember
 from personascore.general.backend.store.evaluations import CriterionResult, ScorecardEvaluation
 from personascore.general.backend.store.formats import ContentFormat, FormatField
-from personascore.general.backend.store.jobs import Job
-from personascore.general.backend.store.optimizations import (
-    Candidate,
-    CandidateEvaluation,
-    ContentOptimization,
-    OptimizationCriterionResult,
+from personascore.general.backend.store.improvements import (
+    AiPlan,
+    Improvement,
     PinnedScorecardRevision,
+    Version,
+    VersionCriterionResult,
+    VersionEvaluation,
 )
+from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.personas import Persona
 from personascore.general.backend.store.research import PersonaResearchReport
 from personascore.general.backend.store.score_runs import RunCard, ScoreRun
@@ -23,16 +24,17 @@ from personascore.general.backend.store.scorecard_avatars import ScorecardAvatar
 from personascore.general.backend.store.scorecards import Anchor, Criterion, ScorecardAuthoringSource, ScorecardRevision
 from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 from personascore.ontology.backend.enums import (
-    CandidateOrigin,
     CaptureOutcome,
     CardOrigin,
     CardTemplate,
     ClaimKind,
     EvidenceKind,
     FieldKind,
+    ImprovementMode,
+    ImprovementSize,
     JobKind,
-    OptimizationSize,
     ScorecardSourceKind,
+    VersionOrigin,
     Viewport,
 )
 from personascore.ontology.backend.evidence import Claim, Source
@@ -225,29 +227,49 @@ def content_format(format_id: str = "fmt_1", /, **fields: Any) -> ContentFormat:
     return ContentFormat(id=format_id, **(_TENANT | base | fields))
 
 
-def optimization(optimization_id: str = "opt_1", /, **fields: Any) -> ContentOptimization:
-    """A quick optimization of the hero format, judged with `card_1`, just asked for."""
-    base: dict[str, Any] = {
+def ai_improvement(improvement_id: str = "imp_1", /, **fields: Any) -> Improvement:
+    """A quick AI writes improvement of the hero format, judged with `card_1`, just asked for.
+
+    A field of the AI plan (`rounds`, `job_id`, `request_id`...) may be given at the top level like the rest.
+    """
+    plan: dict[str, Any] = {
         "job_id": "job_1",
         "request_id": "req-1",
-        "name": "Home page hero",
-        "goal": "Make a head of product want to read on.",
         "format": content_format().model_dump(include={"name", "description", "fields"}),
-        "cards": [PinnedScorecardRevision(scorecard_revision_id="card_1", name="First impression")],
-        "size": OptimizationSize.quick,
+        "size": ImprovementSize.quick,
         "rounds": 2,
         "per_round": 2,
         "finalists": 2,
         "model": "test-model",
         "effort": "medium",
+    }
+    plan |= {key: fields.pop(key) for key in list(fields) if key in AiPlan.model_fields}
+    base: dict[str, Any] = {
+        "mode": ImprovementMode.ai,
+        "name": "Home page hero",
+        "goal": "Make a head of product want to read on.",
+        "cards": [PinnedScorecardRevision(scorecard_revision_id="card_1", name="First impression")],
+        "created_by": USER_ID,
+        "ai": AiPlan(**plan),
+    }
+    return Improvement(id=improvement_id, **(_TENANT | base | fields))
+
+
+def human_improvement(improvement_id: str = "imp_2", /, **fields: Any) -> Improvement:
+    """A You revise improvement starting from `run_1`, scored with `card_1`, with no decision yet."""
+    base: dict[str, Any] = {
+        "mode": ImprovementMode.human,
+        "name": "Make pricing clear to procurement",
+        "cards": [PinnedScorecardRevision(scorecard_revision_id="card_1", name="First impression")],
+        "starting_version_id": "run_1",
         "created_by": USER_ID,
     }
-    return ContentOptimization(id=optimization_id, **(_TENANT | base | fields))
+    return Improvement(id=improvement_id, **(_TENANT | base | fields))
 
 
-def grading(total: float = 50, /, **fields: Any) -> CandidateEvaluation:
-    """One grading with `card_1`, in a candidate's first check."""
-    note = OptimizationCriterionResult(
+def grading(total: float = 50, /, **fields: Any) -> VersionEvaluation:
+    """One grading with `card_1`, in a version's first check."""
+    note = VersionCriterionResult(
         criterion_id="proof",
         criterion_title="Is there proof?",
         score=round(total),
@@ -260,15 +282,15 @@ def grading(total: float = 50, /, **fields: Any) -> CandidateEvaluation:
         "score": total,
         "criterion_results": [note],
     }
-    return CandidateEvaluation(**(base | fields))
+    return VersionEvaluation(**(base | fields))
 
 
-def candidate(candidate_id: str = "cand_1", /, **fields: Any) -> Candidate:
-    """A first-round candidate of `opt_1`, not yet judged."""
+def version(version_id: str = "ver_1", /, **fields: Any) -> Version:
+    """A first-round version written for `imp_1`, not yet judged."""
     base: dict[str, Any] = {
-        "optimization_id": "opt_1",
+        "improvement_id": "imp_1",
         "round": 1,
-        "origin": CandidateOrigin.fresh,
+        "origin": VersionOrigin.fresh,
         "content": {"headline": "Dashboards your shop will read", "subheadline": "Set up in an afternoon."},
     }
-    return Candidate(id=candidate_id, **(_TENANT | base | fields))
+    return Version(id=version_id, **(_TENANT | base | fields))

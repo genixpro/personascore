@@ -1,6 +1,6 @@
 /**
  * The scorecards module's screens. Scoring opens on the project's scorecards; a card's page scores pages with it and
- * lists its history; a run's page shows its progress, then its result. Improve keeps improvement loops.
+ * lists its history; a run's page shows its progress, then its result. Improve's screens belong to the improvements module.
  */
 import { lazyScreen } from "@/general/frontend/navigation/lazyScreen";
 import type { ScreenEntry } from "@/general/frontend/navigation/types";
@@ -26,11 +26,6 @@ export const scorecardsScreens: readonly ScreenEntry[] = [
     id: "scorecard",
     path: "/p/:project/scorecards/:card",
     component: lazyScreen(() => import("./ScorecardScreen"), "ScorecardScreen"),
-  },
-  {
-    id: "improve",
-    path: "/p/:project/improve",
-    component: lazyScreen(() => import("./ImproveScreen"), "ImproveScreen"),
   },
   // Scoring's old address, from before it opened on the scorecards: it redirects there, keeping its query.
   {

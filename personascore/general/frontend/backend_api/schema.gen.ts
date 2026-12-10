@@ -24,7 +24,7 @@ export interface Activity {
   /** The job, for job rows. */
   job_id?: string | null;
   /** What the job did, when its quote is known. */
-  action?: "score" | "research" | "optimize" | null;
+  action?: "score" | "research" | "improve" | null;
   /** What it was done to: the page address scored or the persona researched, by name. */
   subject?: string | null;
   /** The project the job ran in. */
@@ -75,6 +75,72 @@ export interface Agreement {
   sd: number;
   /** Five ordered levels from very low to very high. */
   level: 1 | 2 | 3 | 4 | 5;
+}
+
+/** What the founder asked for in the wizard: everything an improvement is started from. */
+export interface AiImprovementRequest {
+  /** The wizard's id for this request. */
+  request_id: string;
+  /** What to call the improvement: "Home page hero". */
+  name: string;
+  /** What the content should achieve, in the founder's words. */
+  goal?: string;
+  /** The format every version must fit. */
+  format: ContentFormatDefinition;
+  /** The scorecards that judge the versions. */
+  scorecard_revision_ids: string[];
+  /** How much work to do. */
+  size?: ImprovementSize;
+  /** The founder's current version, scored beside the versions; null for none. */
+  starting?: Record<string, JsonValue> | null;
+  /** The quote the founder confirmed. */
+  quote_id?: string | null;
+}
+
+/** What an AI writes improvement was asked to do and how far it has got. */
+export interface AiProgressOut {
+  /** The name of the format its versions fit. */
+  format_name: string;
+  /** How much work was asked for. */
+  size: ImprovementSize;
+  /** How many rounds it writes. */
+  rounds: number;
+  /** How many rounds are written and judged. */
+  rounds_done: number;
+  /** Whether the final check has run, so the best is confirmed. */
+  final_check_completed: boolean;
+  /** How far its work has got; none for one run in a terminal. */
+  job: JobOut | null;
+}
+
+/** The most an improvement can cost, shown before it starts. Gradings not delivered are given back. */
+export interface AiQuoteOut {
+  /** Single-use quote id, sent back when starting. */
+  id: string;
+  /** The most it can cost, in credits. */
+  maximum_credits: string;
+  /** How many more credits the workspace needs to start it. */
+  shortfall_credits: string;
+  /** The workspace that owns the balance. */
+  workspace_id: string;
+  /** How many gradings that is: one per version, scorecard and check. */
+  gradings: number;
+  /** How many scorecards grade each version. */
+  scorecards: number;
+  /** How many new versions will be written at most. */
+  versions: number;
+  /** How many rounds they are written in. */
+  rounds: number;
+}
+
+/** What an improvement's price depends on. */
+export interface AiQuoteRequest {
+  /** The scorecards that would judge the versions. */
+  scorecard_revision_ids: string[];
+  /** How much work to do. */
+  size?: ImprovementSize;
+  /** Whether the founder's own version is scored too. */
+  has_starting?: boolean;
 }
 
 /** The body of POST /api/projects/{project_id}/product/analysis. */
@@ -134,21 +200,6 @@ export interface CalibrationRecord {
   /** Round diagnostics. */
   attempts?: CalibrationAttempt[];
 }
-
-/** One grading of one candidate with one scorecard, in one check. */
-export interface CandidateEvaluation {
-  /** The scorecard graded with. */
-  scorecard_revision_id: string;
-  /** Which check of the candidate this was: 1 when written, 2 in the final check. */
-  check: number;
-  /** The questions' scores averaged by their weights. Code computes it. */
-  score: number;
-  /** The answer to each question. */
-  criterion_results: OptimizationCriterionResult[];
-}
-
-/** Where one candidate in an optimization came from. */
-export type CandidateOrigin = "starting" | "fresh" | "refined";
 
 /** How an attempt to capture a page ended. Only `ok` leaves a capture that can be graded. */
 export type CaptureOutcome = "ok" | "refused" | "refused_by_robots" | "blocked" | "http_error" | "failed";
@@ -450,7 +501,7 @@ export interface ContentFormatDefinition {
   name: string;
   /** What the content is and where it appears. Given to the generator and judges as data. */
   description?: string;
-  /** The fields a candidate fills in, in the order shown. */
+  /** The fields a version fills in, in the order shown. */
   fields: FormatField[];
 }
 
@@ -468,7 +519,7 @@ export interface ContentFormatOut {
   updated_at: string;
 }
 
-/** A ready-made format, offered at the start of an optimization. */
+/** A ready-made format, offered at the start of an improvement. */
 export interface ContentFormatTemplateOut {
   /** The template's fixed name. */
   id: string;
@@ -484,142 +535,6 @@ export interface ContentFormatTemplateOut {
   limits_note: string;
   /** Its fields, in order. */
   fields: FormatField[];
-}
-
-/** One optimization with its format and every candidate, best first. */
-export interface ContentOptimizationDetailOut {
-  /** The optimization's id. */
-  id: string;
-  /** The project it belongs to. */
-  project_id: string;
-  /** What the founder calls it. */
-  name: string;
-  /** What the content should achieve. */
-  goal: string;
-  /** The name of the format its candidates fit. */
-  format_name: string;
-  /** How much work was asked for. */
-  size: OptimizationSize;
-  /** How many rounds it writes. */
-  rounds: number;
-  /** How many rounds are written and judged. */
-  rounds_done: number;
-  /** Whether the final check has run, so the best is confirmed. */
-  final_check_completed: boolean;
-  /** The scorecards it is judged with. */
-  scorecards: ContentOptimizationScorecardOut[];
-  /** The best candidate so far; final once the last check completes. */
-  best_candidate_id: string | null;
-  /** Agreement across complete checks of the leading candidate. */
-  best_agreement?: Agreement | null;
-  /** That candidate's score, 0 to 100. */
-  best_score: number | null;
-  /** The founder's own version, if they gave one. */
-  baseline_candidate_id: string | null;
-  /** When it was asked for. */
-  created_at: string;
-  /** How far its work has got. */
-  job: JobOut;
-  /** The fields of its format, to lay each candidate's content out by. */
-  fields: FormatField[];
-  /** Scored candidates best first, then those not yet judged. */
-  candidates: OptimizationCandidateOut[];
-  /** How the best stands against the founder's version: better beyond the judges' noise, within it, or not better. None with no version of theirs, or before the final check. */
-  outcome: "better" | "within_noise" | "not_better" | null;
-}
-
-/** An optimization as a list shows it. */
-export interface ContentOptimizationOut {
-  /** The optimization's id. */
-  id: string;
-  /** The project it belongs to. */
-  project_id: string;
-  /** What the founder calls it. */
-  name: string;
-  /** What the content should achieve. */
-  goal: string;
-  /** The name of the format its candidates fit. */
-  format_name: string;
-  /** How much work was asked for. */
-  size: OptimizationSize;
-  /** How many rounds it writes. */
-  rounds: number;
-  /** How many rounds are written and judged. */
-  rounds_done: number;
-  /** Whether the final check has run, so the best is confirmed. */
-  final_check_completed: boolean;
-  /** The scorecards it is judged with. */
-  scorecards: ContentOptimizationScorecardOut[];
-  /** The best candidate so far; final once the last check completes. */
-  best_candidate_id: string | null;
-  /** Agreement across complete checks of the leading candidate. */
-  best_agreement?: Agreement | null;
-  /** That candidate's score, 0 to 100. */
-  best_score: number | null;
-  /** The founder's own version, if they gave one. */
-  baseline_candidate_id: string | null;
-  /** When it was asked for. */
-  created_at: string;
-  /** How far its work has got. */
-  job: JobOut;
-}
-
-/** The most an optimization can cost, shown before it starts. Gradings not delivered are given back. */
-export interface ContentOptimizationQuoteOut {
-  /** Single-use quote id, sent back when starting. */
-  id: string;
-  /** The most it can cost, in credits. */
-  maximum_credits: string;
-  /** How many more credits the workspace needs to start it. */
-  shortfall_credits: string;
-  /** The workspace that owns the balance. */
-  workspace_id: string;
-  /** How many gradings that is: one per candidate, scorecard and check. */
-  gradings: number;
-  /** How many scorecards grade each candidate. */
-  scorecards: number;
-  /** How many new candidates will be written at most. */
-  candidates: number;
-  /** How many rounds they are written in. */
-  rounds: number;
-}
-
-/** What an optimization's price depends on. */
-export interface ContentOptimizationQuoteRequest {
-  /** The scorecards that would judge the candidates. */
-  scorecard_revision_ids: string[];
-  /** How much work to do. */
-  size?: OptimizationSize;
-  /** Whether the founder's own version is scored too. */
-  has_starting?: boolean;
-}
-
-/** What the founder asked for in the wizard: everything an optimization is started from. */
-export interface ContentOptimizationRequest {
-  /** The wizard's id for this request. */
-  request_id: string;
-  /** What to call the optimization: "Home page hero". */
-  name: string;
-  /** What the content should achieve, in the founder's words. */
-  goal?: string;
-  /** The format every candidate must fit. */
-  format: ContentFormatDefinition;
-  /** The scorecards that judge the candidates. */
-  scorecard_revision_ids: string[];
-  /** How much work to do. */
-  size?: OptimizationSize;
-  /** The founder's current version, scored beside the candidates; null for none. */
-  starting?: Record<string, JsonValue> | null;
-  /** The quote the founder confirmed. */
-  quote_id?: string | null;
-}
-
-/** One scorecard an optimization is judged with. */
-export interface ContentOptimizationScorecardOut {
-  /** The scorecard revision graded with. */
-  scorecard_revision_id: string;
-  /** The scorecard's name when the optimization started. */
-  name: string;
 }
 
 /** One pack price denominated in USD cents. */
@@ -977,7 +892,7 @@ export interface FirebaseConfig {
 
 /** One field of a format: what it is called, what kind of answer it takes, and that kind's limits. */
 export interface FormatField {
-  /** The field's name in a candidate's content. Left empty, code makes it from the label. */
+  /** The field's name in a version's content. Left empty, code makes it from the label. */
   key?: string;
   /** What the founder calls the field: "Headline". */
   label: string;
@@ -1009,35 +924,115 @@ export interface FormatField {
 
 export type Grant = "read" | "write" | "run" | "create_projects";
 
-/** The team's recorded judgment after reviewing a revised page. */
+/** Start a You revise improvement from a completed score. */
+export interface HumanImprovementRequest {
+  /** What to call it: "Make pricing clear to procurement". */
+  name: string;
+  /** What the change should achieve. */
+  goal?: string;
+  /** A completed score run with one scorecard: the starting version. */
+  starting_version_id: string;
+}
+
+/** One scorecard an improvement is judged with. */
+export interface ImprovementCardOut {
+  /** The scorecard revision graded with. */
+  scorecard_revision_id: string;
+  /** The scorecard's name when the improvement started. */
+  name: string;
+}
+
+/** The version the team chose, and why. Recording it completes the improvement. */
 export interface ImprovementDecision {
-  /** Later score for the same page. */
-  comparison_run_id: string;
+  /** The chosen version: a later score run (You revise) or a written version (AI writes). */
+  version_id: string;
   /** What the team decided about the change and why. */
   note: string;
 }
 
-/** The question a team wants to pursue after reviewing a baseline. */
-export interface ImprovementLoopCreate {
-  /** Name of the improvement the team wants to make. */
-  goal: string;
-  /** Completed score that prompted this goal. */
-  baseline_run_id: string;
-}
-
-/** A goal a teammate can resume from Improve. */
-export interface ImprovementLoopOut {
-  /** Name of the improvement the team wants to make. */
-  goal: string;
-  /** Completed score that prompted this goal. */
-  baseline_run_id: string;
-  /** The saved loop identifier. */
+/** One improvement with every version, best first. */
+export interface ImprovementDetailOut {
+  /** Resource identity for app requests. */
   id: string;
   /** Canonical browser URL component. */
   url_segment?: string | null;
-  /** Recorded outcome, or null while the goal is active. */
+  /** The project it belongs to. */
+  project_id: string;
+  /** Who makes the new versions: the team (`human`) or Persona Score (`ai`). */
+  mode: ImprovementMode;
+  /** What the team calls it. */
+  name: string;
+  /** What the change should achieve. */
+  goal: string;
+  /** The scorecards it is judged with. */
+  scorecards: ImprovementCardOut[];
+  /** The starting version: a score run (You revise) or the founder's own written version (AI writes). */
+  starting_version_id: string | null;
+  /** The starting version's score, 0 to 100, once it has one. */
+  starting_score: number | null;
+  /** The best later version so far; for AI writes, final once the last check completes. */
+  best_version_id: string | null;
+  /** That version's score, 0 to 100. */
+  best_score: number | null;
+  /** Agreement across complete checks of the leading written version. */
+  best_agreement?: Agreement | null;
+  /** How many later versions there are, not counting the starting version. */
+  version_count: number;
+  /** The team's decision, once recorded. */
   decision: ImprovementDecision | null;
+  /** When it was started. */
+  created_at: string;
+  /** For AI writes: its plan and progress. Null for You revise. */
+  ai: AiProgressOut | null;
+  /** For AI writes, the fields to lay each version's content out by. */
+  fields: FormatField[];
+  /** The starting version and every later one: scored versions best first, then those not yet judged. */
+  versions: VersionOut[];
+  /** How the best stands against the starting version. For AI writes, only after the final check. */
+  outcome: "better" | "within_noise" | "not_better" | null;
 }
+
+/** Who makes an improvement's new versions (docs/design/improve.md). */
+export type ImprovementMode = "human" | "ai";
+
+/** An improvement of either kind, as the Improve list shows it. */
+export interface ImprovementOut {
+  /** Resource identity for app requests. */
+  id: string;
+  /** Canonical browser URL component. */
+  url_segment?: string | null;
+  /** The project it belongs to. */
+  project_id: string;
+  /** Who makes the new versions: the team (`human`) or Persona Score (`ai`). */
+  mode: ImprovementMode;
+  /** What the team calls it. */
+  name: string;
+  /** What the change should achieve. */
+  goal: string;
+  /** The scorecards it is judged with. */
+  scorecards: ImprovementCardOut[];
+  /** The starting version: a score run (You revise) or the founder's own written version (AI writes). */
+  starting_version_id: string | null;
+  /** The starting version's score, 0 to 100, once it has one. */
+  starting_score: number | null;
+  /** The best later version so far; for AI writes, final once the last check completes. */
+  best_version_id: string | null;
+  /** That version's score, 0 to 100. */
+  best_score: number | null;
+  /** Agreement across complete checks of the leading written version. */
+  best_agreement?: Agreement | null;
+  /** How many later versions there are, not counting the starting version. */
+  version_count: number;
+  /** The team's decision, once recorded. */
+  decision: ImprovementDecision | null;
+  /** When it was started. */
+  created_at: string;
+  /** For AI writes: its plan and progress. Null for You revise. */
+  ai: AiProgressOut | null;
+}
+
+/** How much work an AI writes improvement does: how many rounds, and how many new versions in each. */
+export type ImprovementSize = "quick" | "standard" | "thorough";
 
 /** The mailbox to which the invitation is bound. */
 export interface InviteAddress {
@@ -1267,51 +1262,6 @@ export interface NewPersona {
   /** The research price the user accepted, priced with this request id. Without one the wizard is refused (409) and nothing is written. */
   quote_id?: string | null;
 }
-
-/** One candidate with everything the scorecards' gradings said about it. */
-export interface OptimizationCandidateOut {
-  /** The candidate's id. */
-  id: string;
-  /** The round it was written in; 0 for the founder's own version. */
-  round: number;
-  /** Where it came from. */
-  origin: CandidateOrigin;
-  /** The earlier candidates it was written from. */
-  parent_ids: string[];
-  /** In a few words, what it tries. */
-  idea: string;
-  /** The content, by field key. */
-  content: Record<string, JsonValue>;
-  /** Its score, 0 to 100: the mean of its checks. None until judged. */
-  score: number | null;
-  /** Its lowest check. */
-  low: number | null;
-  /** Its highest check. */
-  high: number | null;
-  /** Agreement across successful gradings of this result. */
-  agreement?: Agreement | null;
-  /** How many times it was judged: 2 for a finalist after the final check. */
-  checks: number;
-  /** Every grading it was given. */
-  gradings: CandidateEvaluation[];
-}
-
-/** The answer to one of a scorecard's questions about one candidate, in one grading. */
-export interface OptimizationCriterionResult {
-  /** The question's id on the scorecard. */
-  criterion_id: string;
-  /** The question, copied so the note reads on its own. */
-  criterion_title: string;
-  /** The score given for it, 0 to 100. */
-  score: number;
-  /** What in the content the score rests on, or what was missing. */
-  evidence: string;
-  /** One change to the content that would raise this score. */
-  improvement: string;
-}
-
-/** How much work an optimization does: how many rounds, and how many new candidates in each. */
-export type OptimizationSize = "quick" | "standard" | "thorough";
 
 export type Origin = "editorial" | "community";
 
@@ -1767,9 +1717,9 @@ export interface Refresh {
 
 /** How many answers a repeating field takes: a list of benefits, or of pricing plans. */
 export interface Repeat {
-  /** The fewest answers a candidate may give. */
+  /** The fewest answers a version may give. */
   at_least?: number;
-  /** The most answers a candidate may give. */
+  /** The most answers a version may give. */
   at_most?: number;
 }
 
@@ -2208,6 +2158,65 @@ export interface UploadSpec {
   size: number;
   /** SHA-256 of the original bytes. */
   sha256: string;
+}
+
+/** The answer to one of a scorecard's questions about one version, in one grading. */
+export interface VersionCriterionResult {
+  /** The question's id on the scorecard. */
+  criterion_id: string;
+  /** The question, copied so the note reads on its own. */
+  criterion_title: string;
+  /** The score given for it, 0 to 100. */
+  score: number;
+  /** What in the content the score rests on, or what was missing. */
+  evidence: string;
+  /** One change to the content that would raise this score. */
+  improvement: string;
+}
+
+/** One grading of one version with one scorecard, in one check. */
+export interface VersionEvaluation {
+  /** The scorecard graded with. */
+  scorecard_revision_id: string;
+  /** Which check of the version this was: 1 when written, 2 in the final check. */
+  check: number;
+  /** The questions' scores averaged by their weights. Code computes it. */
+  score: number;
+  /** The answer to each question. */
+  criterion_results: VersionCriterionResult[];
+}
+
+/** Where one version of an improvement came from. */
+export type VersionOrigin = "starting" | "revised" | "fresh" | "refined";
+
+/** One version of an improvement, of either kind, with what its scorecards said. */
+export interface VersionOut {
+  /** The version's id: a score run (You revise) or a written version (AI writes). */
+  id: string;
+  /** Where it came from. */
+  origin: VersionOrigin;
+  /** What it is in a few words: what a written version tries, or the scored page. */
+  label: string;
+  /** Its score, 0 to 100: the mean of its checks. None until judged. */
+  score: number | null;
+  /** Its lowest check. */
+  low: number | null;
+  /** Its highest check. */
+  high: number | null;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
+  /** How many times it was judged: 2 for a finalist after the final check. */
+  checks: number;
+  /** When it was written or scored. */
+  created_at: string;
+  /** The round it was written in; 0 for the starting version or a scored page. */
+  round: number;
+  /** The earlier versions it was written from. */
+  parent_ids: string[];
+  /** A written version's content, by field key. */
+  content: Record<string, JsonValue> | null;
+  /** Every grading a written version was given. */
+  gradings: VersionEvaluation[];
 }
 
 /** The screen size a page is captured and judged at. */

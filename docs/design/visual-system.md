@@ -144,7 +144,7 @@ Use the shared screen header with breadcrumb navigation. Include loading, error 
 
 ## Score results
 
-A score result (a scoring run, a loop's revision review) is a `Sheet` from the paper kit. It was first drawn as a
+A score result (a scoring run, an improvement's version review) is a `Sheet` from the paper kit. It was first drawn as a
 printed form marked by hand: a serif face, red-pen notes, a tilted grade circle and a double frame. On screen that
 was a second visual language covering most of the page, so the screen now draws the sheet from the system's own
 parts (decided 2026-12-10) and keeps the form look for paper, where it belongs.

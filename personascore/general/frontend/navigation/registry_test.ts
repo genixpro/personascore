@@ -60,12 +60,12 @@ describe("SCREENS", () => {
       "/p/:project/scorecards",
       "/p/:project/scorecards/new/:step?",
       "/p/:project/scorecards/:card",
-      "/p/:project/improve",
       "/p/:project/scores",
       "/p/:project/scores/:run",
-      "/p/:project/improve/optimize",
-      "/p/:project/improve/optimize/new/:step?",
-      "/p/:project/improve/optimize/:optimization",
+      "/p/:project/improve",
+      "/p/:project/improve/new/:step?",
+      "/p/:project/improve/:improvement",
+      "/p/:project/improve/optimize/:rest?/:step?",
       "/p/:project",
     ]);
   });

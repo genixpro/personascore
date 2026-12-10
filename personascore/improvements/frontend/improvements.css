@@ -1,0 +1,100 @@
+/* What is the improvements module's own: the outline of a format, content laid out by one, and a group's fields set in. */
+
+/* A group's fields, and a group's answers, sit behind a rule instead of in a card of their own: cards do not nest. */
+.format-inner-field,
+.content-group {
+  padding-left: var(--ps-space-md);
+  border-left: var(--ps-hairline);
+}
+
+/* The builder's list of fields (FormatBuilder.tsx). Each row is the field's name and limits with its actions at the
+   end; on a phone the actions wrap under the name instead of squeezing it. What opens under a row (its questions, a
+   group's own fields) is spaced from it by the row's own gap. */
+.format-fields > li {
+  display: grid;
+  gap: var(--ps-space-sm);
+}
+
+.format-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ps-space-xs) var(--ps-space-md);
+  min-width: 0;
+}
+
+.format-field-body {
+  flex: 1 1 14rem;
+  display: grid;
+  gap: var(--ps-space-2xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What stops a field being used, on its own row: an ink bar and bold text, as a form field's error is marked. */
+.format-field-issue {
+  justify-self: start;
+  padding-left: var(--ps-space-xs);
+  border-left: 2px solid var(--ps-ink);
+  font-size: var(--ps-text-xs);
+  font-weight: 600;
+}
+
+/* The open field's questions: an inset block under its row, not a card of its own, since cards do not nest. */
+.format-field-editor {
+  display: grid;
+  gap: var(--ps-space-lg);
+  padding: var(--ps-space-md);
+  border-radius: var(--ps-radius-control);
+  background: var(--ps-inset);
+}
+
+/* A box for a number is as wide as a number; a choice in words as wide as its longest. */
+.format-short {
+  width: 10rem;
+  max-width: 100%;
+}
+
+.format-medium {
+  width: 24rem;
+  max-width: 100%;
+}
+
+.format-more {
+  padding-top: var(--ps-space-sm);
+}
+
+/* The outline of a format: a plain list, each group's fields set in under it. */
+.format-outline {
+  display: grid;
+  gap: var(--ps-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.format-outline .format-outline {
+  padding-left: var(--ps-space-md);
+  border-left: var(--ps-hairline);
+}
+
+/* An answer keeps the line breaks it was written with, and a long word cannot push its card wider. */
+.content-answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A field's several answers, numbered. */
+.content-list {
+  display: grid;
+  gap: var(--ps-space-xs);
+  margin: 0;
+  padding-left: var(--ps-space-lg);
+}
+
+/* One of several answers with its Remove button: the answer takes the room, the button keeps its own width. */
+.content-repeat > :first-child {
+  flex: 1;
+  min-width: 0;
+}

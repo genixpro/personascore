@@ -55,8 +55,8 @@ TOPIC_OF = {
     "scorecards": "scorecards",
     "scorecard_evaluations": "score_runs",
     "score_runs": "score_runs",
-    "content_optimizations": "content_optimizations",
-    "optimization_candidates": "content_optimizations",
+    "improvements": "improvements",
+    "improvement_versions": "improvements",
 }
 TOPICS = frozenset(TOPIC_OF.values())
 

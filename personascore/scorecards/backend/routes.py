@@ -29,7 +29,6 @@ from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.scoring_input import DocumentScoringInput, WebScoringInput
 from personascore.ontology.backend.sids import SidKind
 from personascore.scorecards.backend.card_routes import router as cards_router
-from personascore.scorecards.backend.loop_routes import router as loops_router
 from personascore.scorecards.backend.runs import RunRefusedError, start_run
 from personascore.scorecards.backend.schemas import (
     CriterionResultOut,
@@ -43,7 +42,6 @@ from personascore.sites.backend.schemas import scoring_evidence_out
 
 router = APIRouter(tags=["scorecards"])
 router.include_router(cards_router)
-router.include_router(loops_router)
 _RUNS = "/api/projects/{project_id}/score-runs"
 
 NOT_FOUND_RUN = "That scoring run was not found."

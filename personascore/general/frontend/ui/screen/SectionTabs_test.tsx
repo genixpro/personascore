@@ -16,15 +16,15 @@ const SECTIONS = [
 describe("SectionNav", () => {
   it("marks one section current when another's address begins with it", () => {
     const sections = [
-      { href: "/improve", label: "Loops", end: true },
-      { href: "/improve/optimize", label: "Optimize content" },
+      { href: "/library", label: "Everything", end: true },
+      { href: "/library/archive", label: "Archive" },
     ];
-    renderWithProviders(<SectionNav screen="Improve" sections={sections} />, { path: "/improve/optimize/opt_1" });
+    renderWithProviders(<SectionNav screen="Library" sections={sections} />, { path: "/library/archive/item_1" });
     const current = screen.getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
     expect(
       current.map((l) => l.textContent),
       "only the section the page is under",
-    ).toEqual(["Optimize content"]);
+    ).toEqual(["Archive"]);
   });
 });
 

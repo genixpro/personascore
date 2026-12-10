@@ -243,7 +243,7 @@ class LlmRun:
         are a `CallInfo` subclass; others get a plain `CallInfo`. `model` defaults to the extraction model, and `call`
         says how to make the call, turned into the chosen model's own settings. `output_type` replaces the agent's
         own answer shape for this one call, for an agent whose shape is only known when it runs: content written to a
-        founder's format (optimizer/backend/generating.py). It must produce what the agent is declared to return.
+        founder's format (improvements/backend/generating.py). It must produce what the agent is declared to return.
 
         Raises `ModelUnavailable` for an outage (errors.py); every other failure propagates as itself.
         """

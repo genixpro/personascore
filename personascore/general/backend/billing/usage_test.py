@@ -7,13 +7,13 @@ from personascore.general.backend.config import Settings
 from personascore.general.backend.store.jobs import JobPatch
 from personascore.general.backend.store.store_testing import (
     SCOPE,
-    candidate,
     evaluation,
     grading,
     job,
     persona,
     research,
     scorecard,
+    version,
 )
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.ontology.backend.enums import JobKind, JobState
@@ -140,17 +140,17 @@ async def test_the_check_refuses_what_the_reservation_would_refuse(store, projec
         await check_reservation(store, SCOPE, "research", "per_draft", quote_id=paid.id)
 
 
-async def test_an_optimization_holds_its_planned_gradings_and_is_charged_for_those_delivered(store, project):
+async def test_an_improvement_holds_its_planned_gradings_and_is_charged_for_those_delivered(store, project):
     """The quote is the most it can cost; what was not graded, in a run that failed or fell short, comes back."""
     await store.wallet.open(SCOPE.workspace)
     await store.wallet.post(SCOPE.workspace, "purchase-test", "purchase", 20)
-    terms = await offer(store, SETTINGS, SCOPE, "optimize", "quick:card_1", scorecard_revision_ids=["card_1"], gradings=12)
+    terms = await offer(store, SETTINGS, SCOPE, "improve", "quick:card_1", scorecard_revision_ids=["card_1"], gradings=12)
     assert (terms.maximum, terms.unit, terms.gradings) == (12, 1, 12)
     held = await reserve(
         store,
         SETTINGS,
         SCOPE,
-        "optimize",
+        "improve",
         "quick:card_1",
         tier="standard",
         quote_id=terms.id,
@@ -158,22 +158,22 @@ async def test_an_optimization_holds_its_planned_gradings_and_is_charged_for_tho
         gradings=12,
     )
     assert (await store.wallet.open(SCOPE.workspace)).balance == 28 - 12
-    await store.jobs.insert(SCOPE, job(held.job_id, kind=JobKind.content_optimization, target_id="opt_1", state="failed"))
-    await store.candidates.insert(SCOPE, candidate("cand_1", gradings=[grading(), grading(60, check=2)]))
-    await store.candidates.insert(SCOPE, candidate("cand_2", gradings=[grading(70)]))
+    await store.jobs.insert(SCOPE, job(held.job_id, kind=JobKind.ai_improvement, target_id="imp_1", state="failed"))
+    await store.improvement_versions.insert(SCOPE, version("ver_1", gradings=[grading(), grading(60, check=2)]))
+    await store.improvement_versions.insert(SCOPE, version("ver_2", gradings=[grading(70)]))
     for _ in range(2):
         await settle(store, SCOPE, held.job_id)
     assert (await store.wallet.open(SCOPE.workspace)).balance == 28 - 3
 
 
-async def test_an_optimization_quote_cannot_be_redeemed_for_more_work_than_it_priced(store, project):
-    terms = await offer(store, SETTINGS, SCOPE, "optimize", "quick:card_1", scorecard_revision_ids=["card_1"], gradings=8)
+async def test_an_improvement_quote_cannot_be_redeemed_for_more_work_than_it_priced(store, project):
+    terms = await offer(store, SETTINGS, SCOPE, "improve", "quick:card_1", scorecard_revision_ids=["card_1"], gradings=8)
     with pytest.raises(BillingConflictError, match="Refresh"):
         await reserve(
             store,
             SETTINGS,
             SCOPE,
-            "optimize",
+            "improve",
             "quick:card_1",
             tier="standard",
             quote_id=terms.id,

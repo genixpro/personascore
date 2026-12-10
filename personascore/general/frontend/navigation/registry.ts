@@ -3,8 +3,8 @@
  * it in its own file; this list only joins them, so modules don't collide here. This is wiring: it imports the
  * modules, so nothing but the app root may import it.
  */
+import { improvementsScreens } from "@/improvements/frontend/screens";
 import { insightsScreens } from "@/insights/frontend/screens";
-import { optimizerScreens } from "@/optimizer/frontend/screens";
 import { personasScreens } from "@/personas/frontend/screens";
 import { scorecardsScreens } from "@/scorecards/frontend/screens";
 import { workspaceScreens } from "@/workspace/frontend/screens";
@@ -33,6 +33,6 @@ export const SCREENS: readonly ScreenEntry[] = collectScreens(
   workspaceScreens,
   personasScreens,
   scorecardsScreens,
-  optimizerScreens,
+  improvementsScreens,
   insightsScreens,
 );

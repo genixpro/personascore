@@ -13,9 +13,9 @@ import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScoreRuler } from "@/general/frontend/ui/paper/ScoreRuler";
-import { optimizationHref } from "@/optimizer/frontend/links";
+import { improvementHref } from "@/improvements/frontend/links";
 import { personaHref } from "@/personas/frontend/links";
-import { loopHref, scoreRunHref, scorecardWizardHref, scoringHref } from "@/scorecards/frontend/links";
+import { scoreRunHref, scorecardWizardHref, scoringHref } from "@/scorecards/frontend/links";
 import { scoreAgainHref } from "./addresses";
 import { pageLabel, type ScorecardScore, type NextItem } from "./overview";
 import { ChangeNote } from "./ScoreMarks";
@@ -43,30 +43,30 @@ function tell(project: string, item: NextItem): Told {
         action: "Watch progress",
         href: scoreRunHref(project, item.run.url_segment ?? item.run.id),
       };
-    case "optimizing":
+    case "writing":
       return {
-        key: `optimizing ${item.optimization.id}`,
-        title: `Optimizing ${item.optimization.name}`,
-        detail: item.optimization.job.stage || "Candidates are being written and judged against your scorecards.",
+        key: `writing ${item.improvement.id}`,
+        title: `Writing new versions of ${item.improvement.name}`,
+        detail: item.job.stage || "New versions are being written and judged against your scorecards.",
         action: "Watch progress",
-        href: optimizationHref(project, item.optimization.id),
+        href: improvementHref(project, item.improvement.url_segment ?? item.improvement.id),
       };
-    // An open loop: a decision once the page has a second score, and that second score before.
+    // An open You revise improvement: a decision once the page has a new version, and that new version before.
     case "decide":
       return {
-        key: `decide ${item.loop.id}`,
-        title: `Keep the changes to ${pageLabel(item.baseline)}?`,
-        detail: `“${item.loop.goal}”: the page has been scored again since you started. Compare the two and record what you decide.`,
-        action: "Review the revision",
-        href: loopHref(project, item.loop.url_segment ?? item.loop.id),
+        key: `decide ${item.improvement.id}`,
+        title: `Keep the changes to ${pageLabel(item.starting)}?`,
+        detail: `“${item.improvement.name}”: the page has been scored again since you started. Compare the two versions and record what you decide.`,
+        action: "Compare the versions",
+        href: improvementHref(project, item.improvement.url_segment ?? item.improvement.id),
       };
     case "rescore":
       return {
-        key: `rescore ${item.loop.id}`,
-        title: item.baseline ? `Score ${pageLabel(item.baseline)} again` : `Pick up “${item.loop.goal}”`,
-        detail: `“${item.loop.goal}” is waiting for a score of the revised page, to compare with where it started.`,
-        action: "Score the revision",
-        href: loopHref(project, item.loop.url_segment ?? item.loop.id),
+        key: `rescore ${item.improvement.id}`,
+        title: item.starting ? `Score ${pageLabel(item.starting)} again` : `Pick up “${item.improvement.name}”`,
+        detail: `“${item.improvement.name}” is waiting for a score of the changed page, to compare with its starting version.`,
+        action: "Score a new version",
+        href: improvementHref(project, item.improvement.url_segment ?? item.improvement.id),
       };
     // Scores: the lowest one to work on, then a page whose last run gave no score at all.
     case "weakest": {
@@ -108,7 +108,7 @@ function tell(project: string, item: NextItem): Told {
   }
 }
 
-/** One side of a loop's decision: the score as it was, or as it is now, with its range and the day it was scored. */
+/** One side of an improvement's decision: the score as it was, or as it is now, with its range and the day it was scored. */
 function Side({ label, entry }: { label: string; entry: ScorecardScore }) {
   // The headline mark stands alone on its line, so two sides fit a phone; the range joins the date beneath it.
   const range = entry.low !== null && entry.high !== null ? `${scoreRange(entry.low, entry.high)} · ` : "";
@@ -132,10 +132,10 @@ function single(run: ScorecardScore["run"]): ScorecardScore | null {
     : { run, summary, score: summary.score, low: summary.low, high: summary.high };
 }
 
-/** A loop's two scores side by side and on one ruler, with the change between them. */
+/** An improvement's starting and latest scores side by side and on one ruler, with the change between them. */
 function Decision({ item }: { item: Extract<NextItem, { kind: "decide" }> }) {
-  const before = single(item.baseline);
-  const after = single(item.revision);
+  const before = single(item.starting);
+  const after = single(item.latest);
   if (!before || !after) return null;
   return (
     <Stack gap="sm" className="overview-decision">

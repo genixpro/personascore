@@ -1,9 +1,9 @@
 # pyright: strict
 """The `ContentFormat` model and repository for the `content_formats` collection.
 
-A format says what a piece of content is made of, so the optimizer (personascore/optimizer) can write candidates
+A format says what a piece of content is made of, so AI writes (personascore/improvements) can write versions
 that fit it and code can check that they do. It is a small subset of what a JSON schema can say, in the words a
-founder uses (docs/design/content-optimization.md): a format is a short list of fields; a field is text, a number,
+founder uses (docs/design/improve.md): a format is a short list of fields; a field is text, a number,
 a choice, a yes or no, or a group of fields; any field may repeat.
 
 Three rules keep a format small enough to build in a minute and to generate reliably:
@@ -11,11 +11,11 @@ Three rules keep a format small enough to build in a minute and to generate reli
 - a field repeats by a switch (`Repeat`), never by a list kind, so there is no list of lists;
 - every size is bounded: fields in all, fields at one level, choices, repeats, characters.
 
-A field's `key` names its value in a candidate's content. Code makes it from the field's name (`key_from`), so a
+A field's `key` names its value in a version's content. Code makes it from the field's name (`key_from`), so a
 founder names a field once; a field that arrives without a key is given one when its format is validated.
 
-A saved format is changed in place (`replace`). An optimization keeps its own copy of the format it ran with
-(store/optimizations.py), so editing or deleting a saved format never changes what an earlier result meant.
+A saved format is changed in place (`replace`). An AI improvement keeps its own copy of the format it ran with
+(store/improvements.py), so editing or deleting a saved format never changes what an earlier result meant.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ COLLECTION = "content_formats"
 MAX_LEVEL = 2
 """How deep fields go: a format's own fields, and the fields of a group among them."""
 MAX_FIELDS = 30
-"""The most fields a format has in all, groups' fields included. Past this a candidate stops fitting one answer."""
+"""The most fields a format has in all, groups' fields included. Past this a version stops fitting one answer."""
 MAX_SIBLINGS = 12
 """The most fields at one level: a format's own, or one group's."""
 MAX_CHOICES = 20
@@ -101,8 +101,8 @@ class Repeat(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    at_least: int = Field(default=1, ge=0, le=MAX_REPEAT, description="The fewest answers a candidate may give.")
-    at_most: int = Field(default=5, ge=1, le=MAX_REPEAT, description="The most answers a candidate may give.")
+    at_least: int = Field(default=1, ge=0, le=MAX_REPEAT, description="The fewest answers a version may give.")
+    at_most: int = Field(default=5, ge=1, le=MAX_REPEAT, description="The most answers a version may give.")
 
     @model_validator(mode="after")
     def _range_is_ordered(self) -> Self:
@@ -120,7 +120,7 @@ class FormatField(BaseModel):
     key: str = Field(
         default="",
         pattern=rf"^([a-z][a-z0-9_]{{0,{KEY_MAX - 1}}})?$",
-        description="The field's name in a candidate's content. Left empty, code makes it from the label.",
+        description="The field's name in a version's content. Left empty, code makes it from the label.",
     )
     label: Label = Field(description='What the founder calls the field: "Headline".')
     kind: FieldKind = Field(description="What kind of answer it takes.")
@@ -203,7 +203,7 @@ class ContentFormatDefinition(BaseModel):
         default="", description="What the content is and where it appears. Given to the generator and judges as data."
     )
     fields: list[FormatField] = Field(
-        min_length=1, max_length=MAX_SIBLINGS, description="The fields a candidate fills in, in the order shown."
+        min_length=1, max_length=MAX_SIBLINGS, description="The fields a version fills in, in the order shown."
     )
 
     @model_validator(mode="after")

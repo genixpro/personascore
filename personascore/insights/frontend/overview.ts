@@ -6,8 +6,8 @@
  */
 import type {
   CardListing,
-  ImprovementLoopOut,
-  ContentOptimizationOut,
+  ImprovementOut,
+  JobOut,
   PersonaOut,
   RunCardOut,
   ScoreRunOut,
@@ -20,8 +20,7 @@ export interface Records {
   personas: PersonaOut[];
   scorecards: CardListing[];
   runs: ScoreRunOut[];
-  loops: ImprovementLoopOut[];
-  optimizations: ContentOptimizationOut[];
+  improvements: ImprovementOut[];
 }
 
 /** One scorecard's finished score in one run. */
@@ -67,9 +66,9 @@ export interface Step {
 /** One thing that needs the founder. The order of the kinds here is the order they are offered in. */
 export type NextItem =
   | { kind: "scoring"; run: ScoreRunOut }
-  | { kind: "optimizing"; optimization: ContentOptimizationOut }
-  | { kind: "decide"; loop: ImprovementLoopOut; baseline: ScoreRunOut; revision: ScoreRunOut }
-  | { kind: "rescore"; loop: ImprovementLoopOut; baseline: ScoreRunOut | null }
+  | { kind: "writing"; improvement: ImprovementOut; job: JobOut }
+  | { kind: "decide"; improvement: ImprovementOut; starting: ScoreRunOut; latest: ScoreRunOut }
+  | { kind: "rescore"; improvement: ImprovementOut; starting: ScoreRunOut | null }
   | { kind: "weakest"; tile: ScoreTile & { latest: ScorecardScore } }
   | { kind: "failed"; run: ScoreRunOut }
   | { kind: "research"; persona: PersonaOut }
@@ -127,10 +126,10 @@ function latestAndPrevious(scores: ScorecardScore[], scorecardId: string) {
 }
 
 /**
- * The later scores an open loop could use, newest first. Apply the Improve screen's matching rules
- * for the scoring input, scorecard revision and Judge.
+ * The later scores an open You revise improvement could use as new versions, newest first. Apply the Improve
+ * screen's matching rules for the scoring input, scorecard revision and Judge.
  */
-function revisionsOf(baseline: ScoreRunOut, runs: ScoreRunOut[]): ScoreRunOut[] {
+function laterVersionsOf(baseline: ScoreRunOut, runs: ScoreRunOut[]): ScoreRunOut[] {
   return runs.filter(
     (run) =>
       run.job.state === "done" &&
@@ -145,37 +144,40 @@ function revisionsOf(baseline: ScoreRunOut, runs: ScoreRunOut[]): ScoreRunOut[] 
 }
 
 function nextItems(records: Records, runs: ScoreRunOut[], scores: ScoreTile[], pages: PageTile[]): NextItem[] {
-  const open = records.loops.filter((loop) => !loop.decision);
-  const loops = open.map((loop) => {
-    const baseline = runs.find((run) => run.id === loop.baseline_run_id) ?? null;
-    return { loop, baseline, revision: baseline ? (revisionsOf(baseline, runs)[0] ?? null) : null };
+  const open = records.improvements.filter((item) => item.mode === "human" && !item.decision);
+  const revising = open.map((improvement) => {
+    const starting = runs.find((run) => run.id === improvement.starting_version_id) ?? null;
+    return { improvement, starting, latest: starting ? (laterVersionsOf(starting, runs)[0] ?? null) : null };
   });
-  // A loop is already the work on its baseline's card and page, so that score is not offered a second time.
-  const inLoop = new Set(
-    loops.flatMap(({ baseline }) =>
-      baseline?.evaluation_summaries[0]
-        ? [`${baseline.evaluation_summaries[0].scorecard_id} ${pageKey(baseline)}`]
+  // An open improvement is already the work on its starting score's card and page, so that score is not offered
+  // a second time.
+  const inImprovement = new Set(
+    revising.flatMap(({ starting }) =>
+      starting?.evaluation_summaries[0]
+        ? [`${starting.evaluation_summaries[0].scorecard_id} ${pageKey(starting)}`]
         : [],
     ),
   );
+  const writing = records.improvements.flatMap((improvement) => {
+    const job = improvement.ai?.job;
+    return job && isActive(job.state) ? [{ kind: "writing" as const, improvement, job }] : [];
+  });
   const weakest = scores
     .filter(
       (tile): tile is ScoreTile & { latest: ScorecardScore } => tile.latest !== null && tile.latest.score < STRONG,
     )
-    .filter((tile) => !inLoop.has(`${tile.latest.summary.scorecard_id} ${pageKey(tile.latest.run)}`))
+    .filter((tile) => !inImprovement.has(`${tile.latest.summary.scorecard_id} ${pageKey(tile.latest.run)}`))
     .sort((a, b) => a.latest.score - b.latest.score)[0];
   const scorecardsOf = (persona: PersonaOut) =>
     scores.filter((tile) => tile.scorecard.source_personas.some((source) => source.persona_id === persona.id));
   return [
     ...runs.filter((run) => isActive(run.job.state)).map((run) => ({ kind: "scoring" as const, run })),
-    ...records.optimizations
-      .filter((optimization) => isActive(optimization.job.state))
-      .map((optimization) => ({ kind: "optimizing" as const, optimization })),
-    ...loops.flatMap(({ loop, baseline, revision }) =>
-      baseline && revision ? [{ kind: "decide" as const, loop, baseline, revision }] : [],
+    ...writing,
+    ...revising.flatMap(({ improvement, starting, latest }) =>
+      starting && latest ? [{ kind: "decide" as const, improvement, starting, latest }] : [],
     ),
-    ...loops.flatMap(({ loop, baseline, revision }) =>
-      revision ? [] : [{ kind: "rescore" as const, loop, baseline }],
+    ...revising.flatMap(({ improvement, starting, latest }) =>
+      latest ? [] : [{ kind: "rescore" as const, improvement, starting }],
     ),
     ...(weakest ? [{ kind: "weakest" as const, tile: weakest }] : []),
     ...pages

@@ -282,9 +282,14 @@
     "First impression"
   ],
   [
-    "improve",
-    "/p/proj_loop/improve?loop=loop_demo",
-    "Revision review"
+    "improve-optimize",
+    "/p/proj_demo/improve/optimize/imp_demo",
+    "Best version"
+  ],
+  [
+    "improvement--revise",
+    "/p/proj_loop/improve/imp_loop",
+    "Version review"
   ],
   [
     "scorecards--panel",
@@ -297,19 +302,19 @@
     "2 of 2 scorecards scored"
   ],
   [
-    "optimize",
-    "/p/proj_demo/improve/optimize",
+    "improve",
+    "/p/proj_demo/improve",
     "Home page hero"
   ],
   [
-    "optimize-new",
-    "/p/proj_demo/improve/optimize/new",
-    "What do you want to optimize?"
+    "improve-new",
+    "/p/proj_demo/improve/new",
+    "Who will make the new versions?"
   ],
   [
-    "optimization",
-    "/p/proj_demo/improve/optimize/opt_demo",
-    "Best candidate"
+    "improvement",
+    "/p/proj_demo/improve/imp_demo",
+    "Best version"
   ],
   [
     "score-run",

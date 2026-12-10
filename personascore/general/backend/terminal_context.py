@@ -22,7 +22,7 @@ from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.terminal_installation import InstalledProject
 from personascore.general.backend.terminal_io import read_model
 from personascore.general.backend.work.jobs import JobRefusedError
-from personascore.optimizer.backend.runs import OptimizationRefusedError
+from personascore.improvements.backend.writing import ImprovementRefusedError
 from personascore.personas.backend.committees import CommitteeCapReachedError, CommitteeRefusedError
 from personascore.personas.backend.personas import PersonaCapReachedError
 from personascore.personas.backend.research import ResearchRefusedError
@@ -77,7 +77,7 @@ def run_foreground[T](action: Coroutine[object, object, T]) -> T:
         ResearchRefusedError,
         RunRefusedError,
         JobRefusedError,
-        OptimizationRefusedError,
+        ImprovementRefusedError,
     ) as error:
         typer.echo(str(error) or type(error).__name__, err=True)
         raise typer.Exit(1) from None

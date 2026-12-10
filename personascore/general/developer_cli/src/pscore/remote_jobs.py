@@ -30,14 +30,14 @@ def _credit_limit(value: str) -> Decimal:
 
 
 def job_options(parser: argparse.ArgumentParser, command: str) -> None:
-    """Expose the inputs shared by grading, research and optimization."""
-    if command in {"score run", "optimize run", "persona research"}:
+    """Expose the inputs shared by grading, research and AI writes."""
+    if command in {"score run", "improve write", "persona research"}:
         approval = parser.add_mutually_exclusive_group()
         approval.add_argument(
             "--max-credits", type=_credit_limit, metavar="AMOUNT", help="Maximum approved charge for unattended work."
         )
         approval.add_argument("--quote-id", metavar="ID", help="Use a previously approved quote.")
-    if command in {"score run", "optimize run"}:
+    if command in {"score run", "improve write"}:
         parser.add_argument(
             "--scorecard-revision", action="append", metavar="ID", help="Saved scorecard revision ID. Repeat to select more."
         )
@@ -62,7 +62,7 @@ def job_options(parser: argparse.ArgumentParser, command: str) -> None:
         parser.add_argument(
             "--idempotency-key", type=UUID, help="Reuse the document reservation after an interrupted transfer."
         )
-    if command == "optimize run":
+    if command == "improve write":
         fmt = parser.add_mutually_exclusive_group()
         fmt.add_argument("--format", type=Path, metavar="FILE", help="JSON or YAML content format to use.")
         fmt.add_argument("--format-id", metavar="ID", help="Content format saved in this project.")
@@ -159,8 +159,8 @@ class ProjectClient:
 
     def price(self, command: str, data: dict[str, Any], maximum: Decimal | None) -> str:
         """Ask the server to bind the exact terms and show the maximum before submission."""
-        if command == "optimize run":
-            route = "/content-optimizations/quote"
+        if command == "improve write":
+            route = "/improvements/ai/quote"
             terms = {
                 "size": data.get("size", "standard"),
                 "scorecard_revision_ids": data.get("scorecard_revision_ids", []),
@@ -200,8 +200,8 @@ class ProjectClient:
             raise typer.BadParameter("Choose either a previously approved quote or --max-credits.")
         if command == "score run":
             _score_source(data, args)
-        if command == "optimize run":
-            self._optimization(data, args, read)
+        if command == "improve write":
+            self._ai_writes(data, args, read)
         if command != "persona research":
             cards = _selected_cards(data, args)
             definitions = [read(file) for file in args.scorecard_file or []]
@@ -241,7 +241,7 @@ class ProjectClient:
         terms = {"persona": args.persona} if command == "persona research" else data
         return args.quote_id or data.get("quote_id") or self.price(command, terms, args.max_credits)
 
-    def _optimization(self, data: dict[str, Any], args: argparse.Namespace, read: Callable[[Path], dict[str, Any]]) -> None:
+    def _ai_writes(self, data: dict[str, Any], args: argparse.Namespace, read: Callable[[Path], dict[str, Any]]) -> None:
         data.setdefault("request_id", str(uuid4()))
         if args.format:
             data["format"] = read(args.format)

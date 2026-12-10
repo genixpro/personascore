@@ -10,9 +10,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
-import type { ImprovementLoopOut, ProjectOut } from "@/general/frontend/backend_api/types";
+import type { ProjectOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
-import { optimization } from "@/optimizer/frontend/optimizer_testing";
+import { improvement, revised } from "@/improvements/frontend/improvements_testing";
 import { persona } from "@/personas/frontend/personas_testing";
 import {
   cardListing,
@@ -38,8 +38,7 @@ function fakeProject(records: Partial<Records> = {}, product?: ProjectOut["produ
     [`${BASE}/personas`]: () => json(records.personas ?? []),
     [`${BASE}/scorecards`]: () => json(records.scorecards ?? []),
     [`${BASE}/score-runs`]: () => json(records.runs ?? []),
-    [`${BASE}/improvement-loops`]: () => json(records.loops ?? []),
-    [`${BASE}/content-optimizations`]: () => json(records.optimizations ?? []),
+    [`${BASE}/improvements`]: () => json(records.improvements ?? []),
     [`${BASE}/score-runs/run_2`]: () =>
       json(
         scoreRunDetail({
@@ -83,19 +82,14 @@ const pricingCard = cardListing({
     { persona_id: "per_1", persona_ref: null, name: "Head of Product", color: "coral", character: null },
   ],
 });
-const loop: ImprovementLoopOut = {
-  id: "loop_1",
-  goal: "Make pricing clearer",
-  baseline_run_id: "run_1",
-  decision: null,
-};
+const loop = revised({ name: "Make pricing clearer" });
 
-/** A project that has been scored twice on one page, with a loop open on the first score. */
+/** A project that has been scored twice on one page, with a You revise improvement open on the first score. */
 const SCORED: Partial<Records> = {
   personas: [head],
   scorecards: [pricingCard],
   runs: [revision, baseline],
-  loops: [loop],
+  improvements: [loop],
 };
 
 describe("ProjectOverviewScreen", () => {
@@ -206,7 +200,7 @@ describe("ProjectOverviewScreen", () => {
       expect(screen.queryByRole("region", { name: "Get your first score" })).toBeNull();
     });
 
-    it("asks for a loop's decision with both scores and whether the change is beyond noise", async () => {
+    it("asks for an improvement's decision with both scores and whether the change is beyond noise", async () => {
       fakeProject(SCORED);
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
@@ -214,30 +208,30 @@ describe("ProjectOverviewScreen", () => {
       expect(within(next).getByText("Make pricing clearer", { exact: false })).toBeTruthy();
       const before = within(next).getByRole("group", { name: "Before" });
       const after = within(next).getByRole("group", { name: "After" });
-      expect(before.textContent, "the baseline with its range").toMatch(/Score 62.*58–66/);
-      expect(after.textContent, "the revision with its range").toMatch(/Score 84.*81–87/);
+      expect(before.textContent, "the starting version with its range").toMatch(/Score 62.*58–66/);
+      expect(after.textContent, "the new version with its range").toMatch(/Score 84.*81–87/);
       expect(within(next).getByText("+22, beyond noise"), "in the revision review's words").toBeTruthy();
-      const action = within(next).getByRole("link", { name: "Review the revision" });
-      expect(action.getAttribute("href")).toBe("/p/proj_1/improve?loop=loop_1");
+      const action = within(next).getByRole("link", { name: "Compare the versions" });
+      expect(action.getAttribute("href")).toBe("/p/proj_1/improve/imp_2");
     });
 
-    it("asks for the second score while the loop has only its baseline", async () => {
+    it("asks for a new version while the improvement has only its starting score", async () => {
       fakeProject({ ...SCORED, runs: [baseline] });
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
       expect(within(next).getByRole("heading", { name: "Score acme.example/pricing again" })).toBeTruthy();
-      expect(within(next).getByRole("link", { name: "Score the revision" }).getAttribute("href")).toBe(
-        "/p/proj_1/improve?loop=loop_1",
+      expect(within(next).getByRole("link", { name: "Score a new version" }).getAttribute("href")).toBe(
+        "/p/proj_1/improve/imp_2",
       );
     });
 
     it("shows one primary action and at most three more under After that", async () => {
       const personas = [head, ...["a", "b", "c", "d"].map((n) => persona({ id: `per_${n}`, name: `Buyer ${n}` }))];
-      fakeProject({ ...SCORED, personas, optimizations: [optimization()] });
+      fakeProject({ ...SCORED, personas, improvements: [loop, improvement()] });
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
       expect(
-        within(next).getByRole("heading", { name: "Optimizing Home page hero" }),
+        within(next).getByRole("heading", { name: "Writing new versions of Home page hero" }),
         "work in progress leads",
       ).toBeTruthy();
       expect(within(next).getAllByRole("link")).toHaveLength(1);
@@ -247,7 +241,7 @@ describe("ProjectOverviewScreen", () => {
           .getAllByRole("listitem")
           .map((li) => within(li).getByRole("link").getAttribute("href")),
         "the decision, then two of the four personas waiting for research",
-      ).toEqual(["/p/proj_1/improve?loop=loop_1", "/p/proj_1/personas/per_a", "/p/proj_1/personas/per_b"]);
+      ).toEqual(["/p/proj_1/improve/imp_2", "/p/proj_1/personas/per_a", "/p/proj_1/personas/per_b"]);
       expect(document.querySelectorAll(".btn-pri"), "one primary action on the page").toHaveLength(1);
     });
 
@@ -384,8 +378,7 @@ describe("ProjectOverviewScreen", () => {
         [`${BASE}/personas`]: () => json([head]),
         [`${BASE}/scorecards`]: () => (fail ? failure(500, "The server is busy.") : json([pricingCard])),
         [`${BASE}/score-runs`]: () => (fail ? failure(500, "The server is busy.") : json([baseline])),
-        [`${BASE}/improvement-loops`]: () => json([]),
-        [`${BASE}/content-optimizations`]: () => json([]),
+        [`${BASE}/improvements`]: () => json([]),
       });
       const { user } = await renderOverview();
       const alert = await screen.findByRole("alert");
@@ -396,14 +389,13 @@ describe("ProjectOverviewScreen", () => {
       expect(await screen.findByRole("region", { name: "Next up" })).toBeTruthy();
     });
 
-    it("still shows results when loops and optimizations cannot be loaded", async () => {
+    it("still shows results when improvements cannot be loaded", async () => {
       fakeApi({
         [BASE]: () => json(project()),
         [`${BASE}/personas`]: () => json([head]),
         [`${BASE}/scorecards`]: () => json([pricingCard]),
         [`${BASE}/score-runs`]: () => json([baseline]),
-        [`${BASE}/improvement-loops`]: () => failure(500, "The server is busy."),
-        [`${BASE}/content-optimizations`]: () => failure(500, "The server is busy."),
+        [`${BASE}/improvements`]: () => failure(500, "The server is busy."),
       });
       await renderOverview();
       expect(await screen.findByRole("region", { name: "Latest results" })).toBeTruthy();

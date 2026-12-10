@@ -22,7 +22,7 @@ export function Sheet({ as = "article", className, ...rest }: SheetProps) {
 }
 
 export interface SheetHeaderProps {
-  /** The result's title: the scorecard's name, "Revision review". */
+  /** The result's title: the scorecard's name, "Version review". */
   title: ReactNode;
   /** The heading level in the page outline; the look is the same at any level. */
   level?: 1 | 2 | 3;

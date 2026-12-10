@@ -1,4 +1,4 @@
-/** Compare the same standalone scorecard on a baseline page and its revision. */
+/** Compare the same standalone scorecard on an improvement's starting version and a new version of the page. */
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import type { ScoreRunDetailOut } from "@/general/frontend/backend_api/types";
@@ -20,7 +20,7 @@ export interface RevisionReviewProps {
   project: string;
   baseline: string;
   revision: string;
-  /** The team's decision, once the loop is completed; written at the foot of the sheet. */
+  /** The team's decision, once the improvement is decided; written at the foot of the sheet. */
   decision?: string | null;
 }
 
@@ -39,7 +39,7 @@ export function RevisionReview({ project, baseline, revision, decision }: Revisi
     return (
       <Stack gap="md">
         <ErrorState
-          title="The revision review could not be loaded"
+          title="The version review could not be loaded"
           error={failed.error}
           onRetry={() => void failed.refetch()}
         />
@@ -48,14 +48,14 @@ export function RevisionReview({ project, baseline, revision, decision }: Revisi
       </Stack>
     );
   }
-  if (!before.data || !after.data) return <Loading layout="detail" label="Loading the revision review" />;
+  if (!before.data || !after.data) return <Loading layout="detail" label="Loading the version review" />;
   return (
     <Stack gap="sm">
       <RefreshNotice query={before} />
       <RefreshNotice query={after} />
       {/* A review is a form to hand on: printed, or saved as a PDF from the same dialog. The screen prints the sheet
           alone (its Page's print="sheet"), so this button stays off the paper. */}
-      <Toolbar aria-label="Revision review">
+      <Toolbar aria-label="Version review">
         <Spacer />
         <Button size="sm" onPress={() => window.print()}>
           Print review
@@ -79,14 +79,14 @@ export function RevisionSheet({
 }) {
   const comparison = compareRuns(baseline, revision);
   return (
-    <Sheet aria-label="Revision review">
+    <Sheet aria-label="Version review">
       <SheetHeader
-        title="Revision review"
+        title="Version review"
         meta={scoringInputLabel(revision.scoring_input)}
         aside={
           <Inline gap="sm">
-            <RunBox label="Baseline" run={baseline} />
-            <RunBox label="Revision" run={revision} />
+            <RunBox label="Starting version" run={baseline} />
+            <RunBox label="New version" run={revision} />
           </Inline>
         }
       >
@@ -105,10 +105,10 @@ export function RevisionSheet({
                   <Text weight="semibold">{question}</Text>
                   <Inline>
                     <span>
-                      Baseline <ScoreFigure {...before} />
+                      Starting <ScoreFigure {...before} />
                     </span>
                     <span>
-                      Revision <ScoreFigure {...after} />
+                      New <ScoreFigure {...after} />
                     </span>
                     <ChangeMark change={change} />
                   </Inline>

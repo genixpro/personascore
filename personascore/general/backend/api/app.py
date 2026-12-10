@@ -41,7 +41,7 @@ from personascore.general.backend.tenancy.api_keys import router as api_keys_rou
 from personascore.general.backend.tenancy.auth import HUMAN_COOKIE
 from personascore.general.backend.tenancy.cli_login import router as cli_login_router
 from personascore.general.backend.tenancy.installation_auth import router as installation_auth_router
-from personascore.optimizer.backend.routes import router as optimizer_router
+from personascore.improvements.backend.routes import router as improvements_router
 from personascore.personas.backend.committee_routes import router as committees_router
 from personascore.personas.backend.directory import router as directory_router
 from personascore.personas.backend.editorial import seed_directory
@@ -185,7 +185,7 @@ def create_app() -> FastAPI:
     app.include_router(sites_router)
     app.include_router(document_router(public=False))
     app.include_router(scorecards_router)
-    app.include_router(optimizer_router)
+    app.include_router(improvements_router)
 
     # Serve the built React app only when a build exists (`pscore build` writes dist/). Without one, as in most
     # development, the Vite dev server serves the web app and this process is the API alone.

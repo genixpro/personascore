@@ -70,7 +70,7 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
     assert actual <= by_route | handoffs, sorted(actual - by_route - handoffs)
 
 
-def test_catalog_covers_workspace_administration_and_content_optimization():
+def test_catalog_covers_workspace_administration_and_improvements():
     """Project and workspace operations are discoverable as separate, typed tasks."""
     tools = {name: operation.tool for name, operation in operations().items()}
     assert {
@@ -79,11 +79,15 @@ def test_catalog_covers_workspace_administration_and_content_optimization():
         "list_content_formats",
         "get_workspace_team",
         "start_checkout",
+        "list_improvements",
+        "start_improvement",
+        "decide_improvement",
     } <= tools.keys()
-    for name in ("start_content_optimization", "create_researched_persona"):
+    assert not [name for name in tools if "optimi" in name or "loop" in name]
+    for name in ("start_ai_improvement", "create_researched_persona"):
         assert "quote_id" in tools[name].input_schema["properties"]
         assert "quote_id" not in tools[name].input_schema["required"]
-    assert tools["quote_content_optimization"].output_schema is not None
+    assert tools["quote_ai_improvement"].output_schema is not None
 
 
 def test_paid_tools_allow_a_direct_start_or_an_optional_estimate():

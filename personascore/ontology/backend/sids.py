@@ -20,7 +20,7 @@ class SidKind(StrEnum):
     committee = "committee"
     scorecard = "scorecard"
     draft = "draft"
-    loop = "loop"
+    improvement = "improvement"
     run = "run"
     evidence = "evidence"
     evaluation = "evaluation"
@@ -36,6 +36,7 @@ _RESERVED = {
     SidKind.persona: {"new", "committees", "suggestions", "wizard"},
     SidKind.committee: {"new"},
     SidKind.scorecard: {"new", "templates", "drafts"},
+    SidKind.improvement: {"new"},
 }
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _MAX_SLUG = 64

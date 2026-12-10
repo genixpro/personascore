@@ -220,7 +220,7 @@ async def test_browser_handoff_is_single_use_and_preserves_project_permissions(s
         assert identity.json()["workspaces"][0]["manage_api_keys"] is False
         assert (await client.get(f"/api/projects/{project.id}")).status_code == 200
         assert (await client.get(f"/api/projects/{project.id}/scorecards")).status_code == 200
-        assert (await client.get(f"/api/projects/{project.id}/improvement-loops")).status_code == 200
+        assert (await client.get(f"/api/projects/{project.id}/improvements")).status_code == 200
         assert (await client.get(f"/api/projects/{sibling.json()['id']}")).status_code == 404
         listing = await client.get(f"/api/workspaces/{project.workspace_id}/projects")
         assert [row["id"] for row in listing.json()] == [project.id]
@@ -295,13 +295,13 @@ async def test_agent_can_create_a_researched_persona_in_one_call(store, project,
         assert len(queue.tasks) == tasks
 
 
-async def test_concurrent_direct_optimization_starts_share_one_reservation(store, project, queue, monkeypatch):
+async def test_concurrent_direct_ai_improvement_starts_share_one_reservation(store, project, queue, monkeypatch):
     """Two overlapping submissions with the same request ID cannot price and reserve twice."""
     from asyncio import gather
     from uuid import uuid4
 
     from personascore.general.backend.store.store_testing import scorecard
-    from personascore.optimizer.backend.runs import TASK
+    from personascore.improvements.backend.writing import TASK
 
     await store.scorecards.insert(project.scope, scorecard("card_1"))
     await store.wallet.post(project.scope.workspace, "purchase-mcp-optimizer", "purchase", 100)
@@ -322,30 +322,30 @@ async def test_concurrent_direct_optimization_starts_share_one_reservation(store
         }
         quote = await call(
             session,
-            "quote_content_optimization",
+            "quote_ai_improvement",
             project_id=project.id,
             scorecard_revision_ids=args["scorecard_revision_ids"],
             size=args["size"],
         )
         assert quote["shortfall_credits"] == "0"
         assert not queue.named(TASK)
-        calls = await gather(*(session.call_tool("start_content_optimization", args) for _ in range(2)))
+        calls = await gather(*(session.call_tool("start_ai_improvement", args) for _ in range(2)))
         successes = [result.structured_content for result in calls if not result.is_error]
         assert successes, [result.content for result in calls]
-        replay = await session.call_tool("start_content_optimization", args)
+        replay = await session.call_tool("start_ai_improvement", args)
         assert all(result["id"] == replay.structured_content["id"] for result in successes)
         assert len(queue.named(TASK)) == 1
         assert len([entry for entry in await store.wallet.history(project.scope.workspace) if entry.kind == "reserve"]) == 1
-        listing = await call(session, "list_content_optimizations", project_id=project.id)
-        assert len(listing["value"]) == 1
-        optimization = await call(
+        listing = await call(session, "list_improvements", project_id=project.id)
+        assert [item["mode"] for item in listing["value"]] == ["ai"]
+        improvement = await call(
             session,
-            "get_content_optimization",
+            "get_improvement",
             project_id=project.id,
-            optimization_id=replay.structured_content["id"],
+            improvement_id=replay.structured_content["id"],
         )
-        assert optimization["candidates"] == []
-        status = await call(session, "get_job", project_id=project.id, job_id=optimization["job"]["id"])
+        assert improvement["versions"] == []
+        status = await call(session, "get_job", project_id=project.id, job_id=improvement["ai"]["job"]["id"])
         assert status["state"] == "queued"
 
 
@@ -622,7 +622,7 @@ async def test_scorecard_history_accepts_the_stable_id_from_list_scorecards(stor
         await call(session, "list_scorecard_runs", **key, scorecard_id=revision, error="not_found")
 
 
-async def test_agent_can_use_score_run_references_to_open_and_decide_an_improvement_loop(store, project, monkeypatch):
+async def test_agent_can_use_score_run_references_to_start_and_decide_a_you_revise_improvement(store, project, monkeypatch):
     """The improvement tools consume the run IDs returned by the project history."""
     from datetime import UTC, datetime
 
@@ -645,27 +645,28 @@ async def test_agent_can_use_score_run_references_to_open_and_decide_an_improvem
     ):
         key = {"project_id": (await call(session, "get_connection"))["project_id"]}
         after, before = (await call(session, "list_score_runs", **key))["items"]
-        assert (await call(session, "list_improvement_loops", **key))["value"] == []
-        loop = await call(session, "create_improvement_loop", **key, baseline_run_id=before["id"], goal="Clarify pricing")
+        assert (await call(session, "list_improvements", **key))["value"] == []
+        made = await call(session, "start_improvement", **key, starting_version_id=before["id"], name="Clarify pricing")
+        assert (made["mode"], made["version_count"]) == ("human", 1)
         await call(
             session,
-            "record_improvement_decision",
+            "decide_improvement",
             **key,
-            loop_id=loop["id"],
-            comparison_run_id=before["id"],
+            improvement_id=made["id"],
+            version_id=before["id"],
             note="Keep the new pricing table",
             error="conflict",
         )
         closed = await call(
             session,
-            "record_improvement_decision",
+            "decide_improvement",
             **key,
-            loop_id=loop["id"],
-            comparison_run_id=after["id"],
+            improvement_id=made["id"],
+            version_id=after["id"],
             note="Keep the new pricing table",
         )
         assert closed["decision"]["note"] == "Keep the new pricing table"
-        assert (await call(session, "list_improvement_loops", **key))["value"] == [closed]
+        assert (await call(session, "list_improvements", **key))["value"] == [closed]
 
 
 async def test_agent_can_pass_a_persona_reference_to_committees_and_scorecards(store, project, monkeypatch):

@@ -42,7 +42,7 @@ function fakeServer(extra: Record<string, (call: ApiCall) => Response | Promise<
     // The overview also reads these: no scorecard yet, nothing being improved.
     "GET /api/projects/proj_1/scorecards": () => json([]),
     "GET /api/projects/proj_1/loops": () => json([]),
-    "GET /api/projects/proj_1/optimizations": () => json([]),
+    "GET /api/projects/proj_1/improvements": () => json([]),
     ...extra,
   });
 }

@@ -60,7 +60,7 @@ cuts = quantiles(spreads, n=5, method="inclusive")
 print([round(point * 2) / 2 for point in cuts])
 ```
 
-Use the same point scale for repeated criterion scores and optimizer checks. The fitted cohort consists of
+Use the same point scale for repeated criterion scores and AI improvement checks. The fitted cohort consists of
 weighted card totals. Research confidence has a separate meaning. The model rates the evidence for a specific
 claim, summary or estimate on an ordinal five-level scale and gives its reason. Neither measure estimates
 the probability that a score or claim is correct.

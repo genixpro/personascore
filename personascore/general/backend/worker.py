@@ -22,7 +22,7 @@ from personascore.general.backend import work
 from personascore.general.backend.billing import judge_refresh
 from personascore.general.backend.store import Store, close_clients, get_files
 from personascore.general.backend.work import jobs
-from personascore.optimizer.backend import runs as optimizations
+from personascore.improvements.backend import writing as improvements
 from personascore.personas.backend import characters, research, suggestions
 from personascore.scorecards.backend import avatars as scorecard_avatars
 from personascore.scorecards.backend import drafts as scorecard_drafts
@@ -45,7 +45,7 @@ TASK_MODULES = (
     scoring_runs,
     scorecard_drafts,
     scorecard_avatars,
-    optimizations,
+    improvements,
 )
 
 

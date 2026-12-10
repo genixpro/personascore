@@ -9,9 +9,9 @@ Use this guide to decide what to submit and what an operator needs to back up. I
 | Public page for scoring | A guarded browser opens the public URL at the selected viewport. The grading provider receives the captured PDF and the scorecard rubric. | Capture metadata, PDF, extracted visible text, a cover when available, and the evaluation with its scorecard revision. |
 | Native document in the web app or hosted CLI | The original goes into quarantine. A separate service scans it and produces a PDF for the grading provider. | The prepared PDF, original, cover, document record, and any result that uses the evidence. |
 | Product brief and buyer persona | Research sends the relevant brief and persona context to the selected analysis model. Supported research providers use web search and fetch. | Project and persona records, findings, sources, and any evidence assessments. Explicitly shared or published persona versions follow their own sharing and directory workflow. |
-| Content optimization draft | The writing model receives the content format, constraints, goal, and any starting copy. Grading checks the generated candidates against the selected scorecards. | The optimization job and its candidates and evaluations. |
+| AI writes improvement | The writing model receives the content format, constraints, goal, and any starting version. Grading checks the written versions against the selected scorecards. | The improvement, its job, and its versions and evaluations. |
 
-See the [capture implementation](../../personascore/sites/backend/capture.py), [document intake](../../ops/document-intake/README.md), [research implementation](../../personascore/personas/backend/research.py), and [optimizer service](../../personascore/optimizer/backend/routes.py).
+See the [capture implementation](../../personascore/sites/backend/capture.py), [document intake](../../ops/document-intake/README.md), [research implementation](../../personascore/personas/backend/research.py), and [improvement service](../../personascore/improvements/backend/routes.py).
 
 ## Where records and files live
 

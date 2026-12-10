@@ -14,7 +14,7 @@
  * first listed here, and the list is read more often while any is being drawn, so it appears without a reload.
  *
  * Scoring used to open on a form with a choice of card; it now opens on the cards themselves (user decision,
- * 2026-12-09). An address and an improvement loop that arrive here (`?url=`, `?loop=`, from Improve or an old
+ * 2026-12-09). An address and an improvement that arrive here (`?url=`, `?improvement=`, from Improve or an old
  * `/scores` link) ride along to the chosen card's Score tab.
  */
 import { ScoreMark } from "@/general/frontend/ui/display/Measures";
@@ -79,8 +79,8 @@ export function ScorecardsScreen() {
   useAvatarRequests(project, available);
   const info = useQuery({ queryKey: keys.project(project), queryFn: () => api.project(project) });
   const [view, setView] = useStoredView(VIEW_KEY);
-  // A page and a loop sent here are passed on to whichever card scores it.
-  const context = { url: params.get("url"), loop: params.get("loop") };
+  // A page and an improvement sent here are passed on to whichever card scores it.
+  const context = { url: params.get("url"), improvement: params.get("improvement") };
   const scoreHref = (card: CardListing) =>
     scorecardTabHref(projectSegment, card.url_segment ?? card.scorecard_revision_id, "score", context);
   // The dashed item that leads the cards, in the shape of whichever view is showing.
@@ -204,7 +204,7 @@ export function ScorecardsScreen() {
               key={card.scorecard_id}
               card={card}
               href={
-                context.url || context.loop
+                context.url || context.improvement
                   ? scoreHref(card)
                   : scorecardHref(projectSegment, card.url_segment ?? card.scorecard_revision_id)
               }

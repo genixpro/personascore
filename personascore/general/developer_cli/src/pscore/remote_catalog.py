@@ -100,20 +100,19 @@ OPERATIONS: dict[str, tuple[str, str, str]] = {
     ),
     "content-format edit": ("PUT", PROJECT + "/content-formats/{format}", "Replace a saved content format."),
     "content-format delete": ("DELETE", PROJECT + "/content-formats/{format}", "Delete a saved content format."),
-    "optimize quote": ("POST", PROJECT + "/content-optimizations/quote", "Price an optimization without starting it."),
-    "optimize run": (
+    "improve list": ("GET", PROJECT + "/improvements", "List the project's improvements of both kinds."),
+    "improve show": ("GET", PROJECT + "/improvements/{improvement}", "Read an improvement and its versions."),
+    "improve start": ("POST", PROJECT + "/improvements", "Start a You revise improvement from a starting score."),
+    "improve quote": ("POST", PROJECT + "/improvements/ai/quote", "Price an AI writes improvement without starting it."),
+    "improve write": (
         "POST",
-        PROJECT + "/content-optimizations",
-        "Quote and start a job that writes and ranks content revisions.",
+        PROJECT + "/improvements/ai",
+        "Quote and start a job in which AI writes and ranks new versions of content.",
     ),
-    "optimize list": ("GET", PROJECT + "/content-optimizations", "List the project's content optimizations."),
-    "optimize show": ("GET", PROJECT + "/content-optimizations/{optimization}", "Read an optimization and its candidates."),
-    "improve list": ("GET", PROJECT + "/improvement-loops", "List goals started from scoring runs."),
-    "improve start": ("POST", PROJECT + "/improvement-loops", "Record an improvement goal for a baseline score."),
-    "improve record-decision": (
+    "improve decide": (
         "POST",
-        PROJECT + "/improvement-loops/{loop}/decision",
-        "Record an improvement decision with a comparable revision score.",
+        PROJECT + "/improvements/{improvement}/decision",
+        "Record which version you keep, and why.",
     ),
     "judge list": ("GET", WORKSPACE + "/judges", "List saved Judges and workspace management access."),
     "judge choices": ("GET", PROJECT + "/judges", "List the Judges available for scoring in this project."),
@@ -170,8 +169,7 @@ GROUP_HELP = {
     "committee": "Manage persona committees and their members.",
     "scorecard": "Draft, publish and revise scoring rubrics.",
     "content-format": "Create and validate reusable content formats.",
-    "improve": "Compare scoring runs and record improvement decisions.",
-    "optimize": "Generate and rank content revisions.",
+    "improve": "Improve a page or content: you revise, or AI writes. Compare versions and record a decision.",
     "score": "Score webpages or documents and inspect the results.",
     "terminal": "Manage the terminals connected to your account.",
     "job": "Check the status of hosted jobs.",
@@ -192,8 +190,7 @@ SHARED = {
     "scorecard": {"add", "list", "show", "publish-revision", "archive", "draft"},
     "content-format": {"templates", "save", "list", "check"},
     "score": {"run", "list", "show"},
-    "optimize": {"run", "show"},
-    "improve": {"start", "list", "record-decision"},
+    "improve": {"start", "list", "show", "write", "decide"},
 }
 
 LOCAL_ACTIONS = {

@@ -13,7 +13,7 @@ only when the person asks.
   password, and never type one.
 - Keep API keys and tokens out of the conversation. Ask the person to save a key themselves, and never ask them to
   paste one into the chat.
-- Jobs spend the workspace's credits. Start research, scoring or optimization only when the person asks for it.
+- Jobs spend the workspace's credits. Start research, scoring or an AI improvement only when the person asks for it.
 - Ask before installing anything that these steps do not name.
 
 ## 1. Connect the coding agents to the hosted account

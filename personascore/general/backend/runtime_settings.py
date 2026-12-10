@@ -69,8 +69,8 @@ class LimitSettings(BaseModel):
     max_scorecard_drafts_per_day: int = Field(
         default=40, description="Most scorecard drafts a workspace may start in 24 hours."
     )
-    max_optimizations_per_day: int = Field(
-        default=20, description="Most content optimizations one workspace may start in any 24 hours."
+    max_ai_improvements_per_day: int = Field(
+        default=20, description="Most AI writes improvements one workspace may start in any 24 hours."
     )
     max_research_runs_per_day: int = Field(
         default=30, description="Most persona research runs one workspace may start in any 24 hours."

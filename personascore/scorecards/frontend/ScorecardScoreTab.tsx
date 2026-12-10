@@ -60,7 +60,7 @@ export function ScorecardScoreTab({ project, card }: { project: string; card: Ca
           minimum={1}
           returnTo={scorecardTabHref(project, card.scorecard_revision_id, "score", {
             url: params.get("url"),
-            loop: params.get("loop"),
+            improvement: params.get("improvement"),
           })}
           website={info.data?.product.url ?? null}
         />
@@ -90,7 +90,7 @@ interface ScorePageFormProps {
 /** Quote and start one run for the selected cards, with the project's website as the default target. */
 export function ScorePageForm({ project, scorecardIds, minimum, returnTo, website, children }: ScorePageFormProps) {
   const [params] = useSearchParams();
-  const loop = useAddressSelection("loop", params.get("loop"));
+  const improvement = useAddressSelection("improvement", params.get("improvement"));
   const [judge, setJudge] = useState(params.get("judge") ?? "standard");
   const library = useQuery({ queryKey: ["project", project, "judges"], queryFn: () => api.projectJudges(project) });
   const selection = { judge_id: judge };
@@ -181,7 +181,8 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
       }
       // Navigate using the canonical run segment once both lists are invalidated.
       void navigate(
-        scoreRunHref(project, run.url_segment ?? run.id) + (loop ? "?loop=" + encodeURIComponent(loop) : ""),
+        scoreRunHref(project, run.url_segment ?? run.id) +
+          (improvement ? "?improvement=" + encodeURIComponent(improvement) : ""),
       );
     },
   });

@@ -8,15 +8,15 @@
 import type { Activity } from "@/general/frontend/backend_api/types";
 
 const DID = { score: "Scored", research: "Researched" } as const;
-const UNNAMED = { score: "Page score", research: "Persona research", optimize: "Improvement run" } as const;
+const UNNAMED = { score: "Page score", research: "Persona research", improve: "AI improvement" } as const;
 
 /** What happened: "Scored https://acme.example", "Researched Procurement manager", "Starter credits". */
 export function activityTitle(row: Activity): string {
   if (row.kind === "grant") return row.starter === false ? "Credits granted" : "Starter credits";
   if (row.kind === "purchase") return "Credit pack bought";
   if (!row.action) return "Job";
-  // An improvement run has no subject to show, and a deleted persona has no name: say what kind of job it was.
-  if (row.action === "optimize" || !row.subject) return UNNAMED[row.action];
+  // An AI improvement has no subject to show, and a deleted persona has no name: say what kind of job it was.
+  if (row.action === "improve" || !row.subject) return UNNAMED[row.action];
   return `${DID[row.action]} ${row.subject}`;
 }
 

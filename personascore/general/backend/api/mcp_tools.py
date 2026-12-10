@@ -38,10 +38,10 @@ from personascore.general.backend.tenancy.api_keys import charge_api_request, se
 from personascore.general.backend.tenancy.api_keys import router as key_router
 from personascore.general.backend.tenancy.auth import get_store
 from personascore.general.backend.tenancy.references import PATH_KINDS
+from personascore.improvements.backend.routes import router as improvements_router
 from personascore.ontology.backend.ids import id_pattern
 from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.sids import SidKind, parse_sid, sid
-from personascore.optimizer.backend.routes import router as optimizer_router
 from personascore.personas.backend.committee_routes import router as committee_router
 from personascore.personas.backend.directory import router as directory_router
 from personascore.personas.backend.routes import router as persona_router
@@ -136,7 +136,7 @@ class AgentTools:
             self.api.include_router(router)
         # The private dispatcher also mounts the app handlers for workflows beyond the public REST API.
         for router in (
-            optimizer_router,
+            improvements_router,
             committee_router,
             directory_router,
             scorecard_router,
@@ -293,7 +293,7 @@ class AgentTools:
             body["scoring_input"] = {"kind": "document", "document_id": body.pop("document_id")}
         elif operation.name == "start_website_score":
             body["scoring_input"] = {"kind": "web", "url": body.pop("url", None)}
-        # ContentOptimization accepts pinned revisions in MCP and uses their storage IDs in the app handler.
+        # An AI improvement accepts pinned revisions in MCP and uses their storage IDs in the app handler.
         try:
             if operation.resolve_scorecards and project_ref:
                 store = await get_store()

@@ -13,14 +13,7 @@ import type { Query, QueryKey } from "@tanstack/react-query";
  * What a "change" notice says changed. Must match the topics personascore/general/backend/events/log.py sends
  * (`TOPIC_OF`); a module that adds a topic there adds it here and names its query-key parts in PARTS.
  */
-export type Topic =
-  | "project"
-  | "personas"
-  | "score_runs"
-  | "jobs"
-  | "scoring_evidence"
-  | "scorecards"
-  | "content_optimizations";
+export type Topic = "project" | "personas" | "score_runs" | "jobs" | "scoring_evidence" | "scorecards" | "improvements";
 const TOPICS: ReadonlySet<string> = new Set<Topic>([
   "project",
   "personas",
@@ -28,7 +21,7 @@ const TOPICS: ReadonlySet<string> = new Set<Topic>([
   "jobs",
   "scoring_evidence",
   "scorecards",
-  "content_optimizations",
+  "improvements",
 ]);
 
 /** One parsed server message; the three kinds are described in personascore/general/backend/api/events.py. */
@@ -163,17 +156,18 @@ const PARTS: Record<Topic, readonly string[]> = {
   personas: ["personas", "scorecards"],
   // A scoring run is shown with its job's progress and its capture, so a change to any of the three refreshes the
   // runs: the list and every open run share the "score-runs" part (client.ts `keys.scoreRuns`, `keys.scoreRun`).
-  score_runs: ["score-runs"],
-  // A job is a scoring run's, a persona's research or an optimization's, and the notice does not say which. A
+  // A You revise improvement's versions are its page's later scores, so a new score refreshes improvements too.
+  score_runs: ["score-runs", "improvements"],
+  // A job is a scoring run's, a persona's research or an AI improvement's, and the notice does not say which. A
   // research run's progress is shown on its persona (`research_job`), and a new stage writes only the job, so
-  // "jobs" must reach the personas and the optimizations as well as the runs.
-  jobs: ["score-runs", "personas", "content-optimizations"],
+  // "jobs" must reach the personas and the improvements as well as the runs.
+  jobs: ["score-runs", "personas", "improvements"],
   scoring_evidence: ["score-runs"],
   // A new revision changes both the list and the current-version link on an older card.
   scorecards: ["scorecards"],
-  // Each candidate written or judged: the list (its best score) and every open optimization share the part
-  // (client.ts `keys.optimizations`, `keys.optimization`).
-  content_optimizations: ["content-optimizations"],
+  // An improvement started or decided, or a version written or judged: the list (its best score) and every open
+  // improvement share the part (client.ts `keys.improvements`, `keys.improvement`).
+  improvements: ["improvements"],
 };
 
 /** The `<part>` of a query key under this project: undefined for another project's or a global key, null for the project. */

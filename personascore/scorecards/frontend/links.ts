@@ -24,18 +24,18 @@ export type ScorecardTab = "criteria" | "score" | "history";
 
 /**
  * A scorecard's page at one of its tabs, with optional context beside it: the page to score (`url`) and the
- * improvement loop the score belongs to (`loop`). Empty context is left out of the address.
+ * improvement the score is a new version for (`improvement`). Empty context is left out of the address.
  */
 export function scorecardTabHref(
   project: string,
   card: string,
   tab: ScorecardTab,
-  context: { url?: string | null; loop?: string | null; document?: boolean } = {},
+  context: { url?: string | null; improvement?: string | null; document?: boolean } = {},
 ): string {
   const query = new URLSearchParams({ tab });
   if (context.document) query.set("source", "document");
   if (context.url) query.set("url", context.url);
-  if (context.loop) query.set("loop", context.loop);
+  if (context.improvement) query.set("improvement", context.improvement);
   return `${scorecardHref(project, card)}?${query.toString()}`;
 }
 
@@ -50,28 +50,25 @@ export function scorecardWizardHref(project: string, step = "start", persona?: s
   return `${scorecardsHref(project)}/new/${encodeURIComponent(step)}${query}`;
 }
 
-/** The project workspace for intentional improvement goals. */
+/**
+ * Improve (`/p/:project/improve`): every improvement in the project, both kinds (docs/design/improve.md). The
+ * addresses live here, beside Scoring's, because a score links to the improvement it belongs to; the screens
+ * belong to the improvements module (improvements/frontend/screens.ts).
+ */
 export function improveHref(project: string): string {
   return `/p/${encodeURIComponent(project)}/improve`;
 }
 
 /**
- * Improve's second section: content optimization. The address lives here, under Improve, so the loops page can
- * link to it; the screens themselves belong to the optimizer module (optimizer/frontend/screens.ts).
+ * One step of the wizard that starts an improvement. With `starting`, a finished score starts out chosen as the
+ * starting version, and the team revises it themselves.
  */
-export function optimizeHref(project: string): string {
-  return `${improveHref(project)}/optimize`;
+export function improveWizardHref(project: string, step = "who", starting?: string): string {
+  const query = starting ? `?${new URLSearchParams({ starting }).toString()}` : "";
+  return `${improveHref(project)}/new/${encodeURIComponent(step)}${query}`;
 }
 
-/** Improve's sections, each a page: loops that follow a page over time, and content written and judged here. */
-export function improveSections(project: string) {
-  return [
-    { href: improveHref(project), label: "Loops", end: true },
-    { href: optimizeHref(project), label: "Optimize content" },
-  ];
-}
-
-/** Open a single named goal while retaining Improve as the active sidebar destination. */
-export function loopHref(project: string, loop: string): string {
-  return improveHref(project) + "?loop=" + encodeURIComponent(loop);
+/** One improvement: its versions, how the best compares with the starting version, and the team's decision. */
+export function improvementHref(project: string, improvement: string): string {
+  return `${improveHref(project)}/${encodeURIComponent(improvement)}`;
 }

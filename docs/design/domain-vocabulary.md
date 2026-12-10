@@ -12,7 +12,7 @@ A founder creates a project in a workspace, uses a buyer persona or committee to
 | Scoring input and evidence | The input is a web page or an immutable document. The evidence is the PDF and related artifacts used for scoring. A web capture produces evidence from a browser. |
 | Job, task and task delivery | A job reports progress. A task dispatches work. A task delivery is a worker's lease on that message. |
 | Credit | The billing unit. Quotes price the work, reservations hold credits, and settlements record the final charge. |
-| Improvement loop | A comparison between two score runs with a recorded decision. Content optimization generates and evaluates candidates. Both appear under **Improve**. |
+| Improvement | One effort to make a page or piece of content better, under **Improve**. **You revise**: the team scores each new version and the app says whether the change is beyond noise. **AI writes**: the app writes and judges versions in rounds. Either kind holds versions and records one decision naming the version kept. |
 
 Workspace management stays in Workspace navigation. Scorecards, their revisions and score history stay in the project. A run pins its revisions and Judge so the result can be read after either is edited. Use **judge agreement** for repeatability, **observed range** for the bounds of the samples, and **research confidence** for the assessment of research evidence.
 

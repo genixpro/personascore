@@ -122,7 +122,7 @@ def local(command: str, args: list[str]) -> bool:
         return True
     if _has(args, "--project"):
         return False
-    if command in {"persona suggest", "persona research", "optimize run", "scorecard draft", "project analyze"}:
+    if command in {"persona suggest", "persona research", "improve write", "scorecard draft", "project analyze"}:
         return _has(args, "--product-file")
     if command == "score run":
         hosted_options = (
@@ -153,9 +153,9 @@ FIELDS = {
     "project create": ["name"],
     "project analyze": ["url"],
     "scorecard draft": ["name", "description"],
-    "optimize run": ["name"],
-    "improve start": ["goal", "baseline_run_id"],
-    "improve record-decision": ["comparison_run_id", "note"],
+    "improve write": ["name"],
+    "improve start": ["name", "starting_version_id"],
+    "improve decide": ["version_id", "note"],
     "team invite": ["email"],
     "team rename": ["name"],
     "team role": ["role"],
@@ -388,7 +388,7 @@ def execute(command: str, args: argparse.Namespace, host: str, profile: dict[str
         method = "PUT"
         path = _revision_file_path(args, path_values)
         body = _read(args.scorecard_file)
-    if command in {"score run", "optimize run", "persona research"} and project:
+    if command in {"score run", "improve write", "persona research"} and project:
         body = body or {}
         quoted = project.prepare(command, body, args, _read)
         if command == "persona research":

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from pydantic import BaseModel
 
-from personascore.general.backend import terminal_authoring, terminal_improvement, terminal_optimization
+from personascore.general.backend import terminal_authoring, terminal_improvement, terminal_writing
 from personascore.general.backend.config import get_settings
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import get_files
@@ -86,8 +86,7 @@ app.add_typer(committee_app, name="committee")
 app.add_typer(scorecard_app, name="scorecard")
 app.add_typer(score_app, name="score")
 terminal_authoring.register(project_app, scorecard_app)
-app.add_typer(terminal_optimization.format_app, name="content-format")
-app.add_typer(terminal_optimization.optimize_app, name="optimize")
+app.add_typer(terminal_writing.format_app, name="content-format")
 app.add_typer(terminal_improvement.app, name="improve")
 register_views(persona_app, "personas", Persona)
 register_views(persona_app, "research", PersonaResearchReport, list_name="research-list", show_name="research-show")

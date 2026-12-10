@@ -4,7 +4,7 @@
 /**
  * Scoring's landing page through its route (`/p/:project/scorecards`): the project's scorecards as a grid or a list,
  * with a direct way to open each card; a new scorecard from the dashed item that leads them and when there are none;
- * and a page and loop sent here riding along to the chosen card. Runs are not listed here. Also the
+ * and a page and improvement sent here riding along to the chosen card. Runs are not listed here. Also the
  * old `/scores` address, which redirects here. The API is a fake (api_testing.ts).
  */
 import { screen, waitFor, within } from "@testing-library/react";
@@ -251,13 +251,13 @@ describe("ScorecardsScreen", () => {
     await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/events").length).toBeGreaterThan(0));
   });
 
-  it("passes a page and loop on to the chosen card from either view", async () => {
+  it("passes a page and improvement on to the chosen card from either view", async () => {
     fakeServer();
     const { user } = await renderScreens(
       scorecardsScreens,
-      path + "?url=https%3A%2F%2Facme.example%2Fpricing&loop=loop_1",
+      path + "?url=https%3A%2F%2Facme.example%2Fpricing&improvement=imp_1",
     );
-    const target = path + "/card_1?tab=score&url=https%3A%2F%2Facme.example%2Fpricing&loop=loop_1";
+    const target = path + "/card_1?tab=score&url=https%3A%2F%2Facme.example%2Fpricing&improvement=imp_1";
     expect((await screen.findByRole("link", { name: "Pricing page" })).getAttribute("href")).toBe(target);
     await user.click(screen.getByRole("radio", { name: "List" }));
     expect((await screen.findByRole("link", { name: "Score a page with Pricing page" })).getAttribute("href")).toBe(
@@ -267,10 +267,13 @@ describe("ScorecardsScreen", () => {
 });
 
 describe("the old Scoring address", () => {
-  it("redirects to the scorecards, keeping the page and loop it carried", async () => {
+  it("redirects to the scorecards, keeping the page and improvement it carried", async () => {
     fakeServer();
-    const { address } = await renderScreens(scorecardsScreens, "/p/proj_1/scores?url=https%3A%2F%2Fa.example&loop=l1");
-    await waitFor(() => expect(address()).toBe(path + "?url=https%3A%2F%2Fa.example&loop=l1"));
+    const { address } = await renderScreens(
+      scorecardsScreens,
+      "/p/proj_1/scores?url=https%3A%2F%2Fa.example&improvement=i1",
+    );
+    await waitFor(() => expect(address()).toBe(path + "?url=https%3A%2F%2Fa.example&improvement=i1"));
     expect(await screen.findByRole("heading", { level: 1, name: "Scoring" })).toBeTruthy();
   });
 });

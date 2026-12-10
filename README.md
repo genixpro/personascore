@@ -24,7 +24,7 @@
 
 **See how your buyers will react to a landing page, email or pitch before you send it.**
 
-Persona Score researches the people who buy from you, turns them into buyer personas, and has each persona grade your work against an explicit scorecard. Every grade comes with the evidence behind it, a concrete fix, and the range across repeated judgments, so you can tell a real improvement from noise. The optimizer then rewrites your draft and re-scores it until it lands.
+Persona Score researches the people who buy from you, turns them into buyer personas, and has each persona grade your work against an explicit scorecard. Every grade comes with the evidence behind it, a concrete fix, and the range across repeated judgments, so you can tell a real improvement from noise. Improve then compares each new version with the one before, whether you revise it yourself or AI writes it.
 
 Use the hosted app at **[personascore.app](https://personascore.app)**, connect your AI agent over MCP, or run everything locally from this repository.
 
@@ -45,16 +45,16 @@ Writing a page now takes minutes. Knowing how customers will react still takes w
 
 1. **Research your customers.** Give it your website. Persona Score researches your market and builds a persona for each kind of buyer. Every need and worry links to its source. Add your own interview and sales notes.
 2. **Predict the reaction.** Judge models grade your page, email or idea out of 100 against a scorecard you control. The report shows the evidence, suggested fixes and the spread across repeated grades. The hosted Standard Judge uses three models. The local and self-hosted presets use one model by default.
-3. **Make it land.** The optimizer generates alternatives, scores each against the same criteria, and tells you when a difference is larger than the noise. You decide what ships.
+3. **Make it land.** Improve compares your revisions, or AI writes alternatives, scores each against the same criteria, and tells you when a difference is larger than the noise. You decide what ships.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/scorecard.png" alt="A scorecard with evidence, a suggested fix and the range for each criterion"></td>
-    <td width="50%"><img src="docs/images/optimizer.png" alt="The optimizer's best candidate, scored 30 points above the original"></td>
+    <td width="50%"><img src="docs/images/optimizer.png" alt="An AI improvement's best version, scored 30 points above the original"></td>
   </tr>
   <tr>
     <td align="center"><b>Scorecards</b>: evidence, fixes and ranges per criterion</td>
-    <td align="center"><b>Optimizer</b>: rewrite and re-score until it lands</td>
+    <td align="center"><b>Improve</b>: new versions, scored until one lands</td>
   </tr>
 </table>
 
@@ -148,7 +148,7 @@ The Dockerfile builds `runtime`, `worker` and `capture` targets. The [operator g
 | Page capture | Playwright Chromium in an isolated service behind a public-network proxy |
 | Integrations | Remote MCP server with OAuth, versioned REST API, API keys |
 
-Source is organized by domain and then layer under [`personascore/`](personascore): `personas` (research, sharing, directory), `sites` (capture), `scorecards` and `optimizer` (grading and drafts), `insights` (the project overview, which summarizes them), `workspace` (projects and access) and `general` (auth, storage, models, jobs, the API and the web shell). See the [product overview](docs/design/v1.md) and the [scoring architecture map](docs/engineering/architecture.md).
+Source is organized by domain and then layer under [`personascore/`](personascore): `personas` (research, sharing, directory), `sites` (capture), `scorecards` and `improvements` (grading, revisions and AI-written versions), `insights` (the project overview, which summarizes them), `workspace` (projects and access) and `general` (auth, storage, models, jobs, the API and the web shell). See the [product overview](docs/design/v1.md) and the [scoring architecture map](docs/engineering/architecture.md).
 
 ## Develop
 

@@ -26,12 +26,11 @@ from personascore.general.backend.store.documents import DocumentRepository
 from personascore.general.backend.store.evaluations import ScorecardEvaluationRepository
 from personascore.general.backend.store.formats import ContentFormatRepository
 from personascore.general.backend.store.human_accounts import HumanAccounts
+from personascore.general.backend.store.improvements import ImprovementRepository, ImprovementVersionRepository
 from personascore.general.backend.store.jobs import JobRepository
 from personascore.general.backend.store.judges import JudgeRepository
 from personascore.general.backend.store.llm_calls import LlmCallLog
-from personascore.general.backend.store.loops import ImprovementLoopRepository
 from personascore.general.backend.store.memberships import MembershipRepository
-from personascore.general.backend.store.optimizations import CandidateRepository, ContentOptimizationRepository
 from personascore.general.backend.store.persona_colors import PersonaColors
 from personascore.general.backend.store.personas import PersonaRepository
 from personascore.general.backend.store.projects import ProjectRepository
@@ -140,13 +139,11 @@ class Store:
         self.scorecard_avatars = ScorecardAvatarRepository(self.db)
         self.scorecard_evaluations = ScorecardEvaluationRepository(self.db)
         self.score_runs = ScoreRunRepository(self.db)
-        # Improvement goals have a lifecycle independent of grading jobs.
-        self.improvement_loops = ImprovementLoopRepository(self.db)
-        # What a piece of content is made of, saved to optimize with again (formats.py).
+        # What a piece of content is made of, saved for AI writes to use again (formats.py).
         self.content_formats = ContentFormatRepository(self.db)
-        # Rounds of candidates written to a format and judged with scorecards (optimizations.py).
-        self.content_optimizations = ContentOptimizationRepository(self.db)
-        self.candidates = CandidateRepository(self.db)
+        # Improvements of both kinds, and the versions AI writes for them (improvements.py).
+        self.improvements = ImprovementRepository(self.db)
+        self.improvement_versions = ImprovementVersionRepository(self.db)
         self.jobs = JobRepository(self.db)
         self.purchases = PurchaseRepository(self.db)
         self.judges = JudgeRepository(self.db)
@@ -199,10 +196,9 @@ class Store:
             self.scorecard_avatars,
             self.scorecard_evaluations,
             self.score_runs,
-            self.improvement_loops,
             self.content_formats,
-            self.content_optimizations,
-            self.candidates,
+            self.improvements,
+            self.improvement_versions,
             self.jobs,
         ):
             await scoped.ensure_indexes()

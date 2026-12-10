@@ -196,10 +196,10 @@ independent = true
 name = "scorecards"
 paths = ["personascore/scorecards"]
 
-# Content optimization: it judges candidates with scorecards, so it sits above them.
+# Improvements: You revise compares scores and AI writes judges versions with scorecards, so it sits above them.
 [[tool.pscore.boundaries.layer]]
-name = "optimizer"
-paths = ["personascore/optimizer"]
+name = "improvements"
+paths = ["personascore/improvements"]
 
 [[tool.pscore.boundaries.layer]]
 name = "insights"

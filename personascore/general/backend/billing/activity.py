@@ -127,6 +127,6 @@ def _subject(quote: Quote | None, personas: dict[str, str]) -> str | None:
 
     An improvement run's subject is its terms, not something to show, so it has none.
     """
-    if quote is None or quote.action == "optimize":
+    if quote is None or quote.action == "improve":
         return None
     return personas.get(quote.subject) if quote.action == "research" else quote.subject

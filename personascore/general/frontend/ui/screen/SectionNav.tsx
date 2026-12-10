@@ -9,7 +9,7 @@ export interface SectionLink {
   label: string;
   /**
    * Current only at exactly this address, not on the pages below it: for a section whose address the others'
-   * begin with (Improve's loops at `/improve`, beside `/improve/optimize`).
+   * begin with (a list at `/library`, beside `/library/archive`).
    */
   end?: boolean;
 }

@@ -218,8 +218,8 @@ _ADDRESS_RESOURCES = {
     "committee": SidKind.committee,
     "card": SidKind.scorecard,
     "run": SidKind.run,
-    "loop": SidKind.loop,
-    "baseline": SidKind.run,
+    "improvement": SidKind.improvement,
+    "starting": SidKind.run,
 }
 
 

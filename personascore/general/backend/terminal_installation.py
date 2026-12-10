@@ -107,7 +107,7 @@ class InstalledProject(Installation):
             "research": self.store.research,
             "scorecard_revisions": self.store.scorecards,
             "content_formats": self.store.content_formats,
-            "improvement_loops": self.store.improvement_loops,
+            "improvements": self.store.improvements,
         }
         repository = repositories.get(name)
         if repository is None:

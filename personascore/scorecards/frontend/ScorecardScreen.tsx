@@ -82,7 +82,7 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
   const tab = tabOf(params.get("tab"));
   const current = card.current_revision_id === card.scorecard_revision_id;
   const editable = current && !editing;
-  /** Keep the chosen tab in the address, beside the page and loop a score was asked for with. */
+  /** Keep the chosen tab in the address, beside the page and improvement a score was asked for with. */
   const choose = (next: string) =>
     setParams(
       (now) => {
