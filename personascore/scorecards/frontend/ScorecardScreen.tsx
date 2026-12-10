@@ -6,6 +6,7 @@
  * The address names one immutable revision, so a past result's link still shows the questions it was graded on.
  * The current revision can be renamed, regenerated, archived or restored. Its questions are read-only.
  */
+import { LastScore } from "@/general/frontend/ui/screen/ScoreReading";
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -127,6 +128,7 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
           }
         >
           <Stack gap="xs" className="scorecard-hero-text">
+            {card.last_score && <LastScore project={project} card={card} />}
             {card.description && <Text as="p">{card.description}</Text>}
             <Inline gap="xs">
               <Text tone="muted">Based on</Text>

@@ -88,8 +88,9 @@ describe("ScorecardsScreen", () => {
     const grid = await screen.findByRole("list", { name: "Scorecards" });
     const pricing = within(grid).getByRole("link", { name: "Pricing page", description: "Last score 72 out of 100" });
     expect(within(pricing).getByText("72")).toBeTruthy();
+    expect(pricing.querySelector('[data-measure="score"]')).toBeTruthy();
     const committee = within(grid).getByRole("link", { name: "Buying committee", description: "Not scored yet" });
-    expect(within(committee).getByText("—")).toBeTruthy();
+    expect(within(committee).getAllByText("Not scored yet")[0]).toBeTruthy();
 
     await user.click(screen.getByRole("radio", { name: "List" }));
     const list = await screen.findByRole("list", { name: "Scorecards" });

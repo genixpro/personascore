@@ -65,7 +65,8 @@ export function MarksKey({ className }: { className?: string }) {
   return (
     <Text as="p" tone="muted" size="sm" className={className}>
       <StatusMark tone="holds">First-hand</StatusMark> people in this role speaking for themselves, such as on a forum
-      or a review site. <StatusMark tone="open">Other sources</StatusMark> pages written about them.
+      or a review site. <StatusMark tone="open">Other sources</StatusMark> pages written about them. A confidence
+      diamond shows how strongly the model thinks the evidence supports a finding.
     </Text>
   );
 }

@@ -7,6 +7,7 @@
  * candidate. And it is only said to beat the founder's version when the two scores differ by more than two judgings
  * of the same content do (`outcome`, decided by the server).
  */
+import { ScoreMark } from "@/general/frontend/ui/display/Measures";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -23,7 +24,7 @@ import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
-import { Fig, Heading, Text } from "@/general/frontend/ui/layout/Text";
+import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { CopyText } from "@/general/frontend/ui/screen/CopyText";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
@@ -41,15 +42,14 @@ function originOf(candidate: CandidateOut): string {
 /** A candidate's score as shown: the figure, and its range once it has been judged more than once. */
 function ScoreLine({ candidate }: { candidate: CandidateOut }) {
   if (candidate.score === null) return <Text tone="faint">Not judged yet</Text>;
-  const twice = candidate.checks > 1 && candidate.low !== null && candidate.high !== null;
   return (
     <Inline gap="xs" align="baseline">
-      <Fig weight="semibold">{wholeScore(candidate.score)}</Fig>
-      <Text size="sm" tone="muted">
-        {twice
-          ? `${scoreRange(candidate.low ?? 0, candidate.high ?? 0)} across ${plural(candidate.checks, "judging")}`
-          : "judged once"}
-      </Text>
+      <ScoreMark score={candidate.score} confidence={candidate.agreement?.level} />
+      {candidate.checks > 1 && candidate.low !== null && candidate.high !== null && (
+        <Text size="sm" tone="muted">
+          {scoreRange(candidate.low, candidate.high)}
+        </Text>
+      )}
     </Inline>
   );
 }
@@ -64,7 +64,7 @@ function GradingNotes({ optimization, gradings }: { optimization: OptimizationDe
       {gradings.map((g) => (
         <Stack key={`${g.card_id}-${g.check}`} gap="xs">
           <Text weight="semibold">
-            {cards.get(g.card_id) ?? "Scorecard"} · {wholeScore(g.total)}
+            {cards.get(g.card_id) ?? "Scorecard"} · <ScoreMark score={g.total} size="sm" />
             {several ? (g.check === 1 ? " · first judging" : " · final check") : ""}
           </Text>
           <Rows>
@@ -73,7 +73,7 @@ function GradingNotes({ optimization, gradings }: { optimization: OptimizationDe
                 <Stack gap="2xs">
                   <Inline justify="between" align="baseline" wrap={false}>
                     <Text size="sm">{q.question}</Text>
-                    <Fig>{q.score}</Fig>
+                    <ScoreMark score={q.score} size="sm" />
                   </Inline>
                   <Text size="sm" tone="muted">
                     {q.noticed}
@@ -248,7 +248,7 @@ export function OptimizationScreen() {
                 return (
                   <li key={c.id}>
                     <Stack gap="xs">
-                      <Inline justify="between" align="start" wrap={false}>
+                      <Inline justify="between" align="start">
                         <Stack gap="2xs">
                           <Text weight="semibold">
                             {at + 1}. {words}

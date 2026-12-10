@@ -79,7 +79,7 @@ it("marks only a below-50 result as a blocker on a calibrated run", () => {
     />,
   );
   const [below, at] = screen.getAllByRole("button");
-  expect(below.textContent).toMatch(/grade F.*Below 50/);
-  expect(at.textContent).toContain("grade D");
+  expect(below.textContent).toMatch(/Score 50.*Below 50/);
+  expect(at.textContent).toContain("Score 50");
   expect(at.textContent).not.toContain("Below 50");
 });

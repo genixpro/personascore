@@ -2,6 +2,7 @@
  * Improve's "Optimize content" section (`/p/:project/improve/optimize`): the project's optimizations, newest first,
  * each with what it optimizes, its best score so far and where it stands; and the way to start another.
  */
+import { ScoreMark } from "@/general/frontend/ui/display/Measures";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
@@ -14,10 +15,10 @@ import { formatDateTime } from "@/general/frontend/ui/display/format";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Empty, ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
-import { Fig, Text } from "@/general/frontend/ui/layout/Text";
+import { Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { SectionNav } from "@/general/frontend/ui/screen/SectionNav";
-import { jobStateMark, wholeScore } from "@/scorecards/frontend/format";
+import { jobStateMark } from "@/scorecards/frontend/format";
 import { improveSections } from "@/scorecards/frontend/links";
 import { optimizationHref, optimizeWizardHref } from "./links";
 
@@ -94,7 +95,7 @@ export function OptimizeScreen() {
                       {o.best_score === null ? (
                         <Text tone="faint">No score</Text>
                       ) : (
-                        <Fig>{wholeScore(o.best_score)}</Fig>
+                        <ScoreMark score={o.best_score} size="sm" confidence={o.best_agreement?.level} />
                       )}
                     </Cell>
                     <Cell>{progressOf(o)}</Cell>

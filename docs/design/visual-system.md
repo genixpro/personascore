@@ -35,8 +35,23 @@ spread of the gradings. The kit draws the five levels; the module that owns the 
 - `framed` draws a mark as a chip, for where it stands alone (a card's corner, a list row). In a sentence or a
   table cell it is unframed. A score can carry its confidence in the same mark (`ScoreMark confidence`).
 
-Decided 2026-12-10. No screen has been moved onto the marks yet: the letter grade, the ruler and the printed range
-on the scorecard sheet are unchanged, and how a spread of gradings maps to a confidence level is still to be set.
+A founder comparing outcomes sees the same dial, rounded number and agreement diamond for a scored capture
+in the library, scorecard header, persona's linked cards, history, run sheet and improvement review. The library
+names the content and earlier revision beside the latest score. In comparisons each diamond belongs to one result.
+The ruler, range, passing mark and signed change retain their own meanings. Candidate lists and optimization
+results use the same dial, with agreement across complete checks of that candidate.
+
+Agreement measures repeatability within one evaluation. Compute the sample standard deviation in score points
+from successful weighted totals, or from the repeated scores of that exact criterion. The [observed grading spreads](grading-agreement.md) set inclusive upper
+limits of 0.5, 1.5, 3 and 4.5 points for very high, high, moderate and low agreement. Larger spreads are very low.
+On scoring screens, only the diamond represents agreement visually. Its spoken label identifies the level. A single grading has no agreement diamond. Historical evaluations retain their totals; older criteria can show their original ranges.
+
+For a researcher reviewing persona findings, the diamond and a short reason describe the model's assessment of
+the evidence for that particular claim, role summary or modeled estimate. Source backing, publication intervals
+and citations remain visible. Shared previews use the same assessment. Unassessed research has no diamond.
+
+Acceptance criteria include consistent agreement across summary and detail, a visible zero score, no agreement
+from a single grading, preserved citations after assessment parsing, and distinct before/after readings on paper.
 
 ## Loading and refresh
 

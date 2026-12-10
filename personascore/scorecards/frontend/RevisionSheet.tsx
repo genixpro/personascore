@@ -9,12 +9,12 @@ import { Inline, Spacer, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Rows } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
-import { Fig, Text } from "@/general/frontend/ui/layout/Text";
+import { Text } from "@/general/frontend/ui/layout/Text";
 import { MarginNote } from "@/general/frontend/ui/paper/Marks";
 import { Sheet, SheetBox, SheetFoot, SheetHeader } from "@/general/frontend/ui/paper/Sheet";
 import { compareRuns, type Change } from "./compare";
-import { pageName, scoreWithRange, signedChange } from "./format";
-import { ScoreFigure } from "./RunResults";
+import { pageName, signedChange } from "./format";
+import { ScoreFigure } from "@/general/frontend/ui/screen/ScoreReading";
 
 export interface RevisionReviewProps {
   project: string;
@@ -134,7 +134,7 @@ function RunBox({ label, run }: { label: string; run: ScorecardRunDetailOut }) {
   const card = run.cards[0];
   return (
     <SheetBox label={`${label} · ${formatDate(run.created_at)}`}>
-      <Fig weight="semibold">{card ? (scoreWithRange(card.score, card.low, card.high) ?? "No score") : "No score"}</Fig>
+      {card && card.score !== null ? <ScoreFigure {...card} score={card.score} /> : <Text>No score</Text>}
     </SheetBox>
   );
 }

@@ -1,4 +1,5 @@
 /** The cards authored using this persona directly or through a committee. */
+import { LastScore } from "@/general/frontend/ui/screen/ScoreReading";
 import { referenceId } from "@/personas/frontend/PersonaOptions";
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
@@ -63,8 +64,10 @@ export function ScorecardsTab({ project, persona }: { project: string; persona: 
                 <Link href={scorecardPageHref(project, card.id)}>
                   <Text weight="semibold">{card.name}</Text>
                 </Link>
+                {card.last_score && <LastScore project={project} card={card} />}
                 {card.description && (
                   <Text tone="muted" size="sm">
+                    {card.last_score && <LastScore project={project} card={card} />}
                     {card.description}
                   </Text>
                 )}

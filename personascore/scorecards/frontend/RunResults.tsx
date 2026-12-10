@@ -1,16 +1,18 @@
 /** Per-card scores and evidence from the run's shared capture. */
+import { ScoreMark } from "@/general/frontend/ui/display/Measures";
+import { ScoreFigure } from "@/general/frontend/ui/screen/ScoreReading";
 import type { CriterionResultOut, RunCardOut, ScoredEvaluationOut } from "@/general/frontend/backend_api/types";
 import { Disclosure, DisclosureGroup } from "@/general/frontend/ui/collections/Disclosure";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Rows } from "@/general/frontend/ui/layout/Panel";
 import { ErrorState } from "@/general/frontend/ui/layout/States";
-import { Fig, Text } from "@/general/frontend/ui/layout/Text";
-import { Grade, MarginNote, Stamp } from "@/general/frontend/ui/paper/Marks";
+import { Text } from "@/general/frontend/ui/layout/Text";
+import { MarginNote, Stamp } from "@/general/frontend/ui/paper/Marks";
 import { ScoreRuler } from "@/general/frontend/ui/paper/ScoreRuler";
 import { SheetBox } from "@/general/frontend/ui/paper/Sheet";
 import { OpenCaptureButton, type CapturePdf } from "./capturePdf";
-import { letterGrade, scoreRange, wholeScore } from "./format";
+import { scoreRange } from "./format";
 import { scorecardHref } from "./links";
 import "./RunResults.css";
 
@@ -41,7 +43,7 @@ export function RunResults({ project, cards, evaluations, passingScore, pdf }: R
     <DisclosureGroup allowsMultipleExpanded>
       <div className="verdict-list">
         {cards.map((card) => {
-          const { score, error } = cardScore(card, evaluations);
+          const { score, error, evaluation } = cardScore(card, evaluations);
           return (
             <Disclosure
               key={card.card_id}
@@ -56,8 +58,11 @@ export function RunResults({ project, cards, evaluations, passingScore, pdf }: R
                     <Text tone="muted">{error ? "No score" : "Awaiting score"}</Text>
                   ) : (
                     <>
-                      <Fig weight="semibold">{wholeScore(score)}</Fig>
-                      <Grade letter={letterGrade(score, passingScore)} circled size="sm" />
+                      <ScoreMark
+                        score={score}
+                        size="md"
+                        confidence={(evaluation?.agreement ?? card.agreement)?.level}
+                      />
                       {passingScore === 50 && score < passingScore && <Stamp tone="blocker">Below 50</Stamp>}
                       {card.low !== null && card.high !== null && (
                         <Text tone="muted">Range {scoreRange(card.low, card.high)}</Text>
@@ -80,7 +85,7 @@ export function RunResults({ project, cards, evaluations, passingScore, pdf }: R
 }
 
 /**
- * One scorecard's headline for the sheet's header box: the score large, its grade beside it, the range under them,
+ * One scorecard's headline for the sheet's header box: the score, grading agreement and observed range,
  * and the blocker's badge when a calibrated run falls below the line.
  */
 export function CardScoreBox({
@@ -92,7 +97,7 @@ export function CardScoreBox({
   evaluations: readonly ScoredEvaluationOut[];
   passingScore?: number;
 }) {
-  const { score, error } = cardScore(card, evaluations);
+  const { score, error, evaluation } = cardScore(card, evaluations);
   return (
     <SheetBox label="Score">
       {score === null ? (
@@ -100,10 +105,7 @@ export function CardScoreBox({
       ) : (
         <>
           <Inline gap="sm">
-            <Fig size="xl" weight="semibold">
-              {wholeScore(score)}
-            </Fig>
-            <Grade letter={letterGrade(score, passingScore)} circled size="md" />
+            <ScoreMark score={score} size="xl" confidence={(evaluation?.agreement ?? card.agreement)?.level} />
             {passingScore === 50 && score < passingScore && <Stamp tone="blocker">Below 50</Stamp>}
           </Inline>
           {card.low !== null && card.high !== null && (
@@ -154,18 +156,6 @@ function CardFindings({
   );
 }
 
-/** A score and, fainter, its range: "70 (65–75)". Figures are set in the mono face so columns line up. */
-export function ScoreFigure({ score, low, high }: { score: number; low: number; high: number }) {
-  return (
-    <>
-      <Fig weight="semibold">{wholeScore(score)}</Fig>{" "}
-      <Text tone="faint" className="fig">
-        ({scoreRange(low, high)})
-      </Text>
-    </>
-  );
-}
-
 /** Display a criterion's score, evidence, and a link to the supporting capture page. */
 function CriterionFinding({
   result,
@@ -181,7 +171,7 @@ function CriterionFinding({
       <Inline gap="md" justify="between" align="baseline" wrap={false}>
         <Text weight="semibold">{result.question}</Text>
         <span className="run-finding-score">
-          <ScoreFigure score={result.score} low={result.low} high={result.high} />
+          <ScoreFigure {...result} />
         </span>
       </Inline>
       <ScoreRuler

@@ -3,19 +3,7 @@
  * test all agree with the routes in screens.ts.
  */
 
-/**
- * The old address of Scoring, which now redirects to the scorecards (`scoringHref`), and the parent of every run's
- * own address. The id is encoded, as in every address.
- */
-export function scoresHref(projectId: string): string {
-  return `/p/${encodeURIComponent(projectId)}/scores`;
-}
-
-/** One scoring run: its progress while it works, then its result. */
-export function scoreRunHref(projectId: string, runId: string): string {
-  return `${scoresHref(projectId)}/${encodeURIComponent(runId)}`;
-}
-
+export { scoreRunHref, scoresHref } from "@/general/frontend/navigation/scoreRunHref";
 /** A project's scorecards: the Scoring section's landing page, listing every card a page can be judged by. */
 export function scorecardsHref(project: string) {
   return `/p/${encodeURIComponent(project)}/scorecards`;

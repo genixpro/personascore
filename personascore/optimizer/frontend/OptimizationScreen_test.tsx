@@ -51,7 +51,7 @@ describe("OptimizationScreen", () => {
     expect(screen.getByText("Round 1 of 2: judging 4 candidates")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Best so far" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Optimize again from this one" })).toBeNull();
-    expect(screen.getAllByText("judged once").length).toBeGreaterThan(0);
+    expect(screen.queryByText("judged once")).toBeNull();
     expect(screen.getByText("Not judged yet")).toBeTruthy();
     expect(screen.getAllByText("No scorecard has answered yet.").length).toBeGreaterThan(0);
   });
@@ -61,7 +61,7 @@ describe("OptimizationScreen", () => {
     const best = within(screen.getByRole("heading", { name: "Best candidate" }).closest(".l-panel") as HTMLElement);
     expect(best.getByText("Know your shop's numbers by nine")).toBeTruthy();
     expect(best.getByText("72")).toBeTruthy();
-    expect(best.getByText("70–74 across 2 judgings")).toBeTruthy();
+    expect(best.getByText("70–74")).toBeTruthy();
     expect(best.getByText("What it tries: Leads with the daily habit")).toBeTruthy();
     expect(
       best.getByText(
@@ -69,8 +69,10 @@ describe("OptimizationScreen", () => {
       ),
     ).toBeTruthy();
     const said = within(screen.getByRole("region", { name: "What the scorecards said about it" }));
-    expect(said.getByText("First impression · 72 · first judging")).toBeTruthy();
-    expect(said.getByText("First impression · 74 · final check")).toBeTruthy();
+    expect(
+      said.getByText((_text, el) => el?.textContent === "First impression · Score 72 · first judging"),
+    ).toBeTruthy();
+    expect(said.getByText((_text, el) => el?.textContent === "First impression · Score 74 · final check")).toBeTruthy();
     expect(said.getAllByText("To improve: Add a figure a shop owner would trust.")).toHaveLength(2);
     // Every candidate, best first, each saying where it came from.
     const all = within(screen.getByRole("region", { name: /^Every candidate/ }));
@@ -83,7 +85,7 @@ describe("OptimizationScreen", () => {
     expect(all.getByText("Round 1 · Leads with the daily habit · Best")).toBeTruthy();
     expect(all.getByText("Round 2 · Leads with the cost of guessing")).toBeTruthy();
     expect(all.getByText("Your version"), "the founder's version is named, not described").toBeTruthy();
-    expect(all.getByText("40–44 across 2 judgings")).toBeTruthy();
+    expect(all.getByText("40–44")).toBeTruthy();
   });
 
   it.each<[OptimizationDetailOut["outcome"], RegExp]>([
@@ -130,7 +132,7 @@ describe("OptimizationScreen", () => {
     const { user } = await open(finished());
     await user.click(screen.getByRole("button", { name: "Candidate 2 in full, with the scorecards' notes" }));
     expect(await screen.findByText("Yesterday's sales, sorted.")).toBeTruthy();
-    expect(screen.getByText("First impression · 61")).toBeTruthy();
+    expect(screen.getByText((_text, el) => el?.textContent === "First impression · Score 61")).toBeTruthy();
   });
 
   it("copies the best candidate as plain text", async () => {

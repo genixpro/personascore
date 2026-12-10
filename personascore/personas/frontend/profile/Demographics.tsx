@@ -14,7 +14,7 @@ import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Text } from "@/general/frontend/ui/layout/Text";
-import { SourceChips, sourceNumbering } from "./evidence";
+import { Assessment, SourceChips, sourceNumbering } from "./evidence";
 import "./demographics.css";
 
 // Keep the most requested distributions at the top of the profile.
@@ -297,6 +297,7 @@ export function Demographics({ research, level }: { research: ResearchOut; level
                     {data.denominator ? ` · n = ${number.format(data.denominator)}` : ""}
                   </Text>
                 </Inline>
+                <Assessment assessment={model?.confidence} />
                 {"groups" in data ? (
                   <Shares data={data} />
                 ) : data.kind === "forecast" ? (
@@ -304,6 +305,7 @@ export function Demographics({ research, level }: { research: ResearchOut; level
                 ) : (
                   <Statistic data={data} />
                 )}
+                <Assessment assessment={model?.confidence} />
                 <Values observation={observation} />
                 <SourceChips sources={sourcesOf(observation.source_ids)} />
                 {model && (
@@ -355,6 +357,7 @@ export function DemographicSummary({ research }: { research: ResearchOut }) {
             {" · "}
             {data.population}
           </Text>
+          <Assessment assessment={model?.confidence} />
           {"groups" in data ? (
             <Text size="sm">
               {data.groups

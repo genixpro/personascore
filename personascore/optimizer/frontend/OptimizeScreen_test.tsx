@@ -47,7 +47,7 @@ describe("OptimizeScreen", () => {
     const rows = (await screen.findAllByRole("row")).slice(1);
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringMatching(/^Home page heroHeroNo scoreRound 2 of 2Running/),
-      expect.stringMatching(/^Pricing tablePricing72Best confirmedDone/),
+      expect.stringMatching(/^Pricing tablePricingScore 72Best confirmedDone/),
     ]);
     await user.click(within(rows[1]).getByText("Pricing table"));
     expect(address()).toBe(`${HERE}/opt_2`);

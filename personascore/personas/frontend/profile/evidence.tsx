@@ -3,7 +3,8 @@
  * chips themselves, a source's row in the list of sources, the numbering that ties a chip to its row, and the role
  * summary. Used by the persona profile's tabs (PersonaProfile.tsx) and the compact preview (ProfilePreview.tsx).
  */
-import type { ResearchOut, SourceOut } from "@/general/frontend/backend_api/types";
+import { ConfidenceMark } from "@/general/frontend/ui/display/Measures";
+import type { ResearchConfidence, ResearchOut, SourceOut } from "@/general/frontend/backend_api/types";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
@@ -30,6 +31,19 @@ export function sourceNumbering(research: Pick<ResearchOut, "sources">): (ids: r
   return (ids) => ids.flatMap((id) => numbered.get(id) ?? []);
 }
 
+export function Assessment({ assessment }: { assessment?: ResearchConfidence | null }) {
+  if (!assessment) return null;
+  return (
+    <Inline as="span" gap="xs">
+      <Text size="sm">Research confidence</Text>
+      <ConfidenceMark size="sm" level={assessment.level} />
+      <Text size="sm" tone="muted">
+        {assessment.reason}
+      </Text>
+    </Inline>
+  );
+}
+
 /** One finding: the claim in a sentence, how it is backed in a word, and a chip for each page it rests on. */
 export function Finding({ claim, sources }: { claim: BackedClaim; sources: NumberedSource[] }) {
   const mark = BACKING_MARKS[claim.backing];
@@ -40,6 +54,7 @@ export function Finding({ claim, sources }: { claim: BackedClaim; sources: Numbe
       </Text>
       <Inline gap="xs">
         <StatusMark tone={mark.tone}>{mark.label}</StatusMark>
+        <Assessment assessment={claim.confidence} />
         <SourceChips sources={sources} />
       </Inline>
     </Stack>
@@ -143,6 +158,7 @@ export function RoleSummary({ research, level = 2 }: { research: ResearchOut; le
       <Text as="p" size={level === 2 ? "lg" : undefined} className="research-prose">
         {research.role_summary}
       </Text>
+      <Assessment assessment={research.role_confidence} />
       <SourceChips sources={roleSources} />
       {/* Said rather than left blank: a summary with no chips under it should not pass for a sourced one. */}
       {roleSources.length === 0 && (

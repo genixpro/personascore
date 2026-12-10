@@ -31,7 +31,9 @@ async function renderRun(run: ScorecardRunDetailOut, routes: Record<string, (cal
 
 /** The sheet's headline box: its caption and what is filled in, as one line of text. */
 const headline = () =>
-  within(screen.getByRole("article", { name: "Scorecard" })).getByText("Score").parentElement?.textContent ?? "";
+  within(screen.getByRole("article", { name: "Scorecard" })).getByText("Score", {
+    selector: ".p-sheet-box > :first-child",
+  }).parentElement?.textContent ?? "";
 
 /** A run that is grading its second of two personas: four steps, two finished, one evaluation in. */
 const running = (overrides: Partial<ScorecardRunDetailOut> = {}) =>
@@ -79,9 +81,30 @@ describe("ScoreRunScreen while the run works", () => {
   });
 
   it("counts a visible score before its run summary arrives", async () => {
-    await renderRun(running({ evaluations: [evaluation({ total: 65 })] }));
+    await renderRun(
+      running({ evaluations: [evaluation({ total: 65, agreement: { samples: 3, level: 2, sd: 3.24 } })] }),
+    );
+    expect(screen.queryByText(/grading agreement/i)).toBeNull();
+    expect(screen.queryByText(/standard deviation/i)).toBeNull();
+    expect(
+      screen.getByRole("article", { name: "Scorecard" }).querySelector<SVGElement>('[data-measure="confidence"]')
+        ?.dataset.level,
+    ).toBe("2");
     expect(headline(), "the evaluation's total is the headline").toMatch(/65/);
     expect(screen.queryByText("Awaiting score"), "so the card no longer waits").toBeNull();
+  });
+
+  it("shows a real zero after one grading, with no agreement diamond", async () => {
+    await renderRun(
+      scoreRunDetail({
+        evaluations: [evaluation({ total: 0, low: 0, high: 0, repeats: 1 })],
+        cards: [runCard({ score: 0, low: 0, high: 0 })],
+      }),
+    );
+    expect(screen.queryByText(/judged once/i)).toBeNull();
+    const box = screen.getByText("Score", { selector: ".p-sheet-box > :first-child" }).parentElement;
+    expect(box?.querySelector<SVGElement>('[data-measure="score"]')?.dataset.level).toBe("0");
+    expect(box?.querySelector('[data-measure="confidence"]')).toBeNull();
   });
 
   it("follows the project's event stream for its progress", async () => {
@@ -172,7 +195,7 @@ describe("ScoreRunScreen for a finished run", () => {
     await renderRun(scoreRunDetail());
     const sheet = within(screen.getByRole("article", { name: "Scorecard" }));
     expect(sheet.getByRole("heading", { level: 2, name: "Pricing page" }), "headed by the scorecard").toBeTruthy();
-    expect(headline(), "its score, grade and range are the one framed figure").toMatch(/^Score65.*grade D.*Range/);
+    expect(headline(), "its dial, score and range are the one framed figure").toMatch(/^ScoreScore 65.*Range/);
     expect(sheet.queryByRole("button", { name: /Pricing page/ }), "one scorecard is not a row to open").toBeNull();
     expect(sheet.getAllByRole("listitem"), "its criteria are simply listed").toHaveLength(2);
     expect(sheet.getByRole("link", { name: "View scorecard used · version 1" }).getAttribute("href")).toBe(

@@ -1,13 +1,14 @@
 /**
  * The project's recent scoring runs or one card's history. Each row opens its run.
  */
+import { ScoreFigure } from "@/general/frontend/ui/screen/ScoreReading";
 import type { ScorecardRunOut } from "@/general/frontend/backend_api/types";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/general/frontend/ui/collections/Table";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { formatDateTime } from "@/general/frontend/ui/display/format";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
-import { Fig, Text } from "@/general/frontend/ui/layout/Text";
-import { jobStateMark, scoreWithRange } from "./format";
+import { Text } from "@/general/frontend/ui/layout/Text";
+import { jobStateMark } from "./format";
 import { RunCover } from "./RunCover";
 import { scoreRunHref } from "./links";
 
@@ -38,7 +39,6 @@ export function RunsTable({ projectId, runs, current, lineage }: RunsTableProps)
             const label = run.source?.kind === "document" ? run.source.filename : run.url;
             const when = formatDateTime(run.created_at);
             const card = run.cards.find((result) => result.lineage === lineage);
-            const score = card && scoreWithRange(card.score, card.low, card.high);
             const state = jobStateMark(run.job.state);
             const earlier = current !== undefined && card !== undefined && card.card_id !== current;
             const scored = run.cards.filter((result) => result.score !== null).length;
@@ -66,8 +66,8 @@ export function RunsTable({ projectId, runs, current, lineage }: RunsTableProps)
                 </Cell>
                 <Cell>
                   {lineage ? (
-                    score ? (
-                      <Fig>{score}</Fig>
+                    card && card.score !== null ? (
+                      <ScoreFigure {...card} score={card.score} />
                     ) : (
                       <Text tone="faint">No score</Text>
                     )

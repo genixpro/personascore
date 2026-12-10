@@ -44,6 +44,10 @@ const CONFIDENCE_WORD: Record<ConfidenceLevel, string> = {
   5: "Very high",
 };
 
+export function confidenceWord(level: ConfidenceLevel) {
+  return CONFIDENCE_WORD[level];
+}
+
 // The dial: its pivot, the radius of its arc and the reach of its needle, on the 16px grid. The arc is open at the
 // bottom and runs 270 degrees, from half past seven round to half past four.
 const PIVOT = { x: 8, y: 8.6 };

@@ -17,6 +17,8 @@
  * 2026-12-09). An address and an improvement loop that arrive here (`?url=`, `?loop=`, from Improve or an old
  * `/scores` link) ride along to the chosen card's Score tab.
  */
+import { ScoreMark } from "@/general/frontend/ui/display/Measures";
+import { LastScore, agreementLabel } from "@/general/frontend/ui/screen/ScoreReading";
 import { useAddressSegment, useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
@@ -29,17 +31,16 @@ import { Button } from "@/general/frontend/ui/controls/Button";
 import { Checkbox } from "@/general/frontend/ui/forms/fields";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { useStoredView, ViewSwitch } from "@/general/frontend/ui/controls/ViewSwitch";
-import { formatDate } from "@/general/frontend/ui/display/format";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
 import { Grid, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
 import { Empty, ErrorState, RefreshNotice, Loading } from "@/general/frontend/ui/layout/States";
-import { Fig, Heading, Text } from "@/general/frontend/ui/layout/Text";
+import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { ScorecardSources } from "./ScorecardSources";
-import { scoreWithRange, wholeScore } from "./format";
-import { scorecardHref, scorecardTabHref, scorecardWizardHref, scoreRunHref, scoringHref } from "./links";
+import { wholeScore } from "./format";
+import { scorecardHref, scorecardTabHref, scorecardWizardHref, scoringHref } from "./links";
 import { DocumentPicker } from "./DocumentPicker";
 import { ScorePageForm } from "./ScorecardScoreTab";
 import { ScorecardAvatar, useAvatarRequests } from "./ScorecardAvatar";
@@ -217,7 +218,6 @@ export function ScorecardsScreen() {
 function ScorecardTile({ card, href }: { card: CardListing; href: string }) {
   const descriptionId = useId();
   const score = card.last_score ? wholeScore(card.last_score.score) : null;
-  const arc = "M 6 34 A 17 17 0 1 1 34 34";
   return (
     <Panel as="li" padding="none" lift className="scorecard-card">
       <Link href={href} className="scorecard-card-link" aria-describedby={descriptionId}>
@@ -226,48 +226,23 @@ function ScorecardTile({ card, href }: { card: CardListing; href: string }) {
           <Heading level={2} size="md">
             {card.name}
           </Heading>
-          <span className="scorecard-gauge" aria-hidden="true" data-empty={score === null || undefined}>
-            <svg viewBox="0 0 40 40" fill="none" focusable="false">
-              <path className="scorecard-gauge-track" d={arc} />
-              {/* Use the displayed integer for both the arc and the number. A zero leaves the track empty. */}
-              {score !== null && Number(score) > 0 && (
-                <path className="scorecard-gauge-fill" d={arc} pathLength="100" strokeDasharray={`${score} 100`} />
-              )}
-            </svg>
-            <Fig>{score ?? "—"}</Fig>
+          <span aria-hidden="true">
+            {card.last_score ? (
+              <ScoreMark score={card.last_score.score} confidence={card.last_score.agreement?.level} size="sm" />
+            ) : (
+              <Text size="sm" tone="muted">
+                Not scored yet
+              </Text>
+            )}
           </span>
         </div>
         <span id={descriptionId} hidden>
-          {score === null ? "Not scored yet" : `Last score ${score} out of 100`}
+          {score === null
+            ? "Not scored yet"
+            : `Last score ${score} out of 100${card.last_score?.agreement ? ", " + agreementLabel(card.last_score.agreement.level) : ""}`}
         </span>
       </Link>
     </Panel>
-  );
-}
-
-/**
- * The card's most recent score, with its range and date, linking to that run's result; or that it has none yet.
- * The score is whichever revision of the card was graded last, so an edit does not hide it.
- */
-function LastScore({ project, card }: { project: string; card: CardListing }) {
-  const last = card.last_score;
-  if (!last)
-    return (
-      <Text size="sm" tone="faint">
-        Not scored yet
-      </Text>
-    );
-  const value = scoreWithRange(last.score, last.low, last.high);
-  return (
-    <Text size="sm">
-      Last score {/* Named with the card, since every card in the list has a link like it. */}
-      <Link href={scoreRunHref(project, last.run_id)} aria-label={`Last score of ${card.name}: ${value}`}>
-        <Fig>{value}</Fig>
-      </Link>{" "}
-      <Text as="span" tone="muted">
-        · {formatDate(last.scored_at)}
-      </Text>
-    </Text>
   );
 }
 

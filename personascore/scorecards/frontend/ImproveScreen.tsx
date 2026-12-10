@@ -1,4 +1,5 @@
 /** Named improvement goals keep the team's baseline, revision and decision together across visits. */
+import { ScoreMark } from "@/general/frontend/ui/display/Measures";
 import { useAddressParams, useAddressSelection } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,8 +15,7 @@ import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Empty, ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
-import { Fig, Text } from "@/general/frontend/ui/layout/Text";
-import { Grade } from "@/general/frontend/ui/paper/Marks";
+import { Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { SectionNav } from "@/general/frontend/ui/screen/SectionNav";
 import { letterGrade, wholeScore } from "./format";
@@ -39,23 +39,17 @@ function cardScore(run: ScorecardRunOut | undefined): number | null {
   return run?.cards.length === 1 ? (run.cards[0].score ?? null) : null;
 }
 
-/** A finished run's card score and grade, as written on its scorecard. Nothing for a run with no score. */
+/** The recorded score and its agreement for this run. */
 function RunScore({ run }: { run: ScorecardRunOut | undefined }) {
   const score = cardScore(run);
   if (score === null) return null;
-  return (
-    <Inline gap="xs">
-      <Fig>{wholeScore(score)}</Fig>
-      <Grade letter={letterGrade(score, run?.passing_score)} circled size="sm" />
-    </Inline>
-  );
+  return <ScoreMark score={score} size="sm" confidence={run?.cards[0].agreement?.level} />;
 }
 
 /**
- * A loop's progress as grades: the baseline's, then the revision's if one is scored. The arrow is drawn for the
- * eye; a screen reader hears "grade D− to grade B".
+ * The baseline and revised scores, each with its own agreement level.
  */
-function GradeChange({
+function ScoreChange({
   baseline,
   revision,
 }: {
@@ -67,12 +61,12 @@ function GradeChange({
   if (before === null) return null;
   return (
     <Inline gap="xs">
-      <Grade letter={letterGrade(before, baseline?.passing_score)} size="sm" />
+      <RunScore run={baseline} />
       {after !== null && (
         <>
           <span aria-hidden="true">→</span>
           <span className="visually-hidden">to </span>
-          <Grade letter={letterGrade(after, revision?.passing_score)} size="sm" />
+          <RunScore run={revision} />
         </>
       )}
     </Inline>
@@ -213,7 +207,7 @@ function LoopList({
                 <Inline justify="between">
                   <Inline gap="sm">
                     <Link href={loopHref(project, loop.url_segment ?? loop.id)}>{loop.goal}</Link>
-                    <GradeChange baseline={scores.find((run) => run.id === loop.baseline)} revision={revision} />
+                    <ScoreChange baseline={scores.find((run) => run.id === loop.baseline)} revision={revision} />
                   </Inline>
                   {!loop.outcome && (
                     <Text size="sm" tone="muted">

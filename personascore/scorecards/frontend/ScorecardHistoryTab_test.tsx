@@ -54,7 +54,7 @@ describe("ScorecardHistoryTab", () => {
     expect(rows, "finished runs are history too").toHaveLength(2);
     expect(within(rows[0]).queryByText("Earlier version of this scorecard"), "graded with this version").toBeNull();
     expect(within(rows[1]).getByText("Earlier version of this scorecard")).toBeTruthy();
-    expect(within(rows[1]).getByText("62 (58–66)")).toBeTruthy();
+    expect(rows[1].textContent).toContain("Score 62 (58–66)");
     await user.click(within(rows[1]).getByText(/7 Mar 2026/));
     expect(address(), "a row opens its run").toBe("/p/proj_1/scores/run_1");
   });

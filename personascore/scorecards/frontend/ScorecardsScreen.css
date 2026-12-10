@@ -5,18 +5,8 @@
 .scorecard-card-link { display: flex; flex: 1; flex-direction: column; color: var(--ps-ink); text-decoration: none; }
 .scorecard-card-link:hover h2 { text-decoration: underline; }
 .scorecard-card-link:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
-.scorecard-card-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ps-space-xs); padding: var(--ps-space-sm); }
+.scorecard-card-body { display: flex; flex: 1; flex-wrap: wrap; justify-content: space-between; align-items: center; align-content: center; gap: var(--ps-space-xs); padding: var(--ps-space-sm); }
 
-/* One gauge per card: the track stays visible while a card waits for its first score. It is small, with small
-   figures, so a narrow card keeps most of its width for the name. */
-.scorecard-gauge { display: grid; place-items: center; width: var(--ps-space-4); height: var(--ps-space-4); font-size: var(--ps-text-xs); }
-.scorecard-gauge > * { grid-area: 1 / 1; }
-/* The arc is open at the foot, so its centre sits below the middle of the box; the figure follows it down. */
-.scorecard-gauge .fig { margin-block-start: var(--ps-space-2xs); line-height: 1; }
-.scorecard-gauge svg { width: 100%; height: 100%; stroke-width: 3; }
-.scorecard-gauge-track { stroke: var(--ps-edge-firm); }
-.scorecard-gauge-fill { stroke: var(--ps-teal); }
-.scorecard-gauge[data-empty] { color: var(--ps-text-muted); }
 .scorecard-row { display: flex; align-items: center; gap: var(--ps-space-md); overflow-wrap: anywhere; }
 .scorecard-row-text { flex: 1; min-width: 0; }
 @container main (max-width: 640px) {

@@ -87,6 +87,15 @@ describe("ResearchRecord", () => {
     ).toEqual(["1reddit.com, source 1, opens in a new tab", "2pricing.example, source 2, opens in a new tab"]);
   });
 
+  it("keeps the assessment beside its particular finding and preserves the source", () => {
+    const reason = "Two practitioner interviews describe the same pain.";
+    const { container } = renderFindings(research({ claims: [claim({ confidence: { level: 4, reason } })] }));
+    const finding = screen.getByText(reason).closest("li");
+    expect(finding?.querySelector<SVGElement>('[data-measure="confidence"]')?.dataset.level).toBe("4");
+    expect(finding?.textContent).toContain("First-hand");
+    expect(container.querySelectorAll('[data-measure="confidence"]')).toHaveLength(1);
+  });
+
   it("says so when no source was found for the role summary", () => {
     renderFindings(research({ role_source_ids: [] }));
     const role = screen.getByRole("region", { name: "Their role" });

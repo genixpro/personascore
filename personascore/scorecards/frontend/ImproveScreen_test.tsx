@@ -67,7 +67,7 @@ it("offers scoring when a project has no usable baseline", async () => {
   expect((await screen.findByRole("link", { name: "Score a page" })).getAttribute("href")).toBe("/p/proj_1/scorecards");
 });
 
-it("marks each loop with its baseline's grade and its latest revision's, so progress shows without opening a run", async () => {
+it("marks each loop with its baseline's score and its latest revision's, so progress shows without opening a run", async () => {
   const root = "/api/projects/proj_1";
   fakeApi({
     [`GET ${root}/score-runs`]: () =>
@@ -79,18 +79,18 @@ it("marks each loop with its baseline's grade and its latest revision's, so prog
   });
   const { user } = await renderScreens(scorecardsScreens, "/p/proj_1/improve");
   const row = (await screen.findByRole("link", { name: "Clarify pricing" })).closest("li");
-  expect(row?.textContent, "baseline then revision, each spoken as a grade").toMatch(/grade D−→to grade B/);
+  expect(row?.textContent, "baseline then revision, each spoken as a score").toMatch(/Score 62→to Score 84/);
 
   // The pickers name each score's grade, so two captures of one page can be told apart by how they did.
   await user.click(screen.getByRole("link", { name: "Clarify pricing" }));
   // The goal heads the screen; the loop itself is the section named by where it stands.
   const view = await screen.findByRole("region", { name: "Active loop" });
   const baselineLine = within(view).getByRole("link", { name: "View baseline" }).parentElement;
-  expect(baselineLine?.textContent, "the baseline's score and grade beside its link").toContain("62grade D−");
+  expect(baselineLine?.textContent, "the baseline's score beside its link").toContain("Score 62");
   expect(within(view).getByRole("button", { name: /Revised score/ }).textContent).toContain("84, B");
 });
 
-it("marks a loop with its baseline's grade alone until a revision is scored", async () => {
+it("marks a loop with its baseline's score alone until a revision is scored", async () => {
   const root = "/api/projects/proj_1";
   fakeApi({
     [`GET ${root}/score-runs`]: () => json([scoreRun({ id: "run_1", cards: [runCard({ score: 91 })] })]),
@@ -98,8 +98,8 @@ it("marks a loop with its baseline's grade alone until a revision is scored", as
   });
   await renderScreens(scorecardsScreens, "/p/proj_1/improve");
   const row = (await screen.findByRole("link", { name: "Clarify pricing" })).closest("li");
-  expect(row?.textContent).toContain("grade A");
-  expect(row?.textContent, "no arrow to a revision that does not exist").not.toContain("to grade");
+  expect(row?.textContent).toContain("Score 91");
+  expect(row?.textContent, "no arrow to a revision that does not exist").not.toContain("→");
 });
 
 describe("the revision review sheet", () => {

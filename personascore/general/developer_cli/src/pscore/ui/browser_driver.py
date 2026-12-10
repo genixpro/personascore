@@ -181,10 +181,19 @@ RESEARCHED_LISTING = LISTING | {
         "created_at": "2026-03-06T10:00:00Z",
         "model": "fixture",
         "role_summary": "Evaluates vendor contracts.",
-        "role_source_ids": [],
+        "role_confidence": {"level": 4, "reason": "The role description includes contract review."},
+        "role_source_ids": ["src_demo"],
         "sections": ["role", "pains", "triggers", "objections"],
         "claims": [],
-        "sources": [],
+        "sources": [
+            {
+                "id": "src_demo",
+                "url": "https://example.org/role",
+                "domain": "example.org",
+                "title": "Role description",
+                "kind": "other",
+            }
+        ],
         "searches": [],
     },
 }
@@ -365,6 +374,9 @@ API = {
             "avatar_job": None,
             # The finished run below (run_done), as the library reports a card's latest score.
             "last_score": {
+                "agreement": {"samples": 3, "sd": 4.6, "level": 1},
+                "source_label": "https://acme.example",
+                "version": 1,
                 "run_id": "run_done",
                 "score": 71,
                 "low": 66,
@@ -458,6 +470,7 @@ def _criterion(cid: str, score: int, page: int, evidence: str, improvement: str)
         "question": question,
         "weight": weight,
         "score": score,
+        "agreement": {"samples": 3, "sd": 5.6, "level": 1},
         "low": score - 6,
         "high": score + 5,
         "page": page,
@@ -476,6 +489,7 @@ def _evaluation(n: int, card_id: str, *, total: int, criteria: list[dict]) -> di
         "low": total - 5,
         "high": total + 4,
         "repeats": 3,
+        "agreement": {"samples": 3, "sd": 4.6, "level": 1},
         "criteria": criteria,
         "error": None,
     }
@@ -496,7 +510,9 @@ _DONE = {
     **_FAILED,
     "id": "run_done",
     "has_cover": True,
-    "cards": [{**_ENTRY, "score": 71, "low": 66, "high": 75, "evaluation_id": _FINISHED["id"]}],
+    "cards": [
+        {**_ENTRY, "score": 71, "low": 66, "high": 75, "evaluation_id": _FINISHED["id"], "agreement": _FINISHED["agreement"]}
+    ],
     "evaluations": [_FINISHED],
     "capture": {
         "id": "cap_demo",
@@ -681,6 +697,8 @@ def _candidate(n: int, origin: str, round_: int, idea: str, words: tuple[str, st
         "score": sum(scores) / len(scores),
         "low": min(scores),
         "high": max(scores),
+        # Each repeated candidate in this scene has two checks four points apart.
+        "agreement": {"samples": 2, "sd": 2.83, "level": 3} if len(scores) == 2 else None,
         "checks": len(scores),
         "gradings": [_grading(i, total, total - 6, total + 6) for i, total in enumerate(scores, start=1)],
     }
@@ -699,6 +717,7 @@ _OPTIMIZATION = {
     "scorecards": [{"card_id": "card_demo", "name": "First impression"}],
     "best_id": "cand_1",
     "best_score": 76,
+    "best_agreement": {"samples": 2, "sd": 2.83, "level": 3},
     "starting_id": "cand_4",
     "created_at": "2026-03-11T09:00:00Z",
     "job": {
