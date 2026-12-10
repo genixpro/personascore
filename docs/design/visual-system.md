@@ -46,6 +46,10 @@ Keep the shell and page heading usable during reads. Give the waiting region an 
 
 Exercise an initial read, empty result, failure and retry, and data refresh. Use fixture data for UI tests and the browser gate. Verify the accessible name and state of every control and respect reduced-motion preferences.
 
+On phones, the shell keeps each newly focused control in the main content below the sticky menu bar, so people can see where they are when tabbing in either direction. Check this on Billing by scrolling past a score pack and using Shift+Tab to return to its Buy pack button.
+
+On API keys, move focus to the Save your new key heading when a workspace owner creates or replaces a key. The heading announces the result, and the next Tab reaches the one-time key field, followed by Copy key. The instructions below the heading explain when to save it.
+
 ## Building a screen
 
 The workspace screens (Billing, API keys, Team, Agent connections) were found flat on 2026-12-09, after the rest of

@@ -1,7 +1,7 @@
 /** Workspace owners issue integration credentials and keep a history of their use and revocation. */
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { transientReadFailure, api, keys, errorMessage } from "@/general/frontend/backend_api/client";
 import type { Grant, IssuedKey } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
@@ -47,6 +47,12 @@ function Inventory({ org }: { org: string }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  const issuedTitle = useRef<HTMLHeadingElement>(null);
+  // The result opens above the form and list. Focus its heading without reading the secret aloud on arrival.
+  useEffect(() => {
+    issuedTitle.current?.focus();
+  }, [issued]);
+
   // Disable other lifecycle actions while a secret is being issued or revoked.
   async function change(action: () => Promise<IssuedKey | void>) {
     setBusy(true);
@@ -122,7 +128,7 @@ function Inventory({ org }: { org: string }) {
       <RefreshNotice query={projects} />
       {issued && (
         // The one moment the secret can be seen: the view's featured surface, above everything else.
-        <Section title="Save your new key">
+        <Section title="Save your new key" titleRef={issuedTitle}>
           <Panel featured padding="lg">
             {/* The field takes the form measure so the whole secret shows; copying it is the one thing to do here. */}
             <Stack gap="sm">

@@ -34,10 +34,14 @@ it("defaults to a project read key and shows its secret only until dismissed", a
   await user.type(await screen.findByRole("textbox", { name: "Integration name" }), "CI");
   await user.click(screen.getByRole("button", { name: /Access/ }));
   await user.click(await screen.findByRole("option", { name: "Release review" }));
-  await user.click(screen.getByRole("button", { name: "Create key" }));
-  expect(await screen.findByDisplayValue("one-time-test-value")).toBeTruthy();
-  // Copying is the one thing to do with the secret, so it has its own button beside it.
-  expect(screen.getByRole("button", { name: "Copy key" })).toBeTruthy();
+  screen.getByRole("button", { name: "Create key" }).focus();
+  await user.keyboard("{Enter}");
+  const heading = await screen.findByRole("heading", { name: "Save your new key" });
+  expect(document.activeElement).toBe(heading);
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByDisplayValue("one-time-test-value"));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy key" }));
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({
     name: "CI",
     project_id: "proj_1",
@@ -63,7 +67,10 @@ it("keeps the existing key usable until its owner confirms revocation", async ()
     "GET /api/orgs/org_1/projects": () => json([]),
   });
   const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
-  await user.click(await screen.findByRole("button", { name: "Issue replacement" }));
+  (await screen.findByRole("button", { name: "Issue replacement" })).focus();
+  await user.keyboard("{Enter}");
+  const heading = await screen.findByRole("heading", { name: "Save your new key" });
+  expect(document.activeElement).toBe(heading);
   expect(await screen.findByDisplayValue("replacement")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Revoke key" }));
   await user.click(screen.getByRole("button", { name: "Cancel" }));

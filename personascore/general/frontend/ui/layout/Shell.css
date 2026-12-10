@@ -43,6 +43,8 @@
 .side-foot-menu[data-hovered], .side-foot-menu[data-pressed] { color: var(--ps-ink); background: var(--ps-inset); }
 /* Both account actions share one quiet look: muted text that darkens on hover, no underline. */
 @media (max-width: 900px) {
+  /* Keep the document's focus scroll targets clear of the sticky top bar. */
+  :root { scroll-padding-top: var(--app-header-h); }
   .app-topbar { position: sticky; top: 0; z-index: var(--ps-z-nav); display: flex; align-items: center; gap: var(--ps-space-sm); min-height: 48px; padding: var(--ps-space-xs) var(--ps-space-2); background: var(--ps-surface); border-bottom: 1px solid var(--ps-edge); }
   .app-side { display: none; }
 }

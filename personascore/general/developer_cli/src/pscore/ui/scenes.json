@@ -25,6 +25,17 @@
     }
   ],
   [
+    "judges--archive",
+    "/o/org_demo/judges",
+    "Archive Quick?",
+    {
+      "steps": [
+        ["press", "Edit Quick"],
+        ["press", "Archive Judge"]
+      ]
+    }
+  ],
+  [
     "team",
     "/o/org_demo/settings/members",
     "Teammate email"

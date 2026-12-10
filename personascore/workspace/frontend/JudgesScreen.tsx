@@ -4,12 +4,14 @@ import { api, errorMessage } from "@/general/frontend/backend_api/client";
 import type { JudgeConfiguration, JudgeLibrary, JudgeModel, JudgeView } from "@/general/frontend/backend_api/types";
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { Button } from "@/general/frontend/ui/controls/Button";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { TextField, Select } from "@/general/frontend/ui/forms/fields";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ErrorState, Loading } from "@/general/frontend/ui/layout/States";
+import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 
 export function JudgesScreen() {
@@ -79,7 +81,7 @@ function Library({ org }: { org: string }) {
                 </Text>
                 {library.owner && item.id !== "standard" && (
                   <Inline>
-                    <Button onPress={() => setEditing(item)}>Edit {item.name}</Button>
+                    <IconButton glyph="edit" label={`Edit ${item.name}`} onPress={() => setEditing(item)} />
                   </Inline>
                 )}
               </Stack>
@@ -116,8 +118,10 @@ function Editor({
   close: () => void;
   saved: () => Promise<void>;
 }) {
+  // Keep edits separate from the saved Judge, which the archive action sends with its original revision.
   const [name, setName] = useState(item.name);
   const [config, setConfig] = useState<JudgeConfiguration>(item.config);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   // Stable row keys keep focus on the same model when another entry is removed.
   const [rowIds, setRowIds] = useState(() => item.config.models.map(() => crypto.randomUUID()));
   const modelNames = Object.keys(library.models);
@@ -129,9 +133,19 @@ function Editor({
   // Use the server price for this precise configuration before allowing a save.
   const submit = useMutation({
     mutationFn: (archived: boolean) =>
-      api.saveJudge(org, { name: name.trim(), config, revision: item.revision ?? 1, archived }, item.id || undefined),
+      api.saveJudge(
+        org,
+        {
+          name: archived ? item.name : name.trim(),
+          config: archived ? item.config : config,
+          revision: item.revision ?? 1,
+          archived,
+        },
+        item.id || undefined,
+      ),
     onSuccess: saved,
   });
+  const editorError = preview.error ?? (confirmArchive ? null : submit.error);
   const choices = (values: string[]) => values.map((value) => ({ id: value, label: value }));
   const numbers = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, label: String(i + 1) }));
   function change(index: number, entry: JudgeModel) {
@@ -151,6 +165,7 @@ function Editor({
               value={entry.model}
               options={choices(modelNames)}
               onChange={(v) => {
+                // Keep the current reasoning level when the new model supports it.
                 const model = String(v);
                 const efforts = library.models[model];
                 change(index, {
@@ -186,6 +201,7 @@ function Editor({
             </Inline>
           </Stack>
         ))}
+        {/* Start a new model row with one sample so it never inherits the first model's repeat count. */}
         <Inline>
           <Button
             isDisabled={config.models.length >= 10}
@@ -208,7 +224,7 @@ function Editor({
             {preview.data} {preview.data === 1 ? "score" : "scores"} per completed card
           </Text>
         )}
-        {(preview.error ?? submit.error) && <Text role="alert">{errorMessage(preview.error ?? submit.error)}</Text>}
+        {editorError && <Text role="alert">{errorMessage(editorError)}</Text>}
         <Inline>
           <Button
             variant="pri"
@@ -219,12 +235,32 @@ function Editor({
           </Button>
           <Button onPress={close}>Cancel</Button>
           {item.id && (
-            <Button isDisabled={submit.isPending} onPress={() => submit.mutate(true)}>
+            <Button
+              isDisabled={submit.isPending}
+              onPress={() => {
+                submit.reset();
+                setConfirmArchive(true);
+              }}
+            >
               Archive Judge
             </Button>
           )}
         </Inline>
       </Stack>
+      <ConfirmDialog
+        isOpen={confirmArchive}
+        onOpenChange={(open) => {
+          setConfirmArchive(open);
+          if (!open) submit.reset();
+        }}
+        title={`Archive ${item.name}?`}
+        confirmLabel="Archive Judge"
+        isPending={submit.isPending}
+        onConfirm={() => submit.mutate(true)}
+      >
+        <Text as="p">This Judge will be removed from the choices for new runs. Existing results keep their Judge.</Text>
+        {submit.error && <Text role="alert">{errorMessage(submit.error)}</Text>}
+      </ConfirmDialog>
     </Panel>
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @module-tag component
 // @module-tag dom
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
@@ -41,11 +41,20 @@ it("lets an owner preview, save, edit and archive a workspace Judge", async () =
   expect(await screen.findByText("0.375 scores per completed card")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save Judge" }));
   await user.click(await screen.findByRole("button", { name: "Edit Quick" }));
-  await user.click(screen.getByRole("button", { name: "Archive Judge" }));
+  await user.clear(screen.getByRole("textbox", { name: "Judge name" }));
+  const archive = screen.getByRole("button", { name: "Archive Judge" });
+  await user.click(archive);
+  const dialog = screen.getByRole("alertdialog", { name: "Archive Quick?" });
+  expect(api.sent("PUT", path + "/judge_a")).toHaveLength(0);
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(api.sent("PUT", path + "/judge_a")).toHaveLength(0);
+  await user.click(archive);
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Archive Judge" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Archive Judge" })).toBeNull());
   expect(api.sent("POST", path)[0]?.body).toMatchObject({
     name: "Quick",
     config: { models: [{ model: "model-a", effort: "high", repeats: 1 }] },
   });
-  expect(api.sent("PUT", path + "/judge_a")[0]?.body).toMatchObject({ archived: true });
+  expect(api.sent("PUT", path + "/judge_a")[0]?.body).toMatchObject({ name: "Quick", config, archived: true });
 });

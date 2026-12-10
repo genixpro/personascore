@@ -1,6 +1,6 @@
 /* A tooltip is a small card in the inverse colours (ink in the light theme): no shadow, the control radius. */
 /* 280px caps the width so a long tip wraps into a short paragraph rather than one line across the page. */
-.tooltip { max-width: 280px; padding: var(--ps-space-xs) var(--ps-space-sm); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); background: var(--ps-inverse); color: var(--ps-on-inverse); border-radius: var(--ps-radius-control); }
+.tooltip { max-width: 280px; overflow-wrap: anywhere; padding: var(--ps-space-xs) var(--ps-space-sm); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); background: var(--ps-inverse); color: var(--ps-on-inverse); border-radius: var(--ps-radius-control); }
 /* React Aria sets data-entering while the tooltip mounts. The keyframes give only a `from`, so it fades
    in to its own resting opacity. */
 .tooltip[data-entering] { animation: tooltip-in var(--ps-duration-quick) var(--ps-ease-out); }

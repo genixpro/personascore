@@ -46,7 +46,17 @@ JUDGE_LIBRARY = {
                 "criteria_per_call": 1,
                 "models": [{"model": model, "effort": "medium", "repeats": 3} for model in JUDGE_MODELS],
             },
-        }
+        },
+        {
+            "id": "judge_quick",
+            "name": "Quick",
+            "revision": 1,
+            "scores": 0.5,
+            "config": {
+                "criteria_per_call": 1,
+                "models": [{"model": JUDGE_MODELS[0], "effort": "medium", "repeats": 1}],
+            },
+        },
     ],
 }
 PROJECT = {
@@ -1208,6 +1218,26 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
     return issues
 
 
+def check_long_judge_name(page: Page) -> bool:
+    """Keep the edit action and its tooltip usable with the maximum supported Judge name."""
+    name = "W" * 100
+    standard, quick = JUDGE_LIBRARY["judges"]
+    library = {**JUDGE_LIBRARY, "judges": [standard, {**quick, "name": name}]}
+    page.route(_at("/api/orgs/org_demo/judges"), lambda route: route.fulfill(json=library))
+    page.reload()
+    edit = page.get_by_role("button", name=f"Edit {name}", exact=True)
+    edit.wait_for()
+    if not page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"):
+        return False
+    # Move the pointer before entering the button so React Aria sees mouse modality.
+    edit.scroll_into_view_if_needed()
+    page.mouse.move(100, 100)
+    edit.hover()
+    tooltip = page.get_by_role("tooltip")
+    tooltip.wait_for(timeout=2_000)
+    return tooltip.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
 def check_connection_endpoint(page: Page) -> bool:
     """Keep a valid long server URL inside the connection setup card."""
     path = "/api/orgs/org_demo/agent-connections"
@@ -1216,6 +1246,17 @@ def check_connection_endpoint(page: Page) -> bool:
     page.reload()
     page.get_by_text(endpoint, exact=True).wait_for()
     return page.locator("main").evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+def check_mobile_focus_below_header(page: Page) -> bool:
+    """Keep a focused purchase control visible when tabbing back toward the phone header."""
+    earlier = page.get_by_role("button", name="Buy pack of 100 scores", exact=True)
+    page.get_by_role("button", name="Buy pack of 500 scores", exact=True).focus()
+    # Put the previous control behind the sticky header, as when the buyer has scrolled down the page.
+    earlier.evaluate("button => window.scrollBy(0, button.getBoundingClientRect().top)")
+    page.keyboard.press("Shift+Tab")
+    return earlier.evaluate("""button => button === document.activeElement &&
+        button.getBoundingClientRect().top >= document.querySelector('.app-topbar').getBoundingClientRect().bottom""")
 
 
 def check_long_persona_fields(page: Page, scene: Scene) -> bool:
@@ -1247,6 +1288,8 @@ def check_long_persona_fields(page: Page, scene: Scene) -> bool:
 def check_scene_interactions(page: Page, scene: Scene, width: int) -> list[str]:
     """Exercise additional states after measuring the reference scene."""
     name = scene.name
+    if name == "billing" and width == 390 and not check_mobile_focus_below_header(page):
+        return ["the sticky phone header covered a focused purchase control"]
     if name == "score-run" and width == 390 and not check_long_result(page, scene):
         return ["a long result overflowed the scorecard"]
     if name == "scorecard" and width == 390 and not check_long_scorecard(page, scene):
@@ -1255,6 +1298,8 @@ def check_scene_interactions(page: Page, scene: Scene, width: int) -> list[str]:
         return ["long candidate content or grading notes overflowed the result"]
     if name == "projects":
         return check_workspace_navigation(page, scene, width)
+    if name == "judges" and not check_long_judge_name(page):
+        return ["a long Judge name overflowed the page or the edit tooltip"]
     if name == "agent-connections" and not check_connection_endpoint(page):
         return ["a long server URL overflowed the page"]
     if name in {"persona", "directory-entry", "committee", "persona-sharing"} and not check_long_persona_fields(page, scene):

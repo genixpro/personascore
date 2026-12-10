@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { cx } from "@/general/frontend/ui/classes";
 import { Inline, Stack, type Space } from "./Layout";
 import { Panel } from "./Panel";
@@ -8,6 +8,8 @@ import "./Layout.css";
 export interface SectionProps {
   /** The heading text; it also names the section for screen readers. */
   title: ReactNode;
+  /** Lets the screen move focus to a newly revealed section without adding a Tab stop. */
+  titleRef?: Ref<HTMLHeadingElement>;
   /** The heading's level in the page outline (2 by default). */
   level?: 2 | 3 | 4;
   /** A count shown after the heading in muted figures. */
@@ -38,6 +40,7 @@ export interface SectionProps {
  */
 export function Section({
   title,
+  titleRef,
   level = 2,
   count,
   actions,
@@ -50,7 +53,7 @@ export function Section({
 }: SectionProps) {
   const id = useId();
   const heading = (
-    <Heading level={level} id={id} ruled={ruled && !actions}>
+    <Heading level={level} id={id} ruled={ruled && !actions} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
       {title}
       {count !== undefined && <Count n={count} />}
     </Heading>
