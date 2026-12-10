@@ -85,7 +85,7 @@ class CallSettings:
 
         if isinstance(model, WrapperModel):
             model = model.wrapped
-        if model.model_name == "gpt-6-luna":
+        if model.model_name.startswith("gpt-"):
             from pydantic_ai.models.openai import OpenAIResponsesModelSettings  # noqa: PLC0415
 
             openai = OpenAIResponsesModelSettings(max_tokens=self.max_tokens, thinking=self.effort)
@@ -156,7 +156,7 @@ class LlmRun:
         """The model called `name`, on this run's one Vertex client."""
         if self._fixed_model is not None:
             return self._fixed_model
-        if name == "gpt-6-luna" and name not in self._models:
+        if name.startswith("gpt-") and name not in self._models:
             from openai import AsyncOpenAI  # noqa: PLC0415  # Worker only.
             from pydantic_ai.models.openai import OpenAIResponsesModel  # noqa: PLC0415
             from pydantic_ai.providers.openai import OpenAIProvider  # noqa: PLC0415

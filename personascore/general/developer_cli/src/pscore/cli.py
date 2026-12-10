@@ -27,6 +27,19 @@ generate_app = typer.Typer(no_args_is_help=True, help="Regenerate files that are
 db_app = typer.Typer(no_args_is_help=True, help="Manage the configured data store.")
 app.add_typer(generate_app, name="generate")
 app.add_typer(db_app, name="db")
+judges_app = typer.Typer(no_args_is_help=True, help="Measure Judge configurations.")
+app.add_typer(judges_app, name="judges")
+
+
+@judges_app.command(
+    "benchmark", context_settings={"allow_extra_args": True, "ignore_unknown_options": True}, add_help_option=False
+)
+def judge_benchmark(context: typer.Context) -> None:
+    """Measure synthetic scorecards using the configured grading providers."""
+    raise typer.Exit(
+        env.run(["uv", "run", "python", "-m", "personascore.scorecards.backend.judge_benchmark", *context.args])
+    )
+
 
 app.command()(deps.deps)
 app.add_typer(practices.design, name="design")

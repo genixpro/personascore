@@ -1,0 +1,122 @@
+{
+  "criteria": 5,
+  "visible_per_criterion": "137.0222222222222222222222222",
+  "rates": {
+    "gpt-6-luna": {
+      "input": "0.1000000",
+      "output": "0.5000000",
+      "cache_read": "0.01000000",
+      "cache_write": "0.125000000",
+      "source": "genai-prices 0.3.0, openai/gpt-6-luna"
+    },
+    "claude-haiku-5-5": {
+      "input": "0.1000000",
+      "output": "0.5000000",
+      "cache_read": "0.01000000",
+      "cache_write": "0.125000000",
+      "source": "genai-prices 0.3.0, google/claude-haiku-5-5"
+    },
+    "gemini-3.1-flash-lite": {
+      "input": "0.25000000",
+      "output": "1.5000000",
+      "cache_read": "0.025000000",
+      "cache_write": "0.25000000",
+      "source": "genai-prices 0.3.0, google/gemini-3.1-flash-lite"
+    }
+  },
+  "profiles": {
+    "gpt-6-luna": {
+      "medium": {
+        "requests": 15,
+        "input_per_request": "760",
+        "cache_read_per_request": "5689.6",
+        "cache_write_per_request": "406.4",
+        "output_per_criterion": "273.3333333333333333333333333",
+        "reasoning_per_request": "155.4666666666666666666666667",
+        "measured_at": "2026-12-10T18:44:20.046000+00:00"
+      },
+      "low": {
+        "requests": 15,
+        "input_per_request": "760",
+        "cache_read_per_request": "5689.6",
+        "cache_write_per_request": "406.4",
+        "output_per_criterion": "116.4",
+        "reasoning_per_request": "0",
+        "measured_at": "2026-12-10T18:45:11.587000+00:00"
+      },
+      "high": {
+        "requests": 15,
+        "input_per_request": "760",
+        "cache_read_per_request": "5689.6",
+        "cache_write_per_request": "406.4",
+        "output_per_criterion": "313",
+        "reasoning_per_request": "197.1333333333333333333333333",
+        "measured_at": "2026-12-10T18:46:16.699000+00:00"
+      }
+    },
+    "claude-haiku-5-5": {
+      "medium": {
+        "requests": 15,
+        "input_per_request": "985.4",
+        "cache_read_per_request": "2324.933333333333333333333333",
+        "cache_write_per_request": "166.0666666666666666666666667",
+        "output_per_criterion": "359.1333333333333333333333333",
+        "reasoning_per_request": null,
+        "measured_at": "2026-12-10T18:44:17.556000+00:00"
+      },
+      "low": {
+        "requests": 15,
+        "input_per_request": "985.4",
+        "cache_read_per_request": "2491",
+        "cache_write_per_request": "0",
+        "output_per_criterion": "201.6",
+        "reasoning_per_request": null,
+        "measured_at": "2026-12-10T18:44:53.913000+00:00"
+      },
+      "high": {
+        "requests": 15,
+        "input_per_request": "985.4",
+        "cache_read_per_request": "2491",
+        "cache_write_per_request": "0",
+        "output_per_criterion": "568.2",
+        "reasoning_per_request": "349.0666666666666666666666667",
+        "measured_at": "2026-12-10T18:45:59.763000+00:00"
+      }
+    },
+    "gemini-3.1-flash-lite": {
+      "medium": {
+        "requests": 15,
+        "input_per_request": "1547.8",
+        "cache_read_per_request": "0",
+        "cache_write_per_request": "0",
+        "output_per_criterion": "306.4",
+        "reasoning_per_request": null,
+        "measured_at": "2026-12-10T18:44:15.577000+00:00"
+      },
+      "low": {
+        "requests": 15,
+        "input_per_request": "1547.8",
+        "cache_read_per_request": "0",
+        "cache_write_per_request": "0",
+        "output_per_criterion": "231.4",
+        "reasoning_per_request": "98.4",
+        "measured_at": "2026-12-10T18:45:18.840000+00:00"
+      },
+      "high": {
+        "requests": 15,
+        "input_per_request": "1547.8",
+        "cache_read_per_request": "0",
+        "cache_write_per_request": "0",
+        "output_per_criterion": "721.4666666666666666666666667",
+        "reasoning_per_request": "601.6",
+        "measured_at": "2026-12-10T18:46:55.429000+00:00"
+      }
+    }
+  },
+  "rubric_input_per_criterion": {
+    "claude-haiku-5-5": "916.4",
+    "gemini-3.1-flash-lite": "633.8",
+    "gpt-6-luna": "597"
+  },
+  "fixture": "landing-page-v1"
+}
