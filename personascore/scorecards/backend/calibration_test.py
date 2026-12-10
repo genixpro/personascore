@@ -83,6 +83,8 @@ def test_anchor_length_rejects_short_and_overlong_descriptions():
     assert good_length(
         "The visitor can inspect a worked example before signing up. A brief note shows which outcomes depend on the buyer's inputs."
     )
+    assert good_length("The pricing table lists monthly fees for each plan alongside its included seat count.")
+    assert not good_length("ordinary " * 60 + "input.")
     assert not good_length("It works. Very well.")
     assert not good_length("This is part of the example. " * 4)
     assert not good_length("ordinary " * 80 + "input. Then a second sentence adds more than five words.")
@@ -121,3 +123,22 @@ async def test_meta_assessment_uses_the_rubric_and_checks_code_issues():
     assert result.round == 2 and result.score == 85 and len(result.issues) == 15
     assert '"quality_rubric"' in str(seen)
     assert "Draft for this audience" in str(seen)
+
+
+@pytest.mark.parametrize("title", ["?", "Does this work?", "This criterion title takes far too many words"])
+def test_even_fallback_rubrics_need_a_short_title(title):
+    from personascore.scorecards.backend.drafts import _check_candidate
+    from personascore.scorecards.backend.rubrics import FIRST_IMPRESSION
+
+    with pytest.raises(ValueError, match="title"):
+        _check_candidate([FIRST_IMPRESSION[0].model_copy(update={"question": title})], migrating=False)
+
+
+def test_an_existing_card_cannot_migrate_with_an_overlong_anchor():
+    from personascore.scorecards.backend.drafts import _check_candidate
+    from personascore.scorecards.backend.rubrics import FIRST_IMPRESSION
+
+    criterion = FIRST_IMPRESSION[0].model_copy(deep=True)
+    criterion.anchors[0].text = "word " * 60 + "end."
+    with pytest.raises(ValueError, match=criterion.id):
+        _check_candidate([criterion], migrating=True)

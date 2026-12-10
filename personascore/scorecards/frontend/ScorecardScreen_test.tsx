@@ -199,7 +199,7 @@ it("opens on the card's questions, with Score and History as its other tabs", as
     Array.from(tabs.querySelectorAll('[role="tab"]')).map((t) => [t.textContent, t.getAttribute("aria-selected")]),
     "Questions first and open",
   ).toEqual([
-    ["Questions", "true"],
+    ["Criteria", "true"],
     ["Score", "false"],
     ["History", "false"],
   ]);

@@ -9,6 +9,9 @@ own; later the anchors are rewritten from what research found the persona cares 
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.personas import Persona
 from personascore.general.backend.store.scorecards import (
@@ -36,6 +39,14 @@ VISITS: dict[CardTemplate, str] = {
 
 
 _TEMPLATES: dict[CardTemplate, list[Criterion]] = {CardTemplate.first_impression: FIRST_IMPRESSION}
+
+
+def matches_original_template(card: Scorecard) -> bool:
+    """Recognize the exact released policy-1 First impression criteria, including every anchor and weight."""
+    if card.template != CardTemplate.first_impression:
+        return False
+    payload = json.dumps([c.model_dump(mode="json") for c in card.criteria], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest() == "aa2aa9f6acc0cc66e5a2b82cf60b1d6a965ae3e73b49254683159159ba9d1283"
 
 
 def template_criteria(template: CardTemplate) -> list[Criterion]:

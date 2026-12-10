@@ -49,7 +49,7 @@ const VIEW_KEY = "personascore-scorecards-view";
 
 /** "5 questions · version 2": what a card asks and how often it has changed. */
 function cardFacts(questions: number, version: number): string {
-  return `${questions} ${questions === 1 ? "question" : "questions"} · version ${version}`;
+  return `${questions} ${questions === 1 ? "criterion" : "criteria"} · version ${version}`;
 }
 
 /** The scorecards behind the dashed item that makes a new one, and the Grid · List switch. */

@@ -70,7 +70,7 @@ describe("ScorecardsScreen", () => {
     expect(card.querySelector(".scorecard-avatar"), "the artwork sits inside the card link").toBeTruthy();
     expect(within(grid).getAllByRole("link"), "the add item, then a single destination per card").toHaveLength(3);
     expect(within(grid).queryByText("How a first-time visitor reads the pricing page.")).toBeNull();
-    expect(within(grid).queryByText("1 question · version 2")).toBeNull();
+    expect(within(grid).queryByText("1 criterion · version 2")).toBeNull();
     expect(within(grid).queryByText("Finance lead")).toBeNull();
     await waitFor(() =>
       expect(document.title, "the browser tab names the screen and the project").toBe(

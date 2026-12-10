@@ -366,13 +366,13 @@ API = {
         "criteria": [
             {
                 "id": "proof",
-                "question": "Is there evidence for the things I would need to believe?",
+                "question": "Evidence for claims",
                 "weight": 2,
                 "anchors": [{"score": 0, "text": "No evidence."}, {"score": 100, "text": "Specific, checkable proof."}],
             },
             {
                 "id": "next_step",
-                "question": "Is the next step proportionate to a first visit?",
+                "question": "Next step commitment",
                 "weight": 1,
                 "anchors": [{"score": 0, "text": "No next step."}, {"score": 100, "text": "A clear, low-commitment trial."}],
             },

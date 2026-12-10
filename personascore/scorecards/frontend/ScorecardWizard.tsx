@@ -54,7 +54,7 @@ export const STEPS = [
   { id: "start", label: "How to start" },
   { id: "judges", label: "Based on" },
   { id: "describe", label: "Describe it" },
-  { id: "questions", label: "Questions" },
+  { id: "questions", label: "Criteria" },
   { id: "review", label: "Review" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
@@ -261,7 +261,7 @@ function WizardFlow({ base }: { base?: CardDetail }) {
           ...(base ? [{ label: base.name, href: scorecardHref(projectId, base.url_segment ?? base.id) }] : []),
         ]}
         title={draft.baseId ? "Regenerate scorecard" : "New scorecard"}
-        explain="Define what the card measures and choose an optional source for its questions."
+        explain="Define what the card measures and choose an optional source for its criteria."
       />
       <StepStrip label="Scorecard authoring steps" steps={strip} current={step} done={done} />
       <Panel padding="lg">
@@ -314,9 +314,9 @@ const STARTS = [
   {
     value: "described",
     label: "Describe it in your own words",
-    description: "Say what it should judge. We generate and calibrate the questions.",
+    description: "Say what it should judge. We generate and calibrate the criteria.",
   },
-  { value: "template", label: "Start from a template", description: "Begin with a ready-made set of questions." },
+  { value: "template", label: "Start from a template", description: "Begin with a ready-made set of criteria." },
 ];
 
 function StartStep({ draft, update }: StepProps) {
@@ -342,7 +342,7 @@ const AUDIENCES = [
   {
     value: SOURCED,
     label: "A persona or committee",
-    description: "Use a persona's research, or a saved committee at its members' weights, to shape the questions.",
+    description: "Use a persona's research, or a saved committee at its members' weights, to shape the criteria.",
   },
   {
     value: "none",
@@ -370,7 +370,7 @@ function JudgesStep({ projectId, draft, update }: StepProps & { projectId: strin
         <PersonaFinder
           projectId={projectId}
           label="Persona or committee"
-          description="Choose whose needs should inform the questions."
+          description="Choose whose needs should inform the criteria."
           selection="single"
           personas={draft.kind === "personas" ? draft.persona_ids : []}
           committee={draft.kind === "committee" ? draft.committee_id : null}
@@ -423,7 +423,7 @@ function DescribeStep({ draft, update }: StepProps) {
         label="What should this scorecard judge?"
         description={
           described
-            ? "In your own words. The questions are proposed from this, and from the selected source."
+            ? "In your own words. The criteria are proposed from this, and from the selected source."
             : "Optional. A sentence or two the graders read as what the scorecard is for."
         }
         value={draft.description}
@@ -530,12 +530,12 @@ function Proposed({ projectId, draft, update }: StepProps & { projectId: string 
           title="Calibrating the scorecard"
           barLabel="Calibration progress"
           queuedStage="The scorecard is in the queue."
-          note="This can take a few minutes. You can leave and return to review the questions."
+          note="This can take a few minutes. You can leave and return to review the criteria."
         />
       </>
     );
   }
-  if (draft.criteria === null) return stuck(state.error || "The questions could not be proposed.");
+  if (draft.criteria === null) return stuck(state.error || "The criteria could not be proposed.");
   return (
     <Stack>
       <RefreshNotice query={query} />
@@ -613,7 +613,7 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
           {draft.name.trim()} {edit("describe")}
         </Fact>
         <Fact label="What it measures">{draft.description.trim() || "Not given"}</Fact>
-        <Fact label="Questions">
+        <Fact label="Criteria">
           <Stack gap="2xs" as="span">
             {questions.map((q) => (
               <span key={q.id}>{q.question.trim()}</span>

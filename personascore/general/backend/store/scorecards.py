@@ -57,7 +57,7 @@ class Criterion(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", description='The criterion\'s name within its card: "proof".')
-    question: str = Field(min_length=1, description="What is being judged, as a question about the page.")
+    question: str = Field(min_length=1, description="The criterion title, or the original question on an earlier revision.")
     weight: float = Field(
         gt=0, allow_inf_nan=False, description="How much the criterion counts in the card's total, relative to the others."
     )

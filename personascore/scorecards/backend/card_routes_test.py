@@ -252,7 +252,7 @@ async def test_a_described_card_s_questions_are_proposed_by_a_job_the_wizard_fol
             ProposedCard(
                 criteria=[
                     ProposedCriterion(
-                        question="Is the price shown?",
+                        question="Price visibility",
                         anchors=[ProposedAnchor(score=score, text=f"At {score}.") for score in CALIBRATED_SCORES],
                     )
                 ]
@@ -261,7 +261,7 @@ async def test_a_described_card_s_questions_are_proposed_by_a_job_the_wizard_fol
         )
         await execute_draft(store, llm, Settings(), SCOPE, job["id"], request=DraftRequest.model_validate(asking))
         done = (await client.get(f"{CARDS}/drafts/{job['id']}")).json()
-        assert (done["job"]["state"], [c["id"] for c in done["criteria"]]) == ("done", ["is_the_price_shown"])
+        assert (done["job"]["state"], [c["id"] for c in done["criteria"]]) == ("done", ["price_visibility"])
 
         body = asking | {"origin": "described", "draft_job_id": job["id"]}
         refused = await client.post(CARDS, json=body | {"description": "Different requirements"})
@@ -278,7 +278,7 @@ async def test_a_described_card_s_questions_are_proposed_by_a_job_the_wizard_fol
                 criteria=[
                     ProposedCriterion(
                         id="details",
-                        question="Does the page show fees?",
+                        question="Fee disclosure",
                         anchors=[ProposedAnchor(score=score, text=f"At {score}.") for score in CALIBRATED_SCORES],
                     )
                 ]
@@ -530,7 +530,7 @@ async def test_a_shared_proposal_keeps_its_version_after_withdrawal_without_an_i
             ProposedCard(
                 criteria=[
                     ProposedCriterion(
-                        question="Does the page explain the terms?",
+                        question="Clarity of terms",
                         weight=1,
                         anchors=[ProposedAnchor(score=score, text=f"At {score}.") for score in CALIBRATED_SCORES],
                     ),

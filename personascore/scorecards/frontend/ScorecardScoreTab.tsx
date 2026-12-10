@@ -49,7 +49,7 @@ export function ScorecardScoreTab({ project, card }: { project: string; card: Ca
           Pages are scored with the scorecard as it is now.
         </Empty>
       ) : card.archived ? (
-        <Empty title="This scorecard is archived">Restore it on the Questions tab to score a page with it.</Empty>
+        <Empty title="This scorecard is archived">Restore it on the Criteria tab to score a page with it.</Empty>
       ) : (
         <ScorePageForm
           key={project + params.toString()}

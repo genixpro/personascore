@@ -34,7 +34,7 @@ class CriterionResultOut(Out):
     """One criterion's result across an evaluation's repeats."""
 
     criterion_id: str = Field(description="The criterion's id on the scorecard.")
-    question: str = Field(description="The question asked by the scorecard.")
+    question: str = Field(description="The criterion title, or the original question on an earlier revision.")
     weight: float = Field(description="How much the criterion counts in the total, relative to the others.")
     score: float = Field(description="The mean of the repeats' scores, 0 to 100.")
     low: float = Field(description="The lowest score any repeat gave.")

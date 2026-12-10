@@ -132,7 +132,7 @@ describe("the revision review sheet", () => {
     await renderScreens(scorecardsScreens, "/p/proj_1/improve?loop=loop_1");
     const sheet = await screen.findByRole("article", { name: "Revision review" });
     expect(within(sheet).getByText("+18, beyond noise")).toBeTruthy();
-    expect(within(sheet).getByRole("region", { name: "Question by question" }).textContent).toContain(
+    expect(within(sheet).getByRole("region", { name: "Criterion by criterion" }).textContent).toContain(
       "No change, within noise",
     );
   });

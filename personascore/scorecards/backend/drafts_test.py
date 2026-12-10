@@ -56,8 +56,8 @@ def _criterion(question: str, weight: int = 1, **fields: object) -> ProposedCrit
 
 PROPOSED = ProposedCard(
     criteria=[
-        _criterion("Is the price shown upfront?", 3, id="price_upfront"),
-        _criterion("Does the page say what each plan includes?", 1),
+        _criterion("Upfront pricing", 3, id="price_upfront"),
+        _criterion("Plan inclusions", 1),
     ]
 )
 
@@ -80,8 +80,8 @@ def test_the_model_must_give_every_question_its_anchors():
 def test_questions_get_plain_distinct_ids_and_weights_become_whole_shares():
     kept = kept_criteria(
         [
-            _criterion("Is the price shown upfront?", 3, id="Price Upfront!"),
-            _criterion("Is the price shown upfront?", 1, id="price_upfront"),
+            _criterion("Upfront pricing", 3, id="Price Upfront!"),
+            _criterion("Upfront pricing", 1, id="price_upfront"),
             _criterion("  What is   included?  ", 0),
         ],
         avoid=[],
@@ -169,7 +169,7 @@ async def test_a_draft_stores_the_checked_questions_for_its_job(
     done = await store.jobs.get(SCOPE, started.id)
     assert done is not None and done.state == JobState.done
     draft = await store.scorecard_drafts.for_job(SCOPE, started.id)
-    assert draft is not None and [c.id for c in draft.criteria] == ["price_upfront", "does_the_page_say_what_each_plan"]
+    assert draft is not None and [c.id for c in draft.criteria] == ["price_upfront", "plan_inclusions"]
     assert draft.request_id == "req-1"
     assert draft.calibration is not None and draft.calibration.outcome == "passed"
     assert len(draft.calibration.attempts) == 1
@@ -241,9 +241,7 @@ async def test_tenth_complete_round_is_delivered_privately_as_fallback(
     """An under-80 scorecard still completes the job successfully after the last repair."""
     assessments[:] = [60]
     started = await start_draft(store, SETTINGS, project, USER_ID, REQUEST)
-    candidates = [
-        ProposedCard(criteria=[_criterion(f"Is the price shown in example {n}?", id="price")]) for n in range(1, 11)
-    ]
+    candidates = [ProposedCard(criteria=[_criterion(f"Pricing example {n}", id="price")]) for n in range(1, 11)]
     llm, seen = replying(*candidates, store=store)
     await execute_draft(store, llm, SETTINGS, SCOPE, started.id, request=REQUEST)
     saved = await store.scorecard_drafts.for_job(SCOPE, started.id)
@@ -252,7 +250,7 @@ async def test_tenth_complete_round_is_delivered_privately_as_fallback(
     assert job.state == JobState.done
     assert saved.calibration is not None and saved.calibration.outcome == "fallback"
     assert saved.calibration.delivered_round == 10
-    assert saved.criteria[0].question == "Is the price shown in example 10?"
+    assert saved.criteria[0].question == "Pricing example 10"
 
 
 @pytest.mark.mongo
@@ -272,7 +270,7 @@ async def test_missing_regeneration_base_does_not_ask_the_model(store, project, 
 async def test_final_structural_failure_uses_previous_complete_round(store, project, queue, monkeypatch):
     """An incomplete repair cannot replace a complete, lower-quality rubric."""
     started = await start_draft(store, SETTINGS, project, USER_ID, REQUEST)
-    complete = ProposedCard(criteria=[_criterion("Is the price shown?", id="price")])
+    complete = ProposedCard(criteria=[_criterion("Price visibility", id="price")])
     incomplete = ProposedCard(criteria=[_criterion("Incomplete?", id="price", anchors=_anchors(0, 100))])
     llm, _ = replying(*([complete] * 9 + [incomplete]), store=store)
 
@@ -287,5 +285,5 @@ async def test_final_structural_failure_uses_previous_complete_round(store, proj
     assert saved is not None and saved.calibration is not None
     assert saved.calibration.outcome == "fallback"
     assert saved.calibration.delivered_round == 9
-    assert saved.criteria[0].question == "Is the price shown?"
+    assert saved.criteria[0].question == "Price visibility"
     assert saved.calibration.attempts[9].issues

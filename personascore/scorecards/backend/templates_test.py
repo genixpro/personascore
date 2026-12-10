@@ -24,7 +24,7 @@ def test_the_first_impression_card_asks_five_fixed_questions_weighted_to_100():
         assert [a.score for a in c.anchors] == [0, 10, 20, 30, 40, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100], (
             f"{c.id} is anchored along the whole scale"
         )
-        assert c.question.endswith("?")
+        assert 2 <= len(c.question.split()) <= 6 and "?" not in c.question
 
 
 @pytest.mark.unit

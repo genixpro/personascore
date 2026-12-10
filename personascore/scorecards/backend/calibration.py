@@ -18,7 +18,7 @@ from personascore.general.backend.store.scorecards import CalibrationAttempt, Cr
 from personascore.ontology.backend.enums import CardOrigin
 from personascore.scorecards.backend.rubrics import META_CRITERIA
 
-POLICY_VERSION = 1
+POLICY_VERSION = 2
 PASS_SCORE = 80
 MAX_ROUNDS = 10
 META_SCORECARD = Scorecard(
@@ -65,8 +65,8 @@ def cosine_distance(left: Sequence[float], right: Sequence[float]) -> float:
 
 
 def good_length(text: str) -> bool:
-    """Require two to three sentences and a short, substantive description."""
-    return 20 <= len(_words(text)) <= 85 and 2 <= len(_SENTENCE_END.findall(text)) <= 3
+    """Keep each example short enough to scan on an expanded criterion."""
+    return 14 <= len(_words(text)) <= 60 and 1 <= len(_SENTENCE_END.findall(text)) <= 2
 
 
 async def anchor_issues(
@@ -89,7 +89,7 @@ async def anchor_issues(
     for criterion in criteria:
         # Anchor length is independent of whether the examples differ from their neighbors.
         issues.extend(
-            f"{criterion.id} at {anchor.score}: use 2-3 sentences and 20-85 words."
+            f"{criterion.id} at {anchor.score}: use 1-2 sentences and 14-60 words."
             for anchor in criterion.anchors
             if not good_length(anchor.text)
         )

@@ -34,7 +34,7 @@ export function ScorecardQuestions({ criteria }: { criteria: readonly Criterion[
   // The meters are drawn against the heaviest question, so the largest fills its track and the rest compare to it.
   const heaviest = Math.max(...shares, 0);
   const anyOpen = criteria.some((c) => expanded.has(c.id));
-  const questions = criteria.length === 1 ? "1 question" : `${count(criteria.length)} questions`;
+  const questions = criteria.length === 1 ? "1 criterion" : `${count(criteria.length)} criteria`;
   return (
     <Panel as="section" padding="none" aria-label="Scoring rubric" className="rubric">
       <div className="rubric-head">
@@ -58,7 +58,7 @@ export function ScorecardQuestions({ criteria }: { criteria: readonly Criterion[
           >
             <span className="rubric-strip-bar" />
             <Fig size="xs">
-              Q{i + 1} · {percent.format(shares[i])}
+              C{i + 1} · {percent.format(shares[i])}
             </Fig>
           </span>
         ))}
@@ -92,7 +92,7 @@ export function ScorecardQuestions({ criteria }: { criteria: readonly Criterion[
                   </>
                 }
               >
-                <ol className="rubric-scale" aria-label={`Anchors for question ${i + 1}`}>
+                <ol className="rubric-scale" aria-label={`Anchors for criterion ${i + 1}`}>
                   {c.anchors.map((a) => (
                     <li key={a.score} className="rubric-anchor">
                       <span className="rubric-points">

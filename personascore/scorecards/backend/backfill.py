@@ -16,6 +16,7 @@ from personascore.general.backend.store.store import database_ready
 from personascore.general.backend.work import MemoryQueue, set_queue
 from personascore.general.backend.work.jobs import JobRefusedError
 from personascore.ontology.backend.scope import OrgScope
+from personascore.scorecards.backend.calibration import POLICY_VERSION
 from personascore.scorecards.backend.drafts import DraftRequest, start_draft
 
 
@@ -37,7 +38,7 @@ async def pending_cards(store: Store, organization: str | None) -> AsyncIterator
                     if existing is None or existing.version < card.version:
                         current[card.lineage] = card
                 for card in current.values():
-                    if card.calibration is None:
+                    if card.calibration is None or card.calibration.policy < POLICY_VERSION:
                         yield project, card
             if cursor is None:
                 break

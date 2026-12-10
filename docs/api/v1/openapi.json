@@ -220,7 +220,7 @@
             "type": "integer"
           },
           "question": {
-            "description": "The question asked by the scorecard.",
+            "description": "The criterion title, or the original question on an earlier revision.",
             "title": "Question",
             "type": "string"
           },

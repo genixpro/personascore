@@ -382,7 +382,7 @@ export interface ConsentInfo {
 export interface Criterion {
   /** The criterion's name within its card: "proof". */
   id: string;
-  /** What is being judged, as a question about the page. */
+  /** The criterion title, or the original question on an earlier revision. */
   question: string;
   /** How much the criterion counts in the card's total, relative to the others. */
   weight: number;
@@ -394,7 +394,7 @@ export interface Criterion {
 export interface CriterionResultOut {
   /** The criterion's id on the scorecard. */
   criterion_id: string;
-  /** The question asked by the scorecard. */
+  /** The criterion title, or the original question on an earlier revision. */
   question: string;
   /** How much the criterion counts in the total, relative to the others. */
   weight: number;

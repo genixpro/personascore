@@ -2,7 +2,7 @@
 """Generate and calibrate scorecards in the existing asynchronous authoring job.
 
 Only complete rubrics reach the wizard. The code owns scale checks and arithmetic and records weaker results
-privately. A backfill uses the same loop but keeps the original questions and weights.
+privately. A backfill uses the same loop but keeps the original criterion IDs, meaning and weights.
 """
 
 from __future__ import annotations
@@ -45,12 +45,20 @@ from personascore.general.backend.store.suggestions import ScorecardDraft
 from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, run_job, start_job
 from personascore.ontology.backend.demographics import scorecard_demographics
-from personascore.ontology.backend.enums import ClaimKind, JobKind, ScorecardSourceKind
+from personascore.ontology.backend.enums import CardTemplate, ClaimKind, JobKind, ScorecardSourceKind
 from personascore.ontology.backend.ids import ScorecardId, new_id
 from personascore.ontology.backend.persona_reference import SharedPersonaRef
 from personascore.ontology.backend.scope import OrgScope, ProjectScope
 from personascore.ontology.backend.sections import KIND_OF_SECTION
-from personascore.scorecards.backend.calibration import MAX_ROUNDS, META_SCORECARD, PASS_SCORE, POLICY_VERSION, assess
+from personascore.scorecards.backend.calibration import (
+    MAX_ROUNDS,
+    META_SCORECARD,
+    PASS_SCORE,
+    POLICY_VERSION,
+    assess,
+    good_length,
+)
+from personascore.scorecards.backend.templates import matches_original_template, template_calibration, template_criteria
 
 TASK = "scorecards.draft"
 MOST = 7
@@ -59,25 +67,25 @@ QUESTION_MAX = 300
 ANCHOR_MAX = 1200
 SHARES = 100
 
-PROJECT_GONE = "The project was removed before the questions were proposed."
-NOTHING = "No usable questions were proposed. Try again, or describe the scorecard in more detail."
+PROJECT_GONE = "The project was removed before the criteria were proposed."
+NOTHING = "No usable criteria were proposed. Try again, or describe the scorecard in more detail."
 
-INSTRUCTIONS = """You write the questions of a scorecard that judges a web page: what to look for, how much each
-question counts, and what a low, middling and high answer looks like.
+INSTRUCTIONS = """You write criteria for a scorecard that judges a web page.
 
-Write three to seven questions that together judge what the scorecard is described as being for. Each question asks
-one thing a visitor could see, or see is missing, on the page itself. Put the most important first.
+Write three to seven criteria for the stated purpose. Each names one thing a visitor could see, or see is missing,
+on the page itself. Put the most important first.
 
-For each question:
+For each criterion:
 - id: a short lower-case name for it, words joined by underscores: "price_upfront".
-- question: the question, in plain words, about the page.
+- question: a sentence-case title of 2-6 words, preferably a concrete noun phrase like "Upfront pricing".
 - weight: how much it counts relative to the others, from 1 to 5.
 - anchors: exactly these sixteen values: 0, 10, 20, 30, 40, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100.
-  Describe a specific observable case per value, in 2-3 sentences and 20-85 words. Values below 50 fail to
+  Describe a specific observable case per value, in 1-2 sentences and 14-60 words. Values below 50 fail to
   satisfy a fundamental need. At 50 that need is barely met; reserve 100 for a near-perfect case.
   Make each neighbor observably different by changing the evidence, consequence or conditions. Avoid paraphrasing
   or just changing adjectives. When given feedback, return only criteria you revise, using their existing ids.
-  A backfill may give existing questions and weights that must be preserved.
+  When rewriting an existing rubric, retain each criterion's meaning, id, order, weight, and scoring distinctions.
+  Convert its question to a short title and aim for about 30% fewer words in each example.
 
 Use persona and committee research to choose what the scorecard measures. Write self-contained questions and
 anchors. Name the relevant needs and use cases directly so the finished card can be applied using only the page
@@ -99,7 +107,7 @@ class ProposedCriterion(BaseModel):
     """One question as the model proposed it, before code has checked it."""
 
     id: str = Field(default="", description="A short lower-case name, words joined by underscores.")
-    question: str = Field(description="The question about the page.")
+    question: str = Field(description="A plain-language criterion title of 2-6 words.")
     # Unbounded here and repaired by code: a refused answer would cost a second request for one number. A whole number,
     # because Gemini once wrote a decimal weight's digits until the answer ran out of tokens.
     weight: int = Field(default=1, description="How much it counts relative to the others, 1 to 5.")
@@ -309,13 +317,13 @@ async def resolve_authoring_inputs(
 def _candidate(
     proposed: list[ProposedCriterion], previous: list[Criterion], avoid: list[str], locked: Scorecard | None
 ) -> list[Criterion]:
-    """Merge a repair by id and keep original questions and weights in a backfill."""
+    """Merge a repair by id and keep original criterion ids and weights in a backfill."""
     # An existing card may predate the seven-question generation cap or mention its own brand.
     changed = (
         kept_criteria(proposed, avoid)
         if locked is None
         else [
-            Criterion(id=c.id, question=c.question, weight=c.weight, anchors=anchors)
+            Criterion(id=c.id, question=" ".join(p.question.split()), weight=c.weight, anchors=anchors)
             for c in locked.criteria
             for p in proposed
             if p.id == c.id and len(anchors := _anchors(p.anchors)) >= 2
@@ -325,6 +333,16 @@ def _candidate(
         return changed
     by_id = {c.id: c for c in changed}
     return [by_id.get(c.id, c) for c in previous]
+
+
+def _check_candidate(criteria: list[Criterion], *, migrating: bool) -> None:
+    """Only publish complete scales and usable titles, including when calibration falls back."""
+    require_calibrated_scale(criteria)
+    for criterion in criteria:
+        if not 2 <= len(criterion.question.split()) <= 6 or "?" in criterion.question:
+            raise ValueError(f"{criterion.id}: write a title of 2-6 words without a question mark.")
+        if migrating and any(not good_length(a.text) for a in criterion.anchors):
+            raise ValueError(f"{criterion.id}: use 1-2 sentences and 14-60 words per anchor.")
 
 
 class DraftProgress(Protocol):
@@ -362,6 +380,7 @@ async def _calibrate(
                     model=settings.model_analysis,
                     call=CallSettings(max_tokens=24000, effort="low"),
                 )
+                # A repair can return just the criteria it changed. Match those by ID.
                 prior = {c.id: c.weight for c in criteria}
                 criteria = _candidate(answer.output.criteria, criteria, avoid, locked)
                 # Repairs target wording and examples. Returning a subset must not renormalize its weights.
@@ -369,7 +388,7 @@ async def _calibrate(
                     if c.id in prior:
                         c.weight = prior[c.id]
                 # Save the most recent complete candidate even if grading is interrupted.
-                require_calibrated_scale(criteria)
+                _check_candidate(criteria, migrating=locked is not None)
                 delivered, delivered_round = criteria, number
                 attempt = await assess(llm, settings.model_analysis, criteria, context, number, cache=cache)
         except (AgentRunError, ModelUnavailable, ValueError) as error:
@@ -400,7 +419,13 @@ async def draft_rubric(
     locked: Scorecard | None = None,
 ) -> tuple[list[Criterion], CalibrationRecord]:
     """Generate and calibrate a rubric against already-resolved authoring sources."""
+    if locked and matches_original_template(locked):
+        return template_criteria(CardTemplate.first_impression), template_calibration()
     context = prompt_for(request, brief=project.product.brief, sources=inputs.sources)
+    if locked:
+        context += "\nRewrite this entire existing rubric, preserving meaning at each score point:\n" + json.dumps(
+            [c.model_dump() for c in locked.criteria]
+        )
     return await _calibrate(llm, settings, progress, context, avoid=_avoid(project), locked=locked)
 
 
@@ -424,7 +449,7 @@ async def _propose(
     except ValueError as error:
         await progress.fail(str(error))
         return None
-    await progress.start("Writing the questions")
+    await progress.start("Writing the criteria")
     criteria, calibration = await draft_rubric(llm, settings, progress, project, request, inputs=inputs, locked=locked)
     draft = ScorecardDraft(
         id=new_id("scd"),
@@ -472,7 +497,7 @@ async def execute_draft(
         if backfill and base is not None:
             current = await store.scorecards.current(scope, base.lineage)
             if current is None or current.id != base.id:
-                if current is not None and current.calibration is not None:
+                if current is not None and current.calibration is not None and current.calibration.policy >= POLICY_VERSION:
                     await progress.set(done=MAX_ROUNDS)
                     await progress.finish()
                 else:
@@ -501,7 +526,7 @@ async def execute_draft(
             content = base.content().model_copy(update={"criteria": draft.criteria, "calibration": draft.calibration})
             if await store.scorecards.revise(scope, base, content) is None:
                 current = await store.scorecards.current(scope, base.lineage)
-                if current is None or current.calibration is None:
+                if current is None or current.calibration is None or current.calibration.policy < POLICY_VERSION:
                     await progress.fail("The scorecard changed. Retry calibration on its current revision.")
                     return
         await progress.set(done=MAX_ROUNDS)

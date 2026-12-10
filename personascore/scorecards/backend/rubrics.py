@@ -18,361 +18,280 @@ FIRST_IMPRESSION = [
     criterion(
         "relevance",
         25,
-        "Does this page speak to someone in my role, at a company like mine?",
+        "Audience fit",
         (
             (
-                "The page opens with a domain parking notice for an unrelated service. Nothing in the visible content "
-                "suggests that anyone with my responsibilities would benefit."
+                "An unrelated domain parking notice fills the page. Nothing visible connects the service to my "
+                "responsibilities."
             ),
             (
-                "A masthead promises to transform the future for everybody. The screenshots and navigation give me no "
-                "clue what kind of work the company understands."
+                "The headline promises change for everyone. Neither the screenshots nor the navigation suggest "
+                "which jobs the company understands."
             ),
             (
-                "The hero describes a real product category through its technical architecture. I can follow the "
-                "diagram without finding any job or business situation that matches mine."
+                "An architecture diagram explains the product category. I can follow it without recognizing a "
+                "situation from my work."
+            ),
+            "Customer logos hint at my industry, but the product copy leaves me to infer the connection.",
+            (
+                "My department appears on a buyer list. The only example assumes a different department's "
+                "workflow and constraints."
+            ),
+            "The page names my team and a duty we perform, giving me enough to confirm basic fit.",
+            (
+                "An illustrated use case follows a familiar task, though the person doing it and company stage "
+                "remain unclear."
+            ),
+            "The copy names my role and its daily bottleneck, leaving company size and operating model unspecified.",
+            "A team at our stage faces a recognizable problem. I can picture the user but lack the buying context.",
+            (
+                "The opening identifies my role and buying trigger. An example shows what leaving that trigger "
+                "unaddressed costs."
+            ),
+            "Team members and leaders can find their own benefits, though the example assumes resources we may lack.",
+            (
+                "A customer story matches our stage, responsibilities, and staffing. Its description of the prior "
+                "workflow feels familiar."
             ),
             (
-                "Industry language appears in a customer logo strip. The product copy elsewhere still talks only to "
-                "businesses in general, so I have to supply the connection."
+                "A scenario distinguishes teams like ours from similar teams whose operating constraints call for "
+                "a different use."
+            ),
+            "A role-specific path explains a decision I face, who owns it, who approves spending, and when to act.",
+            (
+                "Two plausible variants of our situation show where the product fits and when we should choose "
+                "another approach."
             ),
             (
-                "A section names my department among several possible buyers. Its only example concerns another "
-                "department whose workflow and constraints are substantially different from my own."
-            ),
-            (
-                "The page names my kind of team and one duty we actually perform. I can confirm the basic fit even "
-                "though our circumstances receive no further attention."
-            ),
-            (
-                "An illustrated use case follows a recurring task in my department. It leaves the leading actor and "
-                "company stage ambiguous, but the described workflow looks familiar."
-            ),
-            (
-                "Copy calls out a role comparable to mine and describes its day-to-day bottleneck. The page gives "
-                "little indication of whether our size or operating model matters."
-            ),
-            (
-                "A short vignette shows a team at our stage responding to a problem I recognize. I can picture the "
-                "person using it, though the buying context is omitted."
-            ),
-            (
-                "The opening names my role and a trigger that would send me looking for help. A follow-on example "
-                "shows what that trigger costs when left unaddressed."
-            ),
-            (
-                "Separate lines help my team and its leadership find the gains they each care about. A worked "
-                "scenario still assumes resources my organization may lack."
-            ),
-            (
-                "A customer example matches our responsibilities, stage, and staffing constraints. The example "
-                "explains enough about the prior workflow for me to recognize our own situation."
-            ),
-            (
-                "The page distinguishes close-fitting teams from similar teams with different constraints. Its "
-                "representative scenario shows how our operating model changes both the problem and the proposed use."
-            ),
-            (
-                "A role-specific path opens with a high-stakes decision I regularly face. It answers who owns the "
-                "work, who approves the purchase, and when the solution is relevant."
-            ),
-            (
-                "Examples cover two realistic variants of our situation, including one where we should choose a "
-                "different approach. I can identify our fit and the limits without translation."
-            ),
-            (
-                "On the first screen I recognize our exact trigger, decision, resources, and stakes. Subsequent "
-                "examples anticipate conflicting stakeholder needs and let each reader verify the fit independently."
+                "The opening captures our trigger, resources, decision, and stakes. Examples let stakeholders "
+                "with conflicting needs independently verify fit."
             ),
         ),
     ),
     criterion(
         "promise",
         20,
-        "Is it clear what the product does and what would change for me?",
+        "Product promise",
         (
+            ("A broken widget and error message occupy the first screen. I cannot find a product description or outcome."),
             (
-                "The first screen contains a broken widget and a generic error message. There is no product "
-                "description, recognizable outcome, or usable path to learn the promise."
+                "An abstract slogan promises to transform work. I cannot tell whether the offering is software, "
+                "services, or content."
             ),
             (
-                "A slogan promises that work will never be the same. The visuals are abstract, and I cannot identify "
-                "the offering as a tool, service, or publication."
+                "A category label identifies workflow software, followed by internal feature names that leave "
+                "their purpose unclear."
+            ),
+            ("Integrations suggest data moves between tools. I cannot identify the task performed or the result delivered."),
+            "The page names an automated task and broad benefit, leaving its inputs and results unclear.",
+            "I can explain the basic promise through one real task, though how the product delivers remains unclear.",
+            "An example identifies a realistic input and output but skips the action that connects them.",
+            (
+                "A diagram follows input through action to output. Readers must infer what improves over their "
+                "current process."
             ),
             (
-                "A category label tells me this is workflow software. The rest of the copy repeats internal feature "
-                "names without explaining why anyone would use them."
+                "Before-and-after views explain the handoff and improvement. Important prerequisites appear only "
+                "below the introductory walkthrough."
             ),
             (
-                "A list of integrations implies that information moves between my tools. I still cannot say which "
-                "task the product performs or what I get at the end."
+                "The headline explains the mechanism and outcome. An annotated example distinguishes software "
+                "actions from decisions I still make."
             ),
             (
-                "The page describes a task it automates and names a broad benefit. It leaves the input and expected "
-                "result so vague that I cannot explain the change."
+                "A typical workflow illustrates the gain and a material dependency, leaving unusual inputs "
+                "largely unexplained."
             ),
             (
-                "I can repeat the basic promise to a colleague using one actual task. I would still need to see the "
-                "product to learn how the job gets done."
+                "A worked example identifies inputs, decisions, outputs, and a realistic limitation clearly "
+                "enough for a colleague to retell."
             ),
             (
-                "An example supplies a realistic starting input and names the output. The page skips the central "
-                "action that makes the transformation possible, leaving one consequential gap."
+                "A quantified scenario connects the improvement to its cause and separates repeatable results "
+                "from customer-dependent outcomes."
             ),
             (
-                "A diagram shows the input, action, and output in sequence. The promised business result is "
-                "plausible, but readers must infer how it differs from their current process."
+                "A walkthrough covers success and failure, showing what changes, what remains manual, and which "
+                "prerequisites matter."
             ),
             (
-                "Before and after views show where the work changes hands. A colleague can explain the improvement, "
-                "though major preconditions are buried below the introductory walkthrough."
+                "The outcome, prerequisites, and limits are clear on first reading. A second example confirms "
+                "transfer to another setup."
             ),
             (
-                "The hero states the outcome and mechanism in ordinary language. An annotated example makes it clear "
-                "what the software does and which decisions remain with me."
-            ),
-            (
-                "A short sequence shows the gain in a normal workflow and names a material dependency. It offers few "
-                "clues about how well the promise applies to unusual inputs."
-            ),
-            (
-                "A worked example shows a typical case and a realistic limitation. Inputs, human decisions, and "
-                "outputs are visible enough for my colleague to describe the promise accurately."
-            ),
-            (
-                "The page quantifies the change for a defined scenario and explains what produced it. It separates "
-                "the repeatable mechanism from outcomes that depend on the customer."
-            ),
-            (
-                "An interactive walkthrough lets me trace both a normal case and a failure path. I can predict what "
-                "changes, where manual work remains, and what must be true first."
-            ),
-            (
-                "The page makes the outcome, prerequisites, and limits legible on first reading. A second realistic "
-                "example independently confirms how the promise transfers to a different starting setup."
-            ),
-            (
-                "The opening explanation survives an exact retelling to someone unfamiliar with the category. "
-                "Observable demonstrations corroborate the promise under ordinary and difficult conditions and "
-                "disclose every material dependency."
+                "A newcomer can retell the promise accurately. Demonstrations verify ordinary and difficult cases "
+                "and disclose every material dependency."
             ),
         ),
     ),
     criterion(
         "proof",
         25,
-        "Is there evidence for the things I would need to believe?",
+        "Evidence for claims",
         (
             (
-                "The page's evidence section is blank and its cited sources are missing. Even the screenshots cannot "
-                "be opened, leaving every purchase-critical claim unsupported by observable material."
+                "The evidence section is empty, cited sources are missing, and even screenshots cannot "
+                "substantiate a purchase-critical claim."
+            ),
+            "A company superlative is the only support. I can inspect no customer result, measurement, or artifact.",
+            (
+                "An undefined popularity figure could count signups or active users. Its connection to my desired "
+                "outcome is unclear."
             ),
             (
-                "The only support is a company-written superlative under the hero. There is no customer, timeframe, "
-                "measurement, or artifact for me to inspect on my own."
+                "Recognizable logos imply adoption without distinguishing paying customers, brief trials, or "
+                "users of a related integration."
             ),
             (
-                "A popularity claim gives a large number with no definition. It could mean accounts created or "
-                "serious usage, and nothing connects it to the result I care about."
+                "A named customer praises convenience without describing a starting condition or outcome relevant "
+                "to my decision."
+            ),
+            "One inspectable artifact supports a core claim, leaving its scale or relevance to teams like mine open.",
+            "A comparable buyer reports a concrete result but omits the baseline needed to judge the change.",
+            (
+                "A customer chart gives before-and-after dates and units while leaving the sample and measurement "
+                "method unexplained."
             ),
             (
-                "Several recognizable logos imply adoption. I cannot tell whether those companies paid for the "
-                "product, tested it briefly, or simply use a related integration."
+                "A traceable result supports the main claim. Important secondary claims rely on anecdotes with "
+                "incomplete context."
             ),
             (
-                "An attributed quote praises convenience in general. It identifies a real customer, but gives no "
-                "starting condition or outcome relevant to my actual purchasing decision."
+                "Separate artifacts substantiate the main claim and a supporting claim, though how representative "
+                "they are remains unclear."
             ),
             (
-                "I can inspect one artifact that supports a relevant core claim. The page leaves the scale of the "
-                "result or its application to teams like mine open."
+                "A published case gives its baseline, method, and measurement period and explains where our "
+                "results could differ."
             ),
             (
-                "A case study names a credible buyer in a similar situation. It describes a concrete result but omits "
-                "the baseline needed to tell how much changed."
+                "Two independent, current sources corroborate the outcome with data, though evidence for a "
+                "consequential edge case is thin."
             ),
             (
-                "A chart shows before and after measurements for one customer. The dates and units are clear, though "
-                "the sample and measurement method are still unexplained."
+                "Every critical claim has a checkable source or demonstration. The page explains differences "
+                "between provider and independent measurements."
             ),
             (
-                "The page connects its main claim to a named result with a source I can follow. Important secondary "
-                "claims rely on customer anecdotes with incomplete context."
+                "Typical and adverse results include selection limits and traceable methods. I can identify what "
+                "still requires buyer-side testing."
             ),
             (
-                "Different artifacts substantiate the main claim and one supporting claim. Each includes context, "
-                "although I would need a follow-up to understand how representative the examples are."
+                "Verifiable findings cover comparable teams under realistic conditions, with exceptions and "
+                "uncertainty reported alongside typical results."
             ),
             (
-                "A published case explains its baseline, method, and period of measurement. The page points out where "
-                "its results may differ from what a team like mine can expect."
-            ),
-            (
-                "Two independent sources corroborate the outcome using observable data. The supporting artifacts are "
-                "current and pertinent, although evidence for one consequential edge case is thin."
-            ),
-            (
-                "Every purchase-critical claim points to a checkable source or reproducible demonstration. The page "
-                "distinguishes provider measurements from independent findings and explains differences in their "
-                "results."
-            ),
-            (
-                "The evidence includes representative outcomes, adverse cases, and any relevant selection limits. I "
-                "can trace each number to its method and identify what still needs a buyer-side test."
-            ),
-            (
-                "Independently verifiable results cover teams close to mine across realistic operating conditions. "
-                "The page reports uncertainty and exceptions alongside typical results without making me hunt for "
-                "qualifications."
-            ),
-            (
-                "I can reproduce the core conclusions from current primary artifacts and independently assess their "
-                "applicability. All material claims are corroborated across relevant cases, including credible "
-                "examples of failure."
+                "Current primary artifacts let me reproduce the conclusions and assess applicability. "
+                "Corroborating cases cover both success and failure."
             ),
         ),
     ),
     criterion(
         "objections",
         20,
-        "Are the doubts I would arrive with answered?",
+        "Buyer objections",
         (
+            ("The page hides material costs and promises zero risk despite contradictory details and unverifiable terms."),
+            "A cheerful FAQ promises ease without addressing a concern that would affect approval or a purchase.",
+            "Help links lead to unrelated topics. I cannot locate details on cost, deployment, or data exposure.",
             (
-                "The page hides material costs and promises zero risk under every condition. The available details "
-                "contradict that assurance, and there is no place to verify the terms."
+                "The page acknowledges setup time without estimating effort, naming prerequisites, or helping me "
+                "judge our capacity."
             ),
             (
-                "An FAQ contains cheerful statements about ease and confidence. It never names a concrete concern I "
-                "would need answered before involving a colleague or approving a purchase."
+                "An example resolves a minor objection, while my main cost or implementation concern requires "
+                "contacting sales."
             ),
             (
-                "A help link is present but leads to an index full of unrelated topics. I cannot find guidance on "
-                "cost, deployment, or exposure of my data."
+                "A direct answer gives a starting cost and unit, enough to judge feasibility despite other "
+                "unresolved concerns."
             ),
             (
-                "The page acknowledges that setup might take time. It gives no indicative effort, prerequisites, or "
-                "way to decide whether our resources will be enough."
+                "One consequential objection has a conditional answer and boundary. Relevant details for another "
+                "sit several clicks away."
             ),
             (
-                "A FAQ answers a low-stakes concern using an example. My primary worry about cost or implementation "
-                "is acknowledged with a request to contact sales for details."
+                "Cost and effort estimates address important questions. An approver's operational risk gets only "
+                "a broad assurance."
             ),
             (
-                "The main concern has a direct answer, such as a starting cost and the unit charged. I can judge "
-                "basic feasibility while other material concerns remain unresolved."
+                "A table covers prerequisites, pricing drivers, and a downside, helping me prepare for discussion "
+                "despite one missing exception."
             ),
             (
-                "One consequential objection is answered with conditions and a realistic boundary. An additional "
-                "concern receives a useful link, but the key detail remains several clicks deep."
+                "Answers appear beside the claims that prompt them, with concrete conditions and an identifiable "
+                "concern to verify."
             ),
             (
-                "The page addresses the important cost and effort questions with indicative figures. It gives only a "
-                "broad assurance about the operational risk that would concern an approver."
+                "Numbers, timelines, and references settle expected questions. One foreseeable exception still "
+                "requires a conversation about terms."
+            ),
+            "A transition example identifies who does the work, likely costs, and what happens if migration fails.",
+            (
+                "Buyer and approver paths surface relevant contract terms, implementation evidence, and "
+                "limitations that agree across both paths."
             ),
             (
-                "A table outlines prerequisite work, pricing drivers, and a foreseeable downside. I can prepare a "
-                "sensible internal discussion, though the page omits one common exception."
+                "Example costs, documented safeguards, and a recovery path clarify when exceptions apply and who "
+                "resolves them."
             ),
             (
-                "Answers to the main doubts appear next to the claims that provoke them. Most include concrete "
-                "conditions, and a reader can identify which concern needs a further check."
+                "Buyers can resolve common objections and tradeoffs unaided. Primary sources and practical tests "
+                "address organization-specific uncertainties."
             ),
             (
-                "The site addresses the expected questions with numbers, timelines, and direct references. An unusual "
-                "but foreseeable situation still requires a conversation to establish applicable terms."
-            ),
-            (
-                "A realistic transition example follows the work from preparation to deployment. The page identifies "
-                "who bears the effort, the likely costs, and what happens if migration fails."
-            ),
-            (
-                "A buyer and an approver can each reach the details relevant to their concerns. Contract terms, "
-                "implementation evidence, and material limitations agree across the different paths."
-            ),
-            (
-                "The page provides example costs, evidence of safeguards, and a clear recovery or exit path. It "
-                "explains when exceptions apply and who is accountable for resolving them."
-            ),
-            (
-                "A buyer can work through the common objections unaided, including awkward tradeoffs. The site offers "
-                "primary references and a practical test for the few uncertainties unique to their organization."
-            ),
-            (
-                "The page anticipates serious objections from every relevant stakeholder and resolves them with "
-                "traceable specifics. It clearly identifies disqualifying cases and supplies independent ways to "
-                "verify any material assurance."
+                "Traceable specifics address each stakeholder's serious concerns, disclose disqualifying cases, "
+                "and enable independent verification of material assurances."
             ),
         ),
     ),
     criterion(
         "next_step",
         10,
-        "Is the next step proportionate to a first visit?",
+        "Next step commitment",
         (
+            "Every visible action is broken or leads to unrelated signup. I cannot continue exploring the offering.",
+            "An unlabeled button jumps to the footer, and navigation offers no clear way to see the product.",
+            "Viewing even a product description requires a sales form with contact details and a budget.",
             (
-                "Every visible action leads to a broken destination or an unrelated signup. I have no way to continue "
-                "learning about the offering from the page."
+                "The trial asks for payment details before explaining terms, leaving exploratory visitors without "
+                "a low-commitment path."
+            ),
+            "A demo requires work email and phone. The page barely explains its contents or who follows up.",
+            ("A labeled link opens a relevant overview without payment or a call. Deeper evaluation requires registration."),
+            "An anonymous tour sits beside a sales link, though its scope is unclear before entering.",
+            (
+                "Labeled buttons distinguish a walkthrough from a conversation, but the evaluation route still "
+                "requests unnecessary information."
+            ),
+            ("A role-specific example opens directly, shows what takes minutes to examine, and explains where to continue."),
+            (
+                "A preview explains time and commitment. Browsing is open, and the optional handoff requests only "
+                "necessary information."
             ),
             (
-                "An unlabeled button moves me to the footer without revealing what happens. Navigation offers no "
-                "clear path for a visitor who needs to see the product."
+                "Self-service evidence and human help have distinct commitments. The first useful action is open, "
+                "while follow-up expectations remain vague."
             ),
             (
-                "A sales form demands direct contact details and a budget just to see a product description. I have "
-                "no way to explore the material at my own pace."
+                "A sandbox explains data and time requirements. Visitors lacking prerequisites can switch to a "
+                "relevant walkthrough without losing their place."
             ),
             (
-                "A trial is advertised but asks for payment information before explaining its terms. A visitor with "
-                "an exploratory question cannot continue without accepting meaningful commitment."
+                "Each action fits an evaluation stage, previews what follows, and lets visitors reverse course "
+                "without losing progress."
             ),
             (
-                "A short demo is available after providing a work email and phone number. The page gives little "
-                "indication of what the demo shows or who follows up."
+                "A sample workflow tests a core claim immediately. The handoff discloses effort, optional data, "
+                "and future contact."
             ),
             (
-                "A labeled link opens a relevant overview without payment or a call. It lets me learn one more thing, "
-                "even though the deeper evaluation path asks for registration."
+                "Discoverable paths accommodate different intentions. Each delivers a measurable benefit and "
+                "offers an exit before asking for more commitment."
             ),
             (
-                "The page offers a useful product tour beside a sales link. A visitor can remain anonymous, though "
-                "the tour does not say which questions it will answer."
-            ),
-            (
-                "I can pick between a documented walkthrough and a conversation. The buttons describe what opens, but "
-                "the structured evaluation route still asks for unnecessary information."
-            ),
-            (
-                "A role-specific example opens directly and shows what I can examine in a few minutes. The page "
-                "explains how to continue when that example answers my first question."
-            ),
-            (
-                "A preview clarifies time and commitment before I choose to act. I can browse freely, and a voluntary "
-                "next step asks only for information needed to proceed."
-            ),
-            (
-                "The page offers self-serve evidence and human help at visibly different commitment levels. The first "
-                "meaningful action works without a form, though follow-up expectations are terse."
-            ),
-            (
-                "An accessible trial or sandbox sets clear expectations about data and time. Visitors without the "
-                "prerequisite can use an equally pertinent walkthrough without losing their place."
-            ),
-            (
-                "Each primary next step maps to a real stage of evaluation and explains what follows. Visitors can "
-                "easily reverse a choice and continue from the same point."
-            ),
-            (
-                "I can verify a core claim immediately in a representative sample workflow. The handoff to deeper "
-                "evaluation is transparent about effort, optional data, and whether anyone will contact me."
-            ),
-            (
-                "The page adapts next steps to likely intent while keeping all paths discoverable. Every option "
-                "provides a measurable piece of value and an easy exit before extra commitment."
-            ),
-            (
-                "From the first screen I can test the promise in a realistic scenario with no unnecessary friction. "
-                "Every subsequent commitment is unmistakable, reversible when possible, and proportionate to the "
-                "evidence received."
+                "The first screen offers a realistic test. Later commitments are clear, proportionate to evidence "
+                "received, and reversible where possible."
             ),
         ),
     ),
@@ -382,7 +301,7 @@ META_CRITERIA = [
     criterion(
         "specificity",
         30,
-        "Do anchors describe evidence a grader can observe and locate?",
+        "Observable evidence",
         (
             (
                 "Every entry is empty or punctuation. Nothing in the rubric connects a numerical score to evidence a "
@@ -454,7 +373,7 @@ META_CRITERIA = [
     criterion(
         "progression",
         30,
-        "Do neighboring anchors represent discernible increases in quality?",
+        "Score progression",
         (
             (
                 "Anchor descriptions are missing or repeat the same example at every score. There is no observable "
@@ -528,7 +447,7 @@ META_CRITERIA = [
     criterion(
         "scale",
         25,
-        "Does the rubric reserve 50 for barely adequate work and 100 for a near-perfect case?",
+        "Scale calibration",
         (
             (
                 "The scores attach to random cases or reverse the usual direction. The examples give a grader no way "
@@ -603,7 +522,7 @@ META_CRITERIA = [
     criterion(
         "fit",
         15,
-        "Do the questions and weights fit the task and audience while transferring to comparable inputs?",
+        "Fit to task",
         (
             (
                 "The questions assess a different product or activity from the stated brief. Answers from the "

@@ -64,7 +64,7 @@ export function ScorecardScreen() {
 
 /** The page's sections, in order; Questions opens first (user decision, 2026-12-09). */
 const CARD_TABS = [
-  { id: "questions", label: "Questions" },
+  { id: "questions", label: "Criteria" },
   { id: "score", label: "Score" },
   { id: "history", label: "History" },
 ] as const satisfies readonly { id: ScorecardTab; label: string }[];

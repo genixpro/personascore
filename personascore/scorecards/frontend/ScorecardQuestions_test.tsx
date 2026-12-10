@@ -26,7 +26,7 @@ describe("ScorecardQuestions", () => {
   it("shows the rubric as a card whose questions are headings read with their weight as a share", () => {
     renderWithProviders(<ScorecardQuestions criteria={criteria} />);
     const card = screen.getByRole("region", { name: "Scoring rubric" });
-    expect(within(card).getByText(/2 questions/)).toBeTruthy();
+    expect(within(card).getByText(/2 criteria/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Is the price clear? · Weight 75%" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Are the tiers distinct? · Weight 25%" })).toBeTruthy();
   });
@@ -37,20 +37,20 @@ describe("ScorecardQuestions", () => {
       screen.getByRole("button", { name }),
     );
     expect(questions.map((q) => q.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
-    expect(screen.queryByRole("list", { name: "Anchors for question 1" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Anchors for criterion 1" })).toBeNull();
   });
 
   it("opens a question on its anchors, low to high, each read with its points", async () => {
     const { user } = renderWithProviders(<ScorecardQuestions criteria={criteria} />);
     await user.click(screen.getByRole("button", { name: /Is the price clear/ }));
-    const anchors = within(screen.getByRole("list", { name: "Anchors for question 1" })).getAllByRole("listitem");
+    const anchors = within(screen.getByRole("list", { name: "Anchors for criterion 1" })).getAllByRole("listitem");
     expect(anchors.map((a) => a.textContent)).toEqual([
       "0 pointsNo prices.",
       "50 pointsSome prices.",
       "100 pointsEvery price.",
     ]);
     expect(
-      screen.queryByRole("list", { name: "Anchors for question 2" }),
+      screen.queryByRole("list", { name: "Anchors for criterion 2" }),
       "the other question stays closed",
     ).toBeNull();
   });
@@ -58,18 +58,18 @@ describe("ScorecardQuestions", () => {
   it("opens every question with Expand all, and closes them again with Collapse all", async () => {
     const { user } = renderWithProviders(<ScorecardQuestions criteria={criteria} />);
     await user.click(screen.getByRole("button", { name: "Expand all" }));
-    expect(screen.getByRole("list", { name: "Anchors for question 1" })).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Anchors for question 2" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Anchors for criterion 1" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Anchors for criterion 2" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Collapse all" }));
-    expect(screen.queryByRole("list", { name: "Anchors for question 1" })).toBeNull();
-    expect(screen.queryByRole("list", { name: "Anchors for question 2" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Anchors for criterion 1" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Anchors for criterion 2" })).toBeNull();
   });
 
   it("offers Collapse all once any question is open", async () => {
     const { user } = renderWithProviders(<ScorecardQuestions criteria={criteria} />);
     await user.click(screen.getByRole("button", { name: /Are the tiers distinct/ }));
     await user.click(screen.getByRole("button", { name: "Collapse all" }));
-    expect(screen.queryByRole("list", { name: "Anchors for question 2" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Anchors for criterion 2" })).toBeNull();
   });
 
   it("counts every question equally when none carries any weight, rather than dividing by zero", () => {

@@ -97,7 +97,7 @@ export function RevisionSheet({
         )}
       </SheetHeader>
       {comparison && (
-        <Section title="Question by question">
+        <Section title="Criterion by criterion">
           <Rows as="ul" ruledTop>
             {comparison.questions.map(({ id, question, before, after, change }) => (
               <li key={id}>

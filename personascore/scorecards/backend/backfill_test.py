@@ -4,7 +4,7 @@ import pytest
 
 from personascore.general.backend.config import Settings
 from personascore.general.backend.llm.llm_testing import replying
-from personascore.general.backend.store.scorecards import CalibrationAttempt
+from personascore.general.backend.store.scorecards import CalibrationAttempt, CalibrationRecord
 from personascore.general.backend.store.store_testing import SCOPE, scorecard
 from personascore.scorecards.backend import drafts
 from personascore.scorecards.backend.backfill import backfill
@@ -20,9 +20,15 @@ from personascore.scorecards.backend.rubrics import FIRST_IMPRESSION
 
 @pytest.mark.component
 @pytest.mark.mongo
-async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(store, project, queue, monkeypatch):
+@pytest.mark.parametrize("previous_policy", [None, 1])
+async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(
+    store, project, queue, monkeypatch, previous_policy
+):
     """Dry runs write no jobs, and an already upgraded lineage is skipped on a later inventory."""
-    old = await store.scorecards.insert(SCOPE, scorecard("card_old", archived=True))
+    previous = CalibrationRecord(policy=1, rubric_version=1, outcome="passed") if previous_policy else None
+    old = await store.scorecards.insert(
+        SCOPE, scorecard("card_old", archived=True, criteria=FIRST_IMPRESSION, calibration=previous)
+    )
     settings = Settings()
     assert await backfill(store, settings, SCOPE.org_id, apply=False, limit=1) == (1, 0)
     assert await backfill(store, settings, SCOPE.org_id, apply=True, limit=1) == (1, 1)
@@ -32,7 +38,7 @@ async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(store, 
         criteria=[
             ProposedCriterion(
                 id=c.id,
-                question="ignored",
+                question="Evidence quality",
                 weight=99,
                 anchors=[ProposedAnchor(score=a.score, text=a.text) for a in FIRST_IMPRESSION[0].anchors],
             )
@@ -57,7 +63,8 @@ async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(store, 
     assert await backfill(store, settings, SCOPE.org_id, apply=False, limit=1) == (0, 0)
     newest = await store.scorecards.current(SCOPE, old.lineage)
     assert newest is not None and newest.version == old.version + 1 and newest.archived
-    assert [(c.id, c.question, c.weight) for c in newest.criteria] == [(c.id, c.question, c.weight) for c in old.criteria]
+    assert [(c.id, c.weight) for c in newest.criteria] == [(c.id, c.weight) for c in old.criteria]
+    assert all(c.question == "Evidence quality" for c in newest.criteria)
     assert all(len(c.anchors) == 16 for c in newest.criteria)
     assert (await store.scorecards.get(SCOPE, old.id)) == old
 
