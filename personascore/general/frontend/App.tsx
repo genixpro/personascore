@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "@/general/frontend/auth/AuthProvider";
 import { ApiError } from "@/general/frontend/backend_api/client";
-import { BrowserAddresses } from "@/general/frontend/navigation/addresses";
+import { AddressOutlet, BrowserAddresses } from "@/general/frontend/navigation/addresses";
 import { SCREENS } from "@/general/frontend/navigation/registry";
 import { screenRoutes } from "@/general/frontend/navigation/routes";
 import { PRODUCT_NAME } from "@/general/frontend/product";
@@ -84,18 +84,22 @@ function AppRoutes() {
           workspace's, then the open project's own. */}
       <Route
         element={
-          <Shell
-            nav={
-              <>
-                <ProjectNav />
-                <WorkspaceNav />
-              </>
-            }
-          />
+          <BrowserAddresses>
+            <Shell
+              nav={
+                <>
+                  <ProjectNav />
+                  <WorkspaceNav />
+                </>
+              }
+            />
+          </BrowserAddresses>
         }
       >
-        {screenRoutes(SCREENS)}
-        <Route path="*" element={<NotFound />} />
+        <Route element={<AddressOutlet />}>
+          {screenRoutes(SCREENS)}
+          <Route path="*" element={<NotFound />} />
+        </Route>
       </Route>
     </Routes>
   );
@@ -109,9 +113,7 @@ export function App() {
       <BrowserRouter>
         <AppProviders>
           <AuthProvider>
-            <BrowserAddresses>
-              <AppRoutes />
-            </BrowserAddresses>
+            <AppRoutes />
           </AuthProvider>
         </AppProviders>
       </BrowserRouter>

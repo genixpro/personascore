@@ -27,7 +27,7 @@ const CONFIG: ConfigOut = {
 };
 
 /** A server with one user in one organisation that holds one project. */
-function fakeServer(extra: Record<string, (call: ApiCall) => Response> = {}) {
+function fakeServer(extra: Record<string, (call: ApiCall) => Response | Promise<Response>> = {}) {
   return fakeApi({
     "GET /api/config": () => json(CONFIG),
     "GET /api/me": () => json(me()),
@@ -100,6 +100,46 @@ describe("the app", () => {
     ).toBeTruthy();
     expect(address(), "at the project's address").toBe("/p/proj_1");
     expect(screen.getByRole("region", { name: "Next steps" }), "with its next steps").toBeTruthy();
+  });
+
+  it("shows the sidebar during a cold project address lookup", async () => {
+    let resolveAddress!: (response: Response) => void;
+    const address = new Promise<Response>((resolve) => {
+      resolveAddress = resolve;
+    });
+    fakeServer({
+      "GET /api/projects/acme/address?": () => address,
+      "GET /api/projects/acme": () => json(project({ url_segment: "acme" })),
+    });
+
+    await openApp("/p/acme");
+    await screen.findByText("Opening the page…");
+    const side = within(screen.getByRole("complementary"));
+    expect(side.getByRole("link", { name: "Personas" }), "project navigation is available while waiting").toBeTruthy();
+    expect(within(screen.getByRole("main")).getByRole("status").textContent).toBe("Opening the page…");
+
+    resolveAddress(json({ project: { segment: "acme", id: "proj_1" }, resources: {} }));
+    await screen.findByRole("heading", { level: 1, name: "Acme Analytics" });
+  });
+
+  it("keeps the sidebar mounted and usable while navigating to an uncached address", async () => {
+    fakeServer({
+      "GET /api/orgs/org_1/projects": () => json([project({ url_segment: "acme" })]),
+      "GET /api/projects/acme/address?": () => new Promise<Response>(() => {}),
+      "GET /api/projects/acme": () => json(project({ url_segment: "acme" })),
+    });
+    const { user } = await openApp("/o/org_1");
+    const projectRow = await screen.findByText("Acme Analytics");
+    const sidebar = screen.getByRole("complementary");
+    const home = within(sidebar).getByRole("link", { name: "Persona Score, home" });
+
+    await user.click(projectRow);
+    await screen.findByText("Opening the page…");
+    expect(screen.getByRole("complementary")).toBe(sidebar);
+
+    await user.click(home);
+    await screen.findByRole("grid", { name: "Projects" });
+    expect(screen.getByRole("complementary")).toBe(sidebar);
   });
 
   it("shows the open project's links in the sidebar, and moves between its screens with them", async () => {

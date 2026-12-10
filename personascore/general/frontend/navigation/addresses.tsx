@@ -2,15 +2,17 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { api } from "@/general/frontend/backend_api/client";
 import type { AddressIdentity } from "@/general/frontend/backend_api/types";
 
+import { Page } from "@/general/frontend/ui/layout/Page";
 import { Loading } from "@/general/frontend/ui/layout/States";
 
 type Records = Readonly<Partial<Record<string, AddressIdentity>>>;
 const EMPTY: Records = {};
 const AddressContext = createContext<Records>(EMPTY);
+const AddressPendingContext = createContext(false);
 const QUERY_RESOURCES = ["persona", "committee", "loop", "baseline"] as const;
 
 /** Decode one segment without turning malformed pasted URLs into a render error. */
@@ -103,9 +105,24 @@ export function BrowserAddresses({ children }: { children: ReactNode }) {
     );
   }, [cache, canonicalPath, data, location, navigate, nextQuery, nextSearch, nextValue, root]);
 
-  if (root && value && resolution.isPending && !value.includes("_"))
-    return <Loading compact label="Opening the page" />;
-  return <AddressContext.Provider value={records}>{children}</AddressContext.Provider>;
+  const pending = root !== undefined && value !== "" && resolution.isPending && !value.includes("_");
+  return (
+    <AddressContext.Provider value={records}>
+      <AddressPendingContext.Provider value={pending}>{children}</AddressPendingContext.Provider>
+    </AddressContext.Provider>
+  );
+}
+
+/** Wait for readable URLs in the main column, so navigation stays mounted and usable. */
+export function AddressOutlet() {
+  const pending = useContext(AddressPendingContext);
+  return pending ? (
+    <Page>
+      <Loading compact label="Opening the page" />
+    </Page>
+  ) : (
+    <Outlet />
+  );
 }
 
 /** Route parameters as internal IDs for existing queries and mutations. */
