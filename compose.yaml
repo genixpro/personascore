@@ -1,0 +1,74 @@
+name: personascore
+x-settings: &settings
+  DEPLOYMENT_PRESET: self-hosted
+  DATA_BACKEND: postgresql
+  POSTGRESQL_URL: postgresql://personascore:${POSTGRES_PASSWORD:?set a hex database password}@db/personascore
+  WORK_BACKEND: database
+  FILES_BACKEND: local
+  FILES_ROOT: /var/lib/personascore/files
+  CAPTURE_PRIVATE_ORIGIN: http://capture:8080
+  CAPTURE_SHARED_SECRET: ${CAPTURE_SHARED_SECRET:?set a random capture secret}
+  MCP_ORIGIN: ${MCP_ORIGIN:-http://localhost:8080}
+  BILLING_ORIGIN: ${MCP_ORIGIN:-http://localhost:8080}
+x-runtime: &runtime
+  env_file: ${PSCORE_ENV_FILE:-.env}
+  environment: *settings
+  volumes:
+    - artifacts:/var/lib/personascore/files
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *runtime
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    environment:
+      <<: *settings
+      PORT: "8080"
+    networks: [records, public]
+  worker:
+    <<: *runtime
+    build:
+      context: .
+      target: worker
+    command: ["python", "-m", "personascore.general.backend.worker", "--consume"]
+    networks: [records, capture]
+  capture:
+    build:
+      context: .
+      target: capture
+    environment:
+      CAPTURE_AUTH_MODE: shared-secret
+      CAPTURE_SHARED_SECRET: ${CAPTURE_SHARED_SECRET:?set a random capture secret}
+    networks: [capture]
+    restart: unless-stopped
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: personascore
+      POSTGRES_USER: personascore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a hex database password}
+    volumes:
+      - records:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U personascore"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [records]
+    restart: unless-stopped
+
+networks:
+  records:
+    internal: true
+  public: {}
+  capture: {}
+volumes:
+  artifacts: {}
+  records: {}

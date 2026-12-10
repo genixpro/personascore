@@ -193,7 +193,8 @@ async def _start_run(
         total=1 + len(cards),
         # Only a large Standard run waits for the cheaper provider batches; a smaller one is graded on demand.
         batch_deadline=now() + timedelta(days=7)
-        if len(cards) >= settings.grading_batch_min_cards
+        if settings.deployment_preset not in ("local", "self-hosted")
+        and len(cards) >= settings.grading_batch_min_cards
         and (
             all(entry.model in STANDARD_MODELS for entry in quote.judge.models)
             if quote.judge
@@ -419,7 +420,9 @@ async def score_run_task(org_id: str, project_id: str, run_id: str) -> None:
             # A cloud worker has credentials and private network access. Only the isolated service opens pages.
             if settings.capture_origin:
                 capturer = RemoteCapturer(settings.capture_origin)
-            elif settings.env == "cloud":
+            elif settings.capture_private_origin:
+                capturer = RemoteCapturer(settings.capture_private_origin, shared_secret=settings.capture_shared_secret)
+            elif settings.env == "cloud" or settings.deployment_preset == "self-hosted":
                 raise RuntimeError("Cloud workers require an isolated capture service.")
             else:
                 from personascore.sites.backend.browser import BrowserCapturer  # noqa: PLC0415  # Local capture only.

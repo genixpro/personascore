@@ -27,6 +27,7 @@ COPY --from=wheel /wheel /wheel
 RUN uv pip install --no-deps /wheel/*.whl && env -u PYTHONDONTWRITEBYTECODE MCP_ORIGIN=https://build.invalid python -c 'import sys; from personascore.general.backend.api.app import app; assert "anthropic" not in sys.modules; from personascore.general.backend.worker import main'
 
 FROM base AS worker
+RUN install -d -o 65532 -g 65532 /var/lib/personascore/files
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -r /var/lib/apt/lists/*
 COPY --from=app-deps /app/.venv /app/.venv
 USER 65532:65532

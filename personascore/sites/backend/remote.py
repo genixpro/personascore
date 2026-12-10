@@ -49,12 +49,15 @@ async def identity_token(origin: str) -> str:
 class RemoteCapturer:
     """Call the configured Cloud Run service with a short-lived, audience-bound worker identity token."""
 
-    def __init__(self, origin: str) -> None:
+    def __init__(self, origin: str, *, shared_secret: str | None = None) -> None:
+        if shared_secret is not None and len(shared_secret) < 32:
+            raise ValueError("CAPTURE_SHARED_SECRET needs at least 32 characters.")
+        self.shared_secret = shared_secret
         self.origin = origin
 
     async def capture(self, url: str, viewport: Viewport) -> Captured:
         """Send the target as data, keeping credentials bound to the configured service origin."""
-        token = await identity_token(self.origin)
+        token = self.shared_secret or await identity_token(self.origin)
         async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client:
             response = await client.post(
                 self.origin + "/capture",
