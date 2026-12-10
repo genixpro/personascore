@@ -57,9 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--task", help="name of a queued task to run (see personascore.general.backend.work)")
     p.add_argument("--payload", default="{}", help="the task's arguments, as JSON (with --task)")
     p.add_argument("--sweep", action="store_true", help="run every registered sweeper once")
+    p.add_argument("--consume", action="store_true", help="serve the durable single-server work queue")
     args = p.parse_args(argv)
-    if bool(args.task) == bool(args.sweep):
-        p.error("give exactly one of --task or --sweep")
+    if sum((bool(args.task), args.sweep, args.consume)) != 1:
+        p.error("give exactly one of --task, --sweep, or --consume")
     # Parsed before any work starts, so a malformed payload is a usage error rather than a half-run task.
     try:
         payload: object = json.loads(args.payload)
@@ -70,19 +71,23 @@ def main(argv: list[str] | None = None) -> int:
     # One asyncio.run for the whole command: database clients are bound to the event loop that made them, so
     # everything, including close_clients, must run inside this single loop.
     try:
-        asyncio.run(_work(args.task, payload))  # pyright: ignore[reportUnknownArgumentType]  # checked to be a dict above
+        asyncio.run(_work(args.task, payload, consume=args.consume))  # pyright: ignore[reportUnknownArgumentType]  # checked to be a dict above
     except work.UnknownTaskError as e:
         p.error(str(e))
     return 0
 
 
-async def _work(task: str | None, payload: dict[str, object]) -> None:
+async def _work(task: str | None, payload: dict[str, object], *, consume: bool = False) -> None:
     """Run the named task in this process, or every sweeper when no task is named."""
     store, files = Store(), get_files()
     try:
         # Each job execution is a fresh process, possibly against a database no web instance has indexed yet.
         await store.ensure_indexes()
-        if task:
+        if consume:
+            from personascore.general.backend.work.consumer import consume as serve  # noqa: PLC0415
+
+            await serve(store)
+        elif task:
             # Dispatch in this process: the job execution *is* the delivery, so queuing again would loop.
             await work.dispatch(task, payload)
         else:

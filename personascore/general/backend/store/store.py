@@ -20,6 +20,7 @@ from personascore.general.backend.store.captures import CaptureRepository
 from personascore.general.backend.store.cli_sessions import CliSessions
 from personascore.general.backend.store.committees import CommitteeRepository
 from personascore.general.backend.store.connection import document_database
+from personascore.general.backend.store.deliveries import Deliveries
 from personascore.general.backend.store.directory import DirectoryRepository
 from personascore.general.backend.store.document_database import DocumentDatabase
 from personascore.general.backend.store.evaluations import EvaluationRepository
@@ -113,6 +114,7 @@ class Store:
         self.api_requests = ApiRequests(self.db)
         self.teams = Teams(self.db)
         self.sids = SidRepository(self.db)
+        self.deliveries = Deliveries(self.db)
         self.users = UserRepository(self.db)
         self.orgs = OrgRepository(self.db)
         self.memberships = MembershipRepository(self.db)
@@ -209,3 +211,4 @@ class Store:
         await self.llm_calls.ensure_indexes()
         await self.events.ensure_indexes()
         await self.leases.ensure_indexes()
+        await self.deliveries.ensure_indexes()

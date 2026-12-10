@@ -209,6 +209,10 @@ def get_queue() -> WorkQueue:
             from personascore.general.backend.work.cloud_tasks import CloudTasksQueue  # noqa: PLC0415  # see above
 
             _Chosen.queue = CloudTasksQueue()
+        elif backend == "database":
+            from personascore.general.backend.store import Store  # noqa: PLC0415 -- choose configured storage lazily
+
+            _Chosen.queue = Store().deliveries
         elif backend == "memory":
             _Chosen.queue = MemoryQueue()
         # Anything else, including the default "local", runs tasks on this process's event loop.
