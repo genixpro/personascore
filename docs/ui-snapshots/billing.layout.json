@@ -1,0 +1,32 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 86, "y": 8, "width": 175, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 58, "height": 28},
+    {"kind": "link", "name": "Projects", "x": 16, "y": 74, "width": 53, "height": 18},
+    {"kind": "heading", "name": "Workspace billing", "x": 16, "y": 101, "width": 268, "height": 38},
+    {"kind": "heading", "name": "Balance", "x": 16, "y": 191, "width": 358, "height": 28},
+    {"kind": "heading", "name": "Buy scores", "x": 16, "y": 423, "width": 358, "height": 28},
+    {"kind": "heading", "name": "100 scores", "x": 33, "y": 480, "width": 83, "height": 24},
+    {"kind": "button", "name": "Buy pack of 100 scores", "x": 33, "y": 586, "width": 96, "height": 39},
+    {"kind": "heading", "name": "Score history", "x": 16, "y": 666, "width": 130, "height": 28},
+    {"kind": "link", "name": "Acme Analytics", "x": 33, "y": 785, "width": 101, "height": 18},
+    {"kind": "link", "name": "Acme Analytics", "x": 33, "y": 870, "width": 101, "height": 18}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 199, "height": 32},
+    {"kind": "link", "name": "Projects", "x": 264, "y": 33, "width": 53, "height": 18},
+    {"kind": "heading", "name": "Workspace billing", "x": 264, "y": 60, "width": 268, "height": 38},
+    {"kind": "link", "name": "Projects", "x": 12, "y": 98, "width": 215, "height": 32},
+    {"kind": "link", "name": "Team", "x": 12, "y": 132, "width": 215, "height": 32},
+    {"kind": "heading", "name": "Balance", "x": 264, "y": 150, "width": 376, "height": 28},
+    {"kind": "heading", "name": "Buy scores", "x": 664, "y": 150, "width": 752, "height": 28},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 166, "width": 215, "height": 32},
+    {"kind": "heading", "name": "100 scores", "x": 681, "y": 207, "width": 83, "height": 24},
+    {"kind": "button", "name": "Buy pack of 100 scores", "x": 681, "y": 313, "width": 96, "height": 39},
+    {"kind": "heading", "name": "Score history", "x": 264, "y": 393, "width": 130, "height": 28},
+    {"kind": "link", "name": "Acme Analytics", "x": 281, "y": 512, "width": 101, "height": 18},
+    {"kind": "link", "name": "Acme Analytics", "x": 281, "y": 577, "width": 101, "height": 18},
+    {"kind": "link", "name": "Acme Analytics", "x": 281, "y": 642, "width": 101, "height": 18},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32}
+  ]
+}

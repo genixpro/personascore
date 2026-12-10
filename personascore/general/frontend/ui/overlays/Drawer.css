@@ -1,0 +1,15 @@
+/* Left drawer: level 3, a white overlay with a firm edge and the overlay shadow, over a scrim. */
+.drawer-scrim { position: fixed; inset: 0; z-index: var(--ps-z-overlay); background: var(--ps-scrim); }
+.drawer-modal { position: fixed; inset: 0 auto 0 0; width: min(280px, 86vw); background: var(--ps-raised); border-right: 1px solid var(--ps-edge-firm); box-shadow: var(--ps-shadow-overlay); outline: none; }
+.drawer-dialog { height: 100%; outline: none; }
+.drawer-scrim[data-entering] { animation: drawer-fade var(--ps-duration-base) var(--ps-ease-out); }
+.drawer-scrim[data-exiting] { animation: drawer-fade var(--ps-duration-base) var(--ps-ease-in) reverse; }
+.drawer-modal[data-entering] { animation: drawer-slide var(--ps-duration-base) var(--ps-ease-out); }
+.drawer-modal[data-exiting] { animation: drawer-slide var(--ps-duration-base) var(--ps-ease-in) reverse; }
+@keyframes drawer-fade { from { opacity: 0; } }
+@keyframes drawer-slide { from { transform: translateX(-100%); } }
+/* The slide and fade are decoration only, so reduced motion drops them entirely. */
+@media (prefers-reduced-motion: reduce) {
+  .drawer-scrim[data-entering], .drawer-scrim[data-exiting], .drawer-modal[data-entering], .drawer-modal[data-exiting] { animation: none; }
+}
+@media print { .drawer-scrim { display: none !important; } }

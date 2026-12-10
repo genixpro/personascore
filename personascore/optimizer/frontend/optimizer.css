@@ -1,0 +1,43 @@
+/* What is the optimizer's own: the outline of a format, content laid out by one, and a group's fields set in. */
+
+/* A group's fields, and a group's answers, sit behind a rule instead of in a card of their own: cards do not nest. */
+.format-inner-field,
+.content-group {
+  padding-left: var(--ps-space-md);
+  border-left: var(--ps-hairline);
+}
+
+/* The outline of a format: a plain list, each group's fields set in under it. */
+.format-outline {
+  display: grid;
+  gap: var(--ps-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.format-outline .format-outline {
+  padding-left: var(--ps-space-md);
+  border-left: var(--ps-hairline);
+}
+
+/* An answer keeps the line breaks it was written with, and a long word cannot push its card wider. */
+.content-answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A field's several answers, numbered. */
+.content-list {
+  display: grid;
+  gap: var(--ps-space-xs);
+  margin: 0;
+  padding-left: var(--ps-space-lg);
+}
+
+/* One of several answers with its Remove button: the answer takes the room, the button keeps its own width. */
+.content-repeat > :first-child {
+  flex: 1;
+  min-width: 0;
+}

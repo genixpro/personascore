@@ -1,0 +1,12 @@
+/* A pick list: rows with an ink bar on the chosen one. */
+/* React Aria moves focus onto the rows, so the list itself shows no outline; the row draws the ring. */
+.listbox { outline: none; }
+/* Every row keeps a 3px left border, transparent until chosen, so choosing a row colours the bar without
+   shifting its text sideways. */
+.listbox-item { display: grid; gap: 2px; border-left: 3px solid transparent; padding: var(--ps-space-sm) var(--ps-space-sm) var(--ps-space-sm) var(--ps-space-xs); cursor: pointer; outline: none; }
+/* Hairlines between rows only, not above the first or below the last, so the list sits cleanly in a frame. */
+.listbox-item + .listbox-item { border-top: 1px solid var(--ps-edge); }
+.listbox-item[data-hovered] { background: var(--ps-inset); }
+.listbox-item[data-selected] { background: var(--ps-selected); border-left-color: var(--ps-ink); }
+/* An inset ring, so a scrolling list's edge cannot clip it. */
+.listbox-item[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }

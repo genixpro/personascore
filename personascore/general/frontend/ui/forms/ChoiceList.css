@@ -1,0 +1,24 @@
+/* Choice list (ChoiceList.tsx): framed rows, one under another, each a checkbox with its line. */
+.choice-rows { list-style: none; margin: var(--ps-space-xs) 0 0; padding: 0; display: grid; gap: var(--ps-space-xs); }
+.choice-row { border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control); background: var(--ps-raised); }
+/* A chosen row is framed in ink on the selected tint, as NestedChoices' on rows are, so the set reads at a glance. */
+.choice-row:has([data-selected]) { border-color: var(--ps-ink); background: var(--ps-selected); }
+/* The whole row is the click target, not only the words. */
+.choice-check { display: flex; width: 100%; padding: var(--ps-space-sm) var(--ps-space-md); }
+/* A chosen box is ink, not the brand colour, which a screen spends at most twice (as on NestedChoices). */
+.choice-check[data-selected] .check-box { background: var(--ps-inverse); border-color: var(--ps-inverse); }
+.choice-check[data-selected] .check-box svg { stroke: var(--ps-on-inverse); }
+.choice-check[data-hovered] .check-box { border-color: var(--ps-ink); }
+/* The ring sits inside the row's frame so neighbouring rows never cover it; the box's own ring is dropped. */
+.choice-check[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; border-radius: var(--ps-radius-control); }
+.choice-check[data-focus-visible] .check-box { outline: none; }
+/* A locked row is chosen, not unavailable: it keeps full strength (the kit fades disabled checks) and its reason
+   says why it cannot change, so it is never told apart by fading alone. */
+.choice-row[data-locked] .choice-check { opacity: 1; cursor: default; }
+/* The reason lines up under the row's words: past the padding, the 16px box and the gap beside it. */
+.choice-reason {
+  display: block; padding: 0 var(--ps-space-md) var(--ps-space-sm) calc(var(--ps-space-md) + 16px + var(--ps-space-xs));
+  margin-top: calc(-1 * var(--ps-space-xs)); font-size: var(--ps-text-xs); font-weight: 600; color: var(--ps-text-muted);
+}
+/* An invalid list draws every row's frame heavier, as an invalid field's is. */
+.choice-list[data-invalid] .choice-row { border-color: var(--ps-ink); border-width: 2px; }

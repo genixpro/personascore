@@ -1,0 +1,26 @@
+/* Tables: a card of their own on the page (white, the card radius and shadow), 1px rules, an inset header row
+   over a firm rule, sentence case. */
+/* A wide table scrolls inside its frame rather than widening the page. The frame is positioned so that it also
+   clips what is absolutely positioned inside it: screen-reader-only text (.visually-hidden) in a column scrolled
+   out of view would otherwise sit outside the frame and make the whole page scroll sideways on a phone. */
+.table-wrap { position: relative; overflow-x: auto; background: var(--ps-raised); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); }
+/* Inside a card the table is part of it, not a second card. */
+.l-panel .table-wrap, .card .table-wrap { box-shadow: none; }
+/* On a paper sheet the table is printed on the stock, with no white card behind it. */
+.p-sheet .table-wrap { background: transparent; box-shadow: none; }
+.table { border-collapse: collapse; width: 100%; font-size: var(--ps-text-sm); }
+.table th, .table td { text-align: left; padding: var(--ps-space-sm) var(--ps-space-2); border-bottom: 1px solid var(--ps-edge); vertical-align: top; }
+.table thead th { font-size: var(--ps-text-xs); color: var(--ps-text-muted); font-weight: 600; white-space: nowrap; background: var(--ps-inset); border-bottom: 1px solid var(--ps-edge-firm); }
+.table tbody th { font-weight: 600; }
+.table tbody tr:last-child > * { border-bottom: 0; }
+.table .num { text-align: right; white-space: nowrap; }
+.table-compact th, .table-compact td { padding: var(--ps-space-xs) var(--ps-space-sm) var(--ps-space-xs) 0; }
+/* Rows and cells are focusable inside a React Aria table; the ring sits inside the row. */
+.table [role="row"][data-focus-visible], .table [role="gridcell"][data-focus-visible], .table [role="rowheader"][data-focus-visible], .table [role="columnheader"][data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+/* Only rows that are links (data-href) or carry an action look clickable. */
+.table tr[data-href], .table tr[data-action] { cursor: pointer; }
+.table tr[data-hovered] { background: var(--ps-inset); }
+.table tr[data-selected] { background: var(--ps-selected); }
+.table-empty { padding: var(--ps-space-2); color: var(--ps-text-muted); }
+.row-link { color: var(--ps-ink); font-weight: 600; text-decoration: none; }
+.row-link[data-hovered], tr[data-hovered] .row-link { color: var(--ps-link); text-decoration: underline; text-decoration-color: var(--ps-link-underline); }

@@ -1,0 +1,19 @@
+// knip settings for `pscore analyze deadcode` and `pscore analyze deps`. Entry points and plugins
+// (vite, vitest) are knip's defaults; this file only lists what knip cannot see on its own.
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // pscore runs these from node_modules/.bin (`pscore analyze duplication`, `pscore format` and `lint`),
+  // not from a package.json script, so knip finds no reference to them.
+  "ignoreDependencies": ["jscpd", "oxfmt"],
+  // Installed on the machine, not npm packages: uv runs the API type generator in the `api:types`
+  // script, and vite.config.ts asks `pscore env --json` for this worktree's ports.
+  "ignoreBinaries": ["uv", "pscore"],
+  // The UI kit gallery (ui/gallery/Gallery.tsx) loads every `*.examples.tsx` with import.meta.glob, which knip
+  // does not follow; a kit component shown there is in use even before a screen imports it.
+  "entry": ["personascore/**/*.examples.tsx!"],
+  // A type or interface named in its own module's exported signatures (a prop type, a return shape) is part of
+  // that module's interface, so exporting it is right even when no other file names it yet.
+  "ignoreExportsUsedInFile": { "interface": true, "type": true },
+  // Written by `pscore generate api-types` from the API's OpenAPI schema: it mirrors every schema, used or not.
+  "ignoreIssues": { "personascore/general/frontend/backend_api/schema.gen.ts": ["types"] }
+}

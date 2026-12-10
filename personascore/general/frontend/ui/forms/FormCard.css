@@ -1,0 +1,6 @@
+/* FormCard's footer: buttons in a row, each as wide as its label, wrapping on a narrow screen. A hairline sets the
+   actions apart from the last field, as a dialog's footer is. */
+.form-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); padding-top: var(--ps-space-md); border-top: var(--ps-hairline); }
+/* FormActions: the same row, on the page under a form's last card, without the hairline (the card's edge sets it
+   apart). */
+.l-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); }

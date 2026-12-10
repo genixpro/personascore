@@ -1,0 +1,7 @@
+/* A row of small controls above a viewer. */
+/* A flex row that wraps, so a viewer's controls drop to a second line in a narrow pane instead of
+   overflowing it. */
+.viewer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ps-space-xs); font-size: var(--ps-text-xs); }
+/* An empty spacer that takes the free space, pushing the controls after it to the row's right end
+   (the PDF and dataset viewers). */
+.viewer-bar-gap { flex: 1; }

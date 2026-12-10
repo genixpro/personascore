@@ -1,0 +1,2 @@
+/* Grid · List: each option's glyph sits beside its word. */
+.view-switch .seg { display: inline-flex; align-items: center; gap: var(--ps-space-xs); }

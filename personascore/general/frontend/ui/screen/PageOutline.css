@@ -1,0 +1,21 @@
+/* Page outline (PageOutline.tsx): a sticky column of jump links beside a long page, a row of chips on a phone. */
+.page-outline { position: sticky; top: var(--ps-space-lg); align-self: start; min-width: 0; }
+.page-outline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ps-space-2xs); border-left: var(--ps-hairline); }
+.page-outline-link {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--ps-space-sm);
+  margin-left: -1px; padding: var(--ps-space-2xs) var(--ps-space-sm); border-left: 2px solid transparent;
+  color: var(--ps-text-muted); font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); text-decoration: none;
+}
+.page-outline-link:hover .page-outline-label { text-decoration: underline; }
+.page-outline-link:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+/* The section in view is marked by a bar and weight, not by colour alone. */
+.page-outline-link[aria-current="location"] { border-left-color: var(--ps-ink); color: var(--ps-ink); font-weight: 600; }
+.page-outline-count { color: var(--ps-text-faint); font-size: var(--ps-text-xs); }
+
+/* On a narrow screen there is no room beside the content: the links wrap as chips above it, and do not stick. */
+@container main (max-width: 860px) {
+  .page-outline { position: static; }
+  .page-outline-list { display: flex; flex-wrap: wrap; gap: var(--ps-space-xs); border-left: none; }
+  .page-outline-link { margin-left: 0; padding: var(--ps-space-2xs) var(--ps-space-sm); border: var(--ps-hairline); border-radius: var(--ps-radius-chip); }
+  .page-outline-link[aria-current="location"] { border-color: var(--ps-ink); }
+}

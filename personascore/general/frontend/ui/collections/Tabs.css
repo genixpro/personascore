@@ -1,0 +1,13 @@
+/* Tabs are a joined pill of controls; the current one takes the selection fill and weight, as a segmented choice does. */
+.tabs { display: grid; gap: var(--ps-space-2); min-width: 0; }
+/* overflow: hidden clips the tabs' square corners to the list's rounded border. */
+.tab-list { display: inline-flex; justify-self: start; border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-pill); background: var(--ps-raised); overflow: hidden; }
+.tab { padding: var(--ps-space-xs) var(--ps-space-md); color: var(--ps-ink); font-weight: 500; cursor: pointer; text-decoration: none; outline: none; white-space: nowrap; }
+.tab + .tab { border-left: 1px solid var(--ps-control-border); }
+.tab[data-hovered]:not([data-selected]) { background: var(--ps-inset); }
+.tab[data-selected] { background: var(--ps-selected); color: var(--ps-ink); font-weight: 600; }
+/* An inset ring: the list's overflow: hidden would clip a ring drawn outside the tab. */
+.tab[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+.tab[data-disabled] { color: var(--ps-text-faint); cursor: not-allowed; }
+.tab-panel { min-width: 0; outline: none; }
+.tab-panel[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 4px; }

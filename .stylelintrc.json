@@ -1,0 +1,20 @@
+{
+  "plugins": ["stylelint-declaration-strict-value"],
+  "ignoreFiles": ["personascore/general/frontend/styles/tokens.css", "**/node_modules/**", "dist/**"],
+  "rules": {
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch"],
+    "declaration-block-no-duplicate-properties": true,
+    "no-duplicate-selectors": true,
+    "block-no-empty": true,
+    "scale-unlimited/declaration-strict-value": [
+      ["font-size", "font-family", "z-index", "border-radius", "box-shadow", "/^(padding|margin|gap|row-gap|column-gap)/"],
+      {
+        "ignoreValues": ["0", "auto", "inherit", "initial", "unset", "none", "1px", "2px", "-1px", "-2px", "50%"],
+        "disableFix": true,
+        "message": "Use a design token (var(--ps-…)) for ${property}, not \"${value}\"."
+      }
+    ]
+  }
+}

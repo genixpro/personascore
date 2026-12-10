@@ -1,0 +1,14 @@
+# pnpm settings (pnpm reads these here, not from .npmrc). Install with `pscore install`.
+# Files are cloned or copied from pnpm's content-addressed store into node_modules, never hard-linked, so editing
+# a file in node_modules cannot corrupt the store other checkouts share.
+packageImportMethod: clone-or-copy
+# Dependencies allowed to run install scripts (npm ran these; pnpm asks for explicit approval).
+allowBuilds:
+  '@firebase/util': true
+  protobufjs: true
+
+# Forced versions of transitive dependencies.
+overrides:
+  # GHSA-m9gg-hp2v-232j (high) and GHSA-f596-whhp-79r4: @firebase/firestore pins ~1.9.0 (firebase 13.4.0).
+  # Remove once firebase ships a fixed range.
+  '@grpc/grpc-js': '>=1.13.6'

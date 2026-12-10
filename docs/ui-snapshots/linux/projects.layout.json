@@ -1,0 +1,17 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
+    {"kind": "heading", "name": "Projects", "x": 16, "y": 73, "width": 358, "height": 38},
+    {"kind": "button", "name": "New project", "x": 16, "y": 183, "width": 115, "height": 39}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
+    {"kind": "heading", "name": "Projects", "x": 264, "y": 32, "width": 540, "height": 38},
+    {"kind": "button", "name": "New project", "x": 1301, "y": 32, "width": 115, "height": 39},
+    {"kind": "link", "name": "Projects", "x": 12, "y": 98, "width": 215, "height": 32},
+    {"kind": "link", "name": "Team", "x": 12, "y": 132, "width": 215, "height": 32},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 166, "width": 215, "height": 32},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32}
+  ]
+}

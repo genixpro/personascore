@@ -1,0 +1,149 @@
+/** Compare the same standalone scorecard on a baseline page and its revision. */
+import { useQuery } from "@tanstack/react-query";
+import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
+import type { ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import { Button } from "@/general/frontend/ui/controls/Button";
+import { formatDate } from "@/general/frontend/ui/display/format";
+import { Toolbar } from "@/general/frontend/ui/controls/Toolbar";
+import { Inline, Spacer, Stack } from "@/general/frontend/ui/layout/Layout";
+import { Rows } from "@/general/frontend/ui/layout/Panel";
+import { Section } from "@/general/frontend/ui/layout/Section";
+import { ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
+import { Fig, Text } from "@/general/frontend/ui/layout/Text";
+import { MarginNote } from "@/general/frontend/ui/paper/Marks";
+import { Sheet, SheetBox, SheetFoot, SheetHeader } from "@/general/frontend/ui/paper/Sheet";
+import { compareRuns, type Change } from "./compare";
+import { pageName, scoreWithRange, signedChange } from "./format";
+import { ScoreFigure } from "./RunResults";
+
+export interface RevisionReviewProps {
+  project: string;
+  baseline: string;
+  revision: string;
+  /** The team's decision, once the loop is completed; written at the foot of the sheet. */
+  decision?: string | null;
+}
+
+/** Loads both runs and draws the sheet; while either loads or fails, says so in its place. */
+export function RevisionReview({ project, baseline, revision, decision }: RevisionReviewProps) {
+  const before = useQuery({
+    queryKey: keys.scoreRun(project, baseline),
+    queryFn: () => api.scoreRun(project, baseline),
+  });
+  const after = useQuery({
+    queryKey: keys.scoreRun(project, revision),
+    queryFn: () => api.scoreRun(project, revision),
+  });
+  const failed = [before, after].find((read) => read.isError && (!read.data || !transientReadFailure(read.error)));
+  if (failed) {
+    return (
+      <Stack gap="md">
+        <ErrorState
+          title="The revision review could not be loaded"
+          error={failed.error}
+          onRetry={() => void failed.refetch()}
+        />
+        {/* The decision is the team's own record; it stays readable when the runs cannot be loaded. */}
+        {decision && <Text as="p">{decision}</Text>}
+      </Stack>
+    );
+  }
+  if (!before.data || !after.data) return <Loading layout="detail" label="Loading the revision review" />;
+  return (
+    <Stack gap="sm">
+      <RefreshNotice query={before} />
+      <RefreshNotice query={after} />
+      {/* A review is a form to hand on: printed, or saved as a PDF from the same dialog. The screen prints the sheet
+          alone (its Page's print="sheet"), so this button stays off the paper. */}
+      <Toolbar aria-label="Revision review">
+        <Spacer />
+        <Button size="sm" onPress={() => window.print()}>
+          Print review
+        </Button>
+      </Toolbar>
+      {/* Keyed by the pair, so choosing another revision opens its sheet afresh on the persona who moved most. */}
+      <RevisionSheet key={baseline + revision} baseline={before.data} revision={after.data} decision={decision} />
+    </Stack>
+  );
+}
+
+/** Show the card total and question changes when the two evaluations are comparable. */
+export function RevisionSheet({
+  baseline,
+  revision,
+  decision,
+}: {
+  baseline: ScorecardRunDetailOut;
+  revision: ScorecardRunDetailOut;
+  decision?: string | null;
+}) {
+  const comparison = compareRuns(baseline, revision);
+  return (
+    <Sheet aria-label="Revision review">
+      <SheetHeader
+        title="Revision review"
+        meta={pageName(revision.url)}
+        aside={
+          <Inline gap="sm">
+            <RunBox label="Baseline" run={baseline} />
+            <RunBox label="Revision" run={revision} />
+          </Inline>
+        }
+      >
+        {comparison ? (
+          <ChangeMark change={comparison.total} />
+        ) : (
+          <Text as="p">Compare runs using the same scorecard version and grading settings.</Text>
+        )}
+      </SheetHeader>
+      {comparison && (
+        <Section title="Question by question">
+          <Rows as="ul" ruledTop>
+            {comparison.questions.map(({ id, question, before, after, change }) => (
+              <li key={id}>
+                <Stack gap="xs">
+                  <Text weight="semibold">{question}</Text>
+                  <Inline>
+                    <span>
+                      Baseline <ScoreFigure {...before} />
+                    </span>
+                    <span>
+                      Revision <ScoreFigure {...after} />
+                    </span>
+                    <ChangeMark change={change} />
+                  </Inline>
+                </Stack>
+              </li>
+            ))}
+          </Rows>
+        </Section>
+      )}
+      {decision && (
+        <SheetFoot>
+          <MarginNote label="Team decision" tone="pen">
+            {decision}
+          </MarginNote>
+        </SheetFoot>
+      )}
+    </Sheet>
+  );
+}
+
+/** Show the single card's score and range for one side of the comparison. */
+function RunBox({ label, run }: { label: string; run: ScorecardRunDetailOut }) {
+  const card = run.cards[0];
+  return (
+    <SheetBox label={`${label} · ${formatDate(run.created_at)}`}>
+      <Fig weight="semibold">{card ? (scoreWithRange(card.score, card.low, card.high) ?? "No score") : "No score"}</Fig>
+    </SheetBox>
+  );
+}
+
+/** A delta is beyond noise only when the two ranges do not overlap. */
+function ChangeMark({ change }: { change: Change }) {
+  return (
+    <Text>
+      {signedChange(change.delta)}, {change.real ? "beyond noise" : "within noise"}
+    </Text>
+  );
+}

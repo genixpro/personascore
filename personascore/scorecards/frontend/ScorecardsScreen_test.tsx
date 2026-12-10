@@ -1,0 +1,325 @@
+// @vitest-environment jsdom
+// @module-tag component
+// @module-tag dom
+/**
+ * Scoring's landing page through its route (`/p/:project/scorecards`): the project's scorecards as a grid or a list,
+ * with a direct way to open each card; a new scorecard from the header and when there are none;
+ * the runs still in progress beneath; and a page and loop sent here riding along to the chosen card. Also the
+ * old `/scores` address, which redirects here. The API is a fake (api_testing.ts).
+ */
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { failure, fakeApi, json, type ApiCall } from "@/general/frontend/backend_api/api_testing";
+import { keys } from "@/general/frontend/backend_api/client";
+import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { AVATAR, cardListing, job, runCard, scoreRun } from "./scorecards_testing";
+import { scorecardsScreens } from "./screens";
+
+const path = "/p/proj_1/scorecards";
+const CARDS = "GET /api/projects/proj_1/scorecards";
+const RUNS = "GET /api/projects/proj_1/score-runs";
+
+/** Two cards: the panel's pricing card and a buying committee's, judged by two named personas. */
+const twoCards = () => [
+  cardListing({ description: "How a first-time visitor reads the pricing page." }),
+  cardListing({
+    id: "card_2",
+    lineage: "scl_2",
+    name: "Buying committee",
+    source: { kind: "personas", persona_ids: ["per_1", "per_2"] },
+    source_personas: [
+      { persona_ref: null, persona_id: "per_1", name: "Founder", color: "coral", character: null },
+      { persona_ref: null, persona_id: "per_2", name: "Finance lead", color: "teal", character: null },
+    ],
+    version: 2,
+    criteria_count: 1,
+  }),
+];
+
+/** A server for `proj_1` with these cards and no runs, plus the routes a test is about. */
+function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
+  return fakeApi({
+    "GET /api/projects/proj_1": () =>
+      json({
+        id: "proj_1",
+        org_id: "org_1",
+        name: "Acme Analytics",
+        product: { url: "https://acme.example", brief: "", category: "", alternatives: [] },
+        created_by: "u1",
+        created_at: "2026-03-05T10:00:00Z",
+      }),
+    [CARDS]: () => json(twoCards()),
+    [RUNS]: () => json([]),
+    ...routes,
+  });
+}
+
+afterEach(() => localStorage.clear());
+
+describe("ScorecardsScreen", () => {
+  it("opens Scoring on a grid where the full card is the only link", async () => {
+    fakeServer();
+    await renderScreens(scorecardsScreens, path);
+    expect(await screen.findByRole("heading", { level: 1, name: "Scoring" })).toBeTruthy();
+    const grid = await screen.findByRole("list", { name: "Scorecards" });
+    expect(grid.dataset.view, "the grid is the default view").toBe("grid");
+    expect(screen.getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
+    const card = within(grid).getByRole("link", { name: "Buying committee" });
+    expect(card.getAttribute("href")).toBe(path + "/card_2");
+    expect(within(card).getByRole("heading", { name: "Buying committee" })).toBeTruthy();
+    expect(card.querySelector(".scorecard-avatar"), "the artwork sits inside the card link").toBeTruthy();
+    expect(within(grid).getAllByRole("link"), "each card has a single destination").toHaveLength(2);
+    expect(within(grid).queryByText("How a first-time visitor reads the pricing page.")).toBeNull();
+    expect(within(grid).queryByText("1 question · version 2")).toBeNull();
+    expect(within(grid).queryByText("Finance lead")).toBeNull();
+    await waitFor(() =>
+      expect(document.title, "the browser tab names the screen and the project").toBe(
+        "Scoring · Acme Analytics · Persona Score",
+      ),
+    );
+  });
+
+  it("shows a compact score in Grid and an annotated run link in List", async () => {
+    const scored = cardListing({
+      last_score: { run_id: "run_7", score: 71.6, low: 66, high: 75.2, scored_at: "2026-03-09T10:00:00Z" },
+    });
+    fakeServer({ [CARDS]: () => json([scored, twoCards()[1]]) });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    const grid = await screen.findByRole("list", { name: "Scorecards" });
+    const pricing = within(grid).getByRole("link", { name: "Pricing page", description: "Last score 72 out of 100" });
+    expect(within(pricing).getByText("72")).toBeTruthy();
+    const committee = within(grid).getByRole("link", { name: "Buying committee", description: "Not scored yet" });
+    expect(within(committee).getByText("—")).toBeTruthy();
+
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    const list = await screen.findByRole("list", { name: "Scorecards" });
+    expect(list.dataset.view).toBe("list");
+    const [first, second] = within(list).getAllByRole("listitem");
+    const link = within(first).getByRole("link", { name: "Last score of Pricing page: 72 (66–75)" });
+    expect(link.getAttribute("href")).toBe("/p/proj_1/scores/run_7");
+    expect(within(first).getByText(/9 Mar 2026/)).toBeTruthy();
+    expect(within(second).getByText("Not scored yet")).toBeTruthy();
+    expect(within(second).getByRole("link", { name: "Score a page with Buying committee" })).toBeTruthy();
+  });
+
+  it("heads each card with its avatar, or its initials until one is drawn, in both views", async () => {
+    fakeServer({ [CARDS]: () => json([cardListing({ avatar: AVATAR }), twoCards()[1]]) });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    /** The drawn card shows its picture as decoration; the other holds the place with its initials. */
+    const expectFaces = async (view: string) => {
+      const list = await screen.findByRole("list", { name: "Scorecards" });
+      expect(list.dataset.view).toBe(view);
+      const [drawn, waiting] = within(list).getAllByRole("listitem");
+      const picture = drawn.querySelector("img.scorecard-avatar");
+      expect(picture?.getAttribute("src"), `${view}: the card's own avatar`).toBe(AVATAR);
+      expect(picture?.getAttribute("alt"), `${view}: decoration, since the name beside it says what it is`).toBe("");
+      expect(within(drawn).queryByRole("img"), `${view}: so it is not announced as an image`).toBeNull();
+      const placeholder = waiting.querySelector(".scorecard-avatar[data-initials]");
+      expect(placeholder?.textContent, `${view}: "Buying committee" holds its place as BC`).toBe("BC");
+      expect(placeholder?.getAttribute("aria-hidden"), `${view}: the initials are not read out`).toBe("true");
+    };
+    await expectFaces("grid");
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    await expectFaces("list");
+  });
+
+  it("asks once for the avatar of each card that has none and none under way, and for no other", async () => {
+    const drawing = (id: string) => `POST /api/projects/proj_1/scorecards/${id}/avatar`;
+    const cards = [
+      cardListing({ id: "card_drawn", lineage: "scl_a", name: "Drawn", avatar: AVATAR }),
+      cardListing({ id: "card_new", lineage: "scl_b", name: "Never asked" }),
+      cardListing({ id: "card_busy", lineage: "scl_c", name: "Under way", avatar_job: job({ state: "running" }) }),
+      cardListing({ id: "card_failed", lineage: "scl_d", name: "Failed", avatar_job: job({ state: "failed" }) }),
+    ];
+    const api = fakeServer({
+      [CARDS]: () => json(cards),
+      // The server's answer: a job now under way, which the next reading of the list carries.
+      [drawing("card_new")]: () => json((cards[1].avatar_job = job({ id: "job_b", state: "queued" })), 201),
+      // A workspace at its cap is refused; the card keeps its failed job and its initials.
+      [drawing("card_failed")]: () => failure(409, "This workspace has started this 40 times in the last 24 hours."),
+    });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    await screen.findByRole("list", { name: "Scorecards" });
+    const sent = (id: string) => api.sent("POST", `/api/projects/proj_1/scorecards/${id}/avatar`);
+    await waitFor(() => expect(sent("card_new"), "a card never asked for is asked for").toHaveLength(1));
+    await waitFor(() => expect(sent("card_failed"), "a failed attempt is tried again on this visit").toHaveLength(1));
+    // The list is read again after the requests settle, and the view is switched: neither asks a second time.
+    await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/scorecards").length).toBeGreaterThan(1));
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    await screen.findByRole("link", { name: "Failed" });
+    expect(sent("card_new"), "once per visit").toHaveLength(1);
+    expect(sent("card_failed"), "a refusal is not retried in a loop").toHaveLength(1);
+    expect(sent("card_drawn"), "a card with its avatar asks for nothing").toHaveLength(0);
+    expect(sent("card_busy"), "nor does one being drawn").toHaveLength(0);
+    expect(screen.queryByRole("alert"), "a refused avatar is not an error the founder needs to see").toBeNull();
+  });
+
+  it("switches to rows and remembers the choice on the next visit", async () => {
+    fakeServer();
+    const first = await renderScreens(scorecardsScreens, path);
+    await screen.findByRole("list", { name: "Scorecards" });
+    await first.user.click(screen.getByRole("radio", { name: "List" }));
+    expect(screen.getByRole("list", { name: "Scorecards" }).dataset.view).toBe("list");
+    expect(screen.getByRole("link", { name: "Pricing page" }).getAttribute("href")).toBe(path + "/card_1");
+    first.unmount();
+    await renderScreens(scorecardsScreens, path);
+    expect((await screen.findByRole("list", { name: "Scorecards" })).dataset.view, "still rows").toBe("list");
+  });
+
+  it("offers a new scorecard in the header and when there are none, and says every score uses one", async () => {
+    fakeServer({ [CARDS]: () => json([]) });
+    await renderScreens(scorecardsScreens, path);
+    expect(await screen.findByText(/Create a scorecard with or without/)).toBeTruthy();
+    expect(
+      screen.getAllByRole("link", { name: "New scorecard" }).map((link) => link.getAttribute("href")),
+      "both open the wizard",
+    ).toEqual([path + "/new/start", path + "/new/start"]);
+    expect(document.querySelectorAll(".btn-pri"), "the header's is the screen's one primary action").toHaveLength(1);
+  });
+
+  it("keeps the selected scorecards usable through a temporary refresh failure and retry", async () => {
+    let offline = false;
+    fakeServer({ [CARDS]: () => (offline ? failure(503, "Refresh unavailable.") : json(twoCards())) });
+    const { queryClient, user } = await renderScreens(scorecardsScreens, path);
+    const link = await screen.findByRole("link", { name: "Pricing page" });
+    link.focus();
+    offline = true;
+    await queryClient.invalidateQueries({ queryKey: keys.scorecards("proj_1") });
+    expect(await screen.findByText("Refresh unavailable.")).toBeTruthy();
+    expect(document.activeElement).toBe(link);
+    offline = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("Refresh unavailable.")).toBeNull());
+    expect(link.isConnected).toBe(true);
+  });
+
+  it("offers a retry after the scorecards fail to load", async () => {
+    let available = false;
+    fakeServer({ [CARDS]: () => (available ? json([cardListing()]) : failure(500, "Unavailable.")) });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    await screen.findByText("Scorecards could not be loaded");
+    available = true;
+    await user.click(screen.getByRole("button", { name: /retry|try again/i }));
+    expect(await screen.findByRole("link", { name: "Pricing page" })).toBeTruthy();
+  });
+
+  it("lists recent runs beneath the cards, each opening its run", async () => {
+    fakeServer({
+      [RUNS]: () =>
+        json([
+          scoreRun({ id: "run_3", url: "https://acme.example/pricing", job: job({ state: "running" }), cards: [] }),
+          scoreRun({ id: "run_1" }),
+        ]),
+    });
+    const { user, address } = await renderScreens(scorecardsScreens, path);
+    const table = await screen.findByRole("grid", { name: "Scoring runs" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows, "the active and recently finished runs are listed").toHaveLength(2);
+    expect(within(rows[0]).getByText("https://acme.example/pricing")).toBeTruthy();
+    await user.click(within(rows[0]).getByText(/7 Mar 2026/));
+    expect(address()).toBe("/p/proj_1/scores/run_3");
+  });
+
+  it("shows no runs section when there are no runs", async () => {
+    fakeServer({ [RUNS]: () => json([]) });
+    await renderScreens(scorecardsScreens, path);
+    await screen.findByRole("list", { name: "Scorecards" });
+    await waitFor(() => expect(screen.queryByRole("grid", { name: "Scoring runs" })).toBeNull());
+    expect(screen.queryByRole("heading", { name: "Scoring runs" })).toBeNull();
+  });
+
+  it("says why the runs in progress could not be loaded, and loads them on retry", async () => {
+    let attempts = 0;
+    fakeServer({ [RUNS]: () => (++attempts === 1 ? failure(500, "The database is unavailable.") : json([])) });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    expect((await screen.findByRole("alert")).textContent).toContain("The database is unavailable.");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(attempts).toBe(2);
+  });
+
+  it("follows the project's event stream, so a run's progress reaches the page", async () => {
+    const api = fakeServer();
+    await renderScreens(scorecardsScreens, path);
+    await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/events").length).toBeGreaterThan(0));
+  });
+
+  it("passes a page and loop on to the chosen card from either view", async () => {
+    fakeServer();
+    const { user } = await renderScreens(
+      scorecardsScreens,
+      path + "?url=https%3A%2F%2Facme.example%2Fpricing&loop=loop_1",
+    );
+    const target = path + "/card_1?tab=score&url=https%3A%2F%2Facme.example%2Fpricing&loop=loop_1";
+    expect((await screen.findByRole("link", { name: "Pricing page" })).getAttribute("href")).toBe(target);
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    expect((await screen.findByRole("link", { name: "Score a page with Pricing page" })).getAttribute("href")).toBe(
+      target,
+    );
+  });
+});
+
+describe("the old Scoring address", () => {
+  it("redirects to the scorecards, keeping the page and loop it carried", async () => {
+    fakeServer();
+    const { address } = await renderScreens(scorecardsScreens, "/p/proj_1/scores?url=https%3A%2F%2Fa.example&loop=l1");
+    await waitFor(() => expect(address()).toBe(path + "?url=https%3A%2F%2Fa.example&loop=l1"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Scoring" })).toBeTruthy();
+  });
+});
+
+it("quotes and starts one panel with both selected revisions", async () => {
+  const root = "/api/projects/proj_1";
+  const api = fakeServer({
+    [`POST ${root}/billing/quote`]: () =>
+      json({
+        id: "job_panel",
+        maximum: 4,
+        shortfall: 0,
+        org_id: "org_1",
+        standard_scores: 4,
+        premium_scores: 12,
+      }),
+    [`POST ${root}/score-runs`]: () =>
+      json(
+        scoreRun({
+          id: "run_panel",
+          scorecard_ids: ["card_2", "card_1"],
+          cards: [runCard({ card_id: "card_2" }), runCard()],
+          job: job({ state: "queued" }),
+        }),
+        201,
+      ),
+  });
+  const { user, address } = await renderScreens(scorecardsScreens, path);
+  await user.click(await screen.findByRole("button", { name: "Run a panel" }));
+  await user.click(screen.getByRole("checkbox", { name: /Buying committee/ }));
+  expect(api.sent("POST", `${root}/billing/quote`)).toHaveLength(0);
+  await user.click(screen.getByRole("checkbox", { name: /Pricing page/ }));
+  await screen.findByRole("button", { name: "Start scoring" });
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Start scoring" }).disabled).toBe(false),
+  );
+  await user.click(screen.getByRole("button", { name: "Start scoring" }));
+  await waitFor(() => expect(address()).toBe("/p/proj_1/scores/run_panel"));
+  expect(api.sent("POST", `${root}/billing/quote`).at(-1)?.body).toMatchObject({ scorecard_ids: ["card_2", "card_1"] });
+  expect(api.sent("POST", `${root}/score-runs`).map((call) => call.body)).toEqual([
+    { url: "https://acme.example", tier: "standard", quote_id: "job_panel", scorecard_ids: ["card_2", "card_1"] },
+  ]);
+});
+
+it("removes unselected cards and clears the draft selection when panel setup closes", async () => {
+  fakeServer();
+  const { user, address } = await renderScreens(scorecardsScreens, path);
+  await user.click(await screen.findByRole("button", { name: "Run a panel" }));
+  const choice = screen.getByRole("checkbox", { name: /Pricing page/ });
+  await user.click(choice);
+  expect(address()).toContain("card=card_1");
+  await user.click(choice);
+  expect(address()).not.toContain("card=card_1");
+  await user.click(choice);
+  await user.click(screen.getByRole("button", { name: "Close panel setup" }));
+  expect(address()).toBe(path);
+  await user.click(screen.getByRole("button", { name: "Run a panel" }));
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Pricing page/ }).checked).toBe(false);
+});

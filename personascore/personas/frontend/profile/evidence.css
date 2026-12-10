@@ -1,0 +1,27 @@
+/* The research evidence styles (evidence.tsx): prose measure, source chips and source rows; the rest is the kit. */
+
+/* A claim, the role summary and the notes are prose: held to a reading measure on a wide screen, and a long
+   unbroken word (an address quoted in a claim) breaks rather than widening the page on a phone. */
+.research-prose { max-width: 70ch; overflow-wrap: anywhere; }
+
+/* A source chip: the number it has in the list of sources, then its site, in the citation colours. One line each;
+   a site too long for the screen is cut with an ellipsis instead of pushing the page sideways. */
+.source-chip { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; padding: 1px var(--ps-space-xs); border-radius: var(--ps-radius-chip); background: var(--ps-citation-bg); color: var(--ps-citation-ink); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 500; text-decoration: none; }
+/* React Aria sets data-hovered on a link under the pointer; as elsewhere, hover adds weight, not a new colour. */
+.source-chip[data-hovered] { background: var(--ps-citation-bg-hover); text-decoration: underline; }
+/* A source known only by its site has nowhere to go: the same shape in the neutral tint, so it does not look
+   like a link. */
+.source-chip[data-unlinked] { background: var(--ps-tint-strong); color: var(--ps-text-muted); }
+.source-chip-n { font-weight: 600; margin-right: var(--ps-space-2xs); }
+/* The list of chips takes only the room it needs beside the claim's mark, and wraps under it when there is none. */
+.source-chip-list { min-width: 0; }
+.source-chip-list > li { min-width: 0; max-width: 100%; }
+
+/* A row of the list of sources: the number keeps its width, so every site starts on the same line down the list. */
+.source-row-n { flex: none; min-width: 2ch; text-align: right; color: var(--ps-text-muted); }
+/* The text beside it takes the rest of the row, and a long address breaks anywhere rather than overflow. */
+.source-row-text { flex: 1 1 0; overflow-wrap: anywhere; }
+
+/* The searches are a plain list inside their disclosure, set in from its caret. The element is named so the
+   rule outweighs the kit's own reset of a stack's padding (Layout.css), whichever stylesheet loads last. */
+ul.research-searches { padding: var(--ps-space-xs) 0 0 var(--ps-space-md); }

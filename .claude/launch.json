@@ -1,0 +1,18 @@
+// Dev servers for Claude's preview pane, shared by every checkout and worktree.
+//
+// autoPort lets the pane move the web app off 5470 when another checkout holds it, rewriting the --port value below
+// to the free port it found. `pscore dev --port` serves the web app there, and the API keeps this checkout's own
+// port from .env while it is free, or takes a spare one. So several agents can each preview their own worktree
+// from this one file. See personascore/general/developer_cli/src/pscore/dev.py.
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pscore-dev",
+      "runtimeExecutable": "./pscore",
+      "runtimeArgs": ["dev", "--port", "5470"],
+      "port": 5470,
+      "autoPort": true
+    }
+  ]
+}

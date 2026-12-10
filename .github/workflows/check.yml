@@ -1,0 +1,52 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Start MongoDB with transactions for workspace ownership changes
+        run: |
+          docker run -d --ulimit nofile=65536:65536 --name mongo -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          for i in {1..40}; do
+            docker exec mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' && break
+            sleep 1
+          done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          for i in {1..40}; do
+            docker exec mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' && exit 0
+            sleep 1
+          done
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Compare the public contract to trunk on PRs and to its parent on main.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: |
+          pipx install uv==0.13.9
+          npm install --global pnpm@12.25.1
+          ./pscore install
+          ./pscore check --snapshots
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and import each runtime without cloud credentials
+        run: |
+          set -euo pipefail
+          for target in runtime worker capture; do
+            docker build --pull --platform linux/amd64 --target "$target" --tag "local/pscore:$target" .
+          done
+          docker run --rm --network none --env MCP_ORIGIN=https://build.invalid local/pscore:runtime python -c 'from personascore.general.backend.api.app import app'
+          docker run --rm --network none local/pscore:worker python -c 'from personascore.general.backend.worker import main'
+          docker run --rm --network none local/pscore:capture python -c 'from personascore.sites.backend.capture_service import app'

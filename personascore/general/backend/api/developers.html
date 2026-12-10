@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer guide · PersonaScore</title>
+<link rel="stylesheet" href="/developers/style.css"></head><body><header><a href="/">PersonaScore</a><h1>Developer guide</h1>
+<nav aria-label="Developer resources"><a href="#agents">Agent connections</a><a href="#score">Quickstart</a><a href="#research">Projects and research</a><a href="#operate">Operate an integration</a><a href="/developers/reference">Endpoint reference</a><a href="/api/v1/openapi.json">OpenAPI JSON</a></nav></header>
+<main><h2 id="agents">Connect your agent</h2>
+<p>Open Agent connections in your workspace and copy the server URL. For production, use <code>https://app.personascore.app/api/mcp</code>.</p>
+<ul><li><strong>ChatGPT</strong> · Under Plugins → Add, choose Add custom MCP server, enter the URL, select OAuth with dynamic client registration and connect. If a previously interrupted setup shows no tools, open the plugin’s Settings and select Refresh tools.</li>
+<li><strong>Codex</strong> · Run <code>codex mcp add personascore --url https://app.personascore.app/api/mcp</code>, then <code>codex mcp login personascore</code>.</li>
+<li><strong>Claude</strong> · Under Plugins → Add, choose Add custom connector and enter the URL, then choose Connect.</li>
+<li><strong>Claude Code</strong> · Run <code>claude mcp add --transport http personascore https://app.personascore.app/api/mcp</code>, then open <code>/mcp</code> and authenticate.</li></ul>
+<p>Sign in as a workspace owner and choose a project and permissions. Ask “Which project can you access, and what do its personas care about?” Enable workspace-wide access and project creation to start a new project. The run permission lets the agent spend workspace credits on jobs. The agent can start a job directly or request a price estimate first. Use the same request ID when retrying a submission. Revoke a client in Agent connections.</p>
+<h3>Use the MCP toolset</h3>
+<p>Reconnect and refresh the tool list when switching to the task-based MCP contract. Begin with <code>get_connection</code> to discover the workspace, project and permissions.</p>
+<ol><li>For website scoring, take the revision IDs from <code>list_scorecards</code> and pass them with the page and tier to <code>start_website_score</code>. If the user only wants an estimate, use <code>quote_website_score</code>.</li>
+<li>The start tool checks the price and reserves credits. If you already have a quote, optionally pass its ID with the matching inputs to use that price. Use a new UUID for each operation and reuse that operation's UUID on retry.</li>
+<li>Pass the returned <code>job.id</code> to <code>get_job_status</code>. Once the run is done, call <code>get_score_run</code> for the evaluations and capture reference.</li></ol>
+<p>To research a persona, pass an ID from <code>list_personas</code> to <code>start_persona_research</code>. To save a new persona and research it in one call, use <code>create_researched_persona</code>. To optimize copy, use <code>start_content_optimization</code>. Each task also has a quote tool for estimates.</p>
+<h3>Use the connection outside MCP</h3>
+<p>A client with private access to its OAuth bearer can POST to <code>/api/agent-credentials/rest</code> for a 15-minute REST bearer. For an isolated browser, POST to <code>/api/agent-credentials/browser</code> with the OAuth bearer, then POST the returned code in the new browser context to <code>/api/agent-credentials/browser/redeem</code> with the Persona Score Origin. Open the returned path in that context. Starting a browser needs no additional approval. Keep tokens, handoff codes and cookies in the client, outside model messages and logs.</p>
+<p>To issue or rotate a conventional API key, call <code>prepare_api_key</code> or <code>prepare_api_key_rotation</code>. Redeem the delivery ID via POST to <code>/api/agent-credentials/api-key</code> using the same connection's OAuth bearer. The key secret is returned only from this private endpoint. An agent-issued key is still subject to the originating connection's expiry and revocation.</p>
+<h2 id="references">Resource references</h2>
+<p>Use the workspace slug and project slug shown in the app's URLs or returned by <code>get_connection</code> and <code>list_projects</code>. Within a project, pass SIDs such as <code>persona:head-of-product</code>, <code>run:example-com-2026-12-09</code>, and <code>job:research-2026-12-09</code>. Keep the kind prefix when passing a SID to REST or MCP. A scorecard reference ending in <code>@3</code> pins revision three.</p>
+<p>REST v1 and MCP now return slugs and SIDs in their existing identity fields. Existing database IDs still work as inputs. Update integrations that validate an ID by its previous prefix, and refresh cached MCP tool definitions. Quote IDs and retry UUIDs continue to work as opaque tokens.</p>
+<h2 id="score">Score your first website</h2>
+<p>Use a project key to submit a public URL, wait for grading, and read each scorecard’s evidence. You’ll need a workspace you own, a project with at least one saved scorecard, and a terminal with curl and jq.</p>
+<ol><li>Open <strong>API keys</strong> in the workspace sidebar. A workspace owner can issue the key.</li>
+<li>Name the integration, select its project, and select <strong>Read project data and results</strong> and <strong>Start jobs and spend workspace credits</strong>.</li>
+<li>Save the one-time value in your secret manager. Export it as <code>PERSONASCORE_API_KEY</code> and the project slug from its page address as <code>PERSONASCORE_PROJECT_ID</code>. Keep the key in your server or CI environment.</li></ol>
+<pre><code>BASE=https://app.personascore.app/api/v1
+PROJECT="$BASE/projects/$PERSONASCORE_PROJECT_ID"
+AUTH="Authorization: Bearer $PERSONASCORE_API_KEY"
+URL=https://example.com
+curl --fail-with-body -sS -H "$AUTH" "$PROJECT"</code></pre>
+<p>The response identifies the project and contains its product brief. Choose the public page you actually want graded by setting <code>URL</code>.</p>
+<h3>Submit the run</h3>
+<p>First prepare the request. Every run needs an approved quote: request one for the same URL, card revisions, and tier, and check its maximum and shortfall before approving the charge. The workspace owner can buy credits in the app.</p>
+<pre><code>CARD_ID=$(curl --fail-with-body -sS -H "$AUTH" "$PROJECT/scorecards" | jq -er '.[0].id')
+BODY=$(jq -n --arg url "$URL" --arg card "$CARD_ID" '{url:$url,scorecard_ids:[$card]}')
+QUOTE_REQUEST=$(uuidgen)
+QUOTE=$(curl --fail-with-body -sS -H "$AUTH" -H "Idempotency-Key: $QUOTE_REQUEST" \
+  --json "$(jq --arg url "$URL" '. + {action:"score",subject:$url,tier:"standard"} | del(.url)' &lt;&lt;&lt;"$BODY")" "$PROJECT/quotes")
+echo "$QUOTE" | jq '{maximum,shortfall}'
+# Continue after approving the maximum and clearing any shortfall.
+BODY=$(jq --arg id "$(echo "$QUOTE" | jq -r .id)" '. + {quote_id:$id}' &lt;&lt;&lt;"$BODY")</code></pre>
+<pre><code>RUN_REQUEST=$(uuidgen)
+RUN=$(curl --fail-with-body -sS -H "$AUTH" -H "Idempotency-Key: $RUN_REQUEST" \
+  --json "$BODY" "$PROJECT/score-runs")
+echo "$RUN" | jq '{id,job:.job.id,state:.job.state}'</code></pre>
+<p>A successful submission returns HTTP 201, a run ID, and a job. Its <code>Location</code> header identifies the polling endpoint. Keep the request UUID and body together until the submission is confirmed.</p>
+<h3>Wait for the result</h3>
+<pre><code>JOB=$(echo "$RUN" | jq -er .job.id)
+RUN_ID=$(echo "$RUN" | jq -er .id)
+while STATUS=$(curl --fail-with-body -sS -H "$AUTH" "$PROJECT/jobs/$JOB"); do
+  case "$(echo "$STATUS" | jq -r .state)" in
+    done) break ;;
+    failed) echo "$STATUS" | jq .error; break ;;
+    *) sleep 3 ;;
+  esac
+done
+curl --fail-with-body -sS -H "$AUTH" "$PROJECT/score-runs/$RUN_ID" \
+  | jq '{cards,evaluations:[.evaluations[] | {card_id,total,criteria}]}'</code></pre>
+<p>Pass more than one scorecard ID to run a panel on the same capture. Each entry in <code>cards</code> has its own 0–100 score or error. The low and high values summarize variation across repeats. Each criterion includes the page, evidence and an improvement. Use the capture ID to download the graded PDF.</p>
+<h3>Read the same result in code</h3>
+<p>Export <code>PERSONASCORE_RUN_ID</code> from the previous step. Both examples run server-side.</p>
+<details><summary>Python 3 · standard library</summary><pre><code>import json
+import os
+from urllib.request import Request, urlopen
+
+env = os.environ
+base = "https://app.personascore.app/api/v1"
+url = f"{base}/projects/{env['PERSONASCORE_PROJECT_ID']}/score-runs/{env['PERSONASCORE_RUN_ID']}"
+request = Request(url, headers={"Authorization": "Bearer " + env["PERSONASCORE_API_KEY"]})
+with urlopen(request, timeout=30) as response:
+    print(json.load(response)["cards"])</code></pre></details>
+<details><summary>TypeScript · Node.js</summary><pre><code>const env = process.env;
+const base = "https://app.personascore.app/api/v1";
+const url = base + "/projects/" + env.PERSONASCORE_PROJECT_ID + "/score-runs/" + env.PERSONASCORE_RUN_ID;
+const res = await fetch(url, { headers: { Authorization: "Bearer " + env.PERSONASCORE_API_KEY } });
+if (!res.ok) throw new Error(await res.text());
+console.log((await res.json()).cards);</code></pre></details>
+<h2 id="research">Set up a project and research its customers</h2>
+<ol><li>To create projects, issue a workspace-wide key with <code>create_projects</code>. POST <code>{"name":"Release review","product_url":"https://example.com"}</code> to <code>/orgs/{org_id}/projects</code>. Paths here are relative to <code>/api/v1</code>. Use a fresh <code>Idempotency-Key</code> UUID for each new POST.</li>
+<li>Describe the product with PUT <code>/projects/{project_id}/product</code>. A <code>write</code> grant allows edits. For a proposed brief, POST to <code>product/analysis</code> under the project and poll the job. Read the proposed analysis from the product endpoint before accepting edits.</li>
+<li>POST <code>{"name":"Head of Product","segment":"B2B software teams"}</code> to the project's <code>personas</code> endpoint. To generate candidates from the brief, POST to <code>personas/suggestions</code>, poll the job, then GET suggestions and add the candidates you choose.</li>
+<li>POST to <code>personas/{persona_id}/research</code> with <code>run</code> permission. First quote <code>{"action":"research","subject":"persona:head-of-product"}</code> and pass the returned ID as the <code>quote_id</code> query parameter. Poll the job, then GET the persona for its findings and supporting sources.</li></ol>
+<h2 id="operate">Operate an integration</h2>
+<dl><dt>Retry a timed-out request</dt><dd>Send the same method, path, query, JSON and UUID. For 24 hours, a completed request returns its original result. A pending request returns 409 with <code>Retry-After</code>. Wait and retry with that UUID. If it stays pending, inspect the project jobs or runs and give support the request ID before starting another operation.</dd>
+<dt>Work within shared limits</dt><dd>Project keys and workspace keys share the workspace request budget (default 120 per minute) and operational caps. On 429, wait the seconds in <code>Retry-After</code>. A 409 can also mean a job is already active, a quote is stale or the workspace has reached its daily cap. Read <code>detail</code> before retrying.</dd>
+<dt>Recover from a failed job</dt><dd>Read its <code>error</code>. Check the URL, access restrictions, persona setup and available credits as applicable. A new submission after correcting the cause takes a fresh UUID and a fresh quote.</dd>
+<dt>Page through results</dt><dd>Collections return <code>items</code> and <code>next_cursor</code>. Pass the cursor unchanged as <code>cursor</code> on the same collection. Stop when it is null. Set <code>limit</code> from 1 to 100.</dd>
+<dt>Rotate a key</dt><dd>In API keys, choose <strong>Issue replacement</strong>. Save it in your secret manager, deploy it to clients and verify its last-used timestamp. Then revoke the old key. Revocation and expiry take effect on the next request.</dd>
+<dt>Diagnose access</dt><dd>401 means the credential is missing, expired, revoked or invalid. For 403, check the operation's grant. For 404, check the resource ID and the key's workspace and project. Include <code>X-Request-ID</code> when requesting support. Share the ID and error message only.</dd></dl>
+</main></body></html>

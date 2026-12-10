@@ -1,0 +1,21 @@
+# Reviewing a warehouse handover page
+
+Read the [one-page product](index.html) and the [buyer persona](persona.yaml). The buyer wants the next shift to know about an unresolved issue. The [scorecard](card.yaml) captures that perspective in its description. The standalone scoring command takes this scorecard and the page as inputs.
+
+Open the [saved report](report.json). The page names the supervisor and gives an example of an issue assigned to the incoming shift. It leaves the supervisor’s question about working offline unanswered. The two weighted totals are 62.5 and 63.5, giving a mean of 63. The two totals show repeat variation for this example. They do not measure real buyer reactions.
+
+The report was produced by the local HTML capture and grading pipeline using two authored responses. The model label is `offline-fixture`. Provider spend for producing this example was $0. Live output and pricing depend on the selected model and your provider account.
+
+After installing, generate an unmodified rubric without cloud credentials:
+
+```sh
+./pscore scorecard template --out /tmp/first-impression.yaml
+```
+
+To grade the example with your own Vertex project, set `GCP_PROJECT` in the checkout’s `.env`, configure application default credentials, then run:
+
+```sh
+./pscore score run --html examples/landing-page/index.html --scorecard examples/landing-page/card.yaml --out /tmp/shift-note-live.json
+```
+
+This last command sends the captured page and rubric to the provider and incurs usage charges. Use a new output path for each run to retain the results.

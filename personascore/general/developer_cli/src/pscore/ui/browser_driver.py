@@ -1,0 +1,1004 @@
+"""Exercise the built application in offline Chromium against deterministic workspace and directory fixtures."""
+
+import argparse
+import base64
+import json
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Browser, Page, Route, sync_playwright
+
+# This file runs as a script in the app's environment (browser.py), where the CLI package is not installed. Its own
+# source tree goes on the path so it shares the visual system's rules with the CLI and their unit tests.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from pscore.ui.design_rules import (
+    ALLOWANCES,
+    COUNT_SCRIPT,
+    HeaderControl,
+    ScreenCounts,
+    broken_rules,
+    design_findings,
+    stale_allowances,
+)
+from pscore.ui.landmarks import LANDMARK_SCRIPT, Landmark, landmark_changes, read_layout, write_layout
+from pscore.ui.scenes import Scene, load_scenes
+
+ROOT = Path(__file__).resolve().parents[6]
+# Chromium uses the host's font rasterizer and system fallbacks. Keep Linux CI references beside the macOS set.
+REFERENCES = ROOT / "docs/ui-snapshots"
+if sys.platform == "linux":
+    REFERENCES = REFERENCES / "linux"
+# Each readiness marker belongs to the loaded screen rather than its navigation or loading skeleton.
+SCENES = load_scenes()
+PROJECT = {
+    "id": "proj_demo",
+    "org_id": "org_demo",
+    "name": "Acme Analytics",
+    "product": {"url": "https://acme.example", "brief": "Dashboards for shops.", "category": "", "alternatives": []},
+    "created_by": "review",
+    "created_at": "2026-03-05T10:00:00Z",
+}
+# Freeze one runtime portrait for reproducible browser checks. The app always requests its own artwork.
+CHARACTER = {
+    "first_name": "Tariq",
+    "portrait": "data:image/webp;base64,"
+    + base64.b64encode((Path(__file__).parent / "fixtures/portrait.webp").read_bytes()).decode("ascii"),
+}
+# One frozen scorecard avatar, a door for the First impression card, drawn by the live pilot (docs/design/v1.md).
+AVATAR = "data:image/webp;base64," + base64.b64encode(
+    (Path(__file__).parent / "fixtures/scorecard-avatar.webp").read_bytes()
+).decode("ascii")
+PERSONA = {
+    "character": CHARACTER,
+    "character_job": None,
+    "id": "per_demo",
+    "project_id": "proj_demo",
+    "name": "Head of product",
+    "persona_color": "coral",
+    "segment": "B2B software teams",
+    "description": "Owns the roadmap.",
+    "buying_role": "evaluator",
+    "weight": 2,
+    "sections": ["role", "pains", "triggers", "objections"],
+    "created_at": "2026-03-06T10:00:00Z",
+    "researched_at": None,
+    "research_job": None,
+    "research": None,
+}
+LISTING = {
+    "character": CHARACTER,
+    "id": "listing_demo",
+    "name": "Procurement manager",
+    "publisher": "Persona Score",
+    "origin": "editorial",
+    "buying_role": "evaluator",
+    "description": "Evaluates vendor contracts.",
+    "segment": "Procurement",
+    "researched_at": None,
+    "version": "one",
+    "research": None,
+}
+# Published evidence is frozen, including its module selection, even when there were no findings for a section.
+RESEARCHED_LISTING = LISTING | {
+    "id": "listing_researched",
+    "researched_at": "2026-03-06T10:00:00Z",
+    "research": {
+        "id": "res_demo",
+        "created_at": "2026-03-06T10:00:00Z",
+        "model": "fixture",
+        "role_summary": "Evaluates vendor contracts.",
+        "role_source_ids": [],
+        "sections": ["role", "pains", "triggers", "objections"],
+        "claims": [],
+        "sources": [],
+        "searches": [],
+    },
+}
+# One saved committee of the fixture persona, weighted above its own weight, for the Personas list and its editor.
+COMMITTEE = {
+    "id": "com_demo",
+    "project_id": "proj_demo",
+    "name": "Product buying committee",
+    "description": "Who signs off a new analytics tool.",
+    "members": [
+        {
+            "persona_id": "per_demo",
+            "name": PERSONA["name"],
+            "persona_color": "coral",
+            "character": CHARACTER,
+            "weight": 3,
+        }
+    ],
+    "created_at": "2026-03-06T11:00:00Z",
+}
+API = {
+    "/api/config": {
+        "auth_dev_user": "review@example.test",
+        "events_origin": None,
+    },
+    "/api/me": {"orgs": [{"id": "org_demo", "name": "Demo", "personal": True, "role": "owner"}]},
+    "/api/orgs/org_demo/projects": [],
+    "/api/orgs/org_demo/team": {
+        "name": "Demo",
+        "uid": "demo",
+        "owner": True,
+        "members": [{"label": "Ada", "email": "ada@example.com", "uid": "demo", "role": "owner"}],
+        "invitations": [{"email": "sam@example.com", "delivery": "sent", "token": "demo"}],
+    },
+    "/api/invitations/demo": {"name": "Demo", "org_id": "org_demo"},
+    "/api/orgs/org_demo/api-keys": [
+        {
+            "id": "key_ci",
+            "org_id": "org_demo",
+            "project_id": "proj_demo",
+            "name": "CI pipeline",
+            "grants": ["read", "write"],
+            "created_by": "Ada",
+            "created_at": "2026-03-01T10:00:00Z",
+            "expires_at": "2099-01-01T00:00:00Z",
+            "last_used_at": "2026-03-08T09:00:00Z",
+        }
+    ],
+    "/api/orgs/org_demo/agent-connections": {
+        "endpoint": "https://pscore.test/api/mcp",
+        "connections": [
+            {
+                "id": "key_agent",
+                "org_id": "org_demo",
+                "project_id": None,
+                "name": "Example agent",
+                "grants": ["read", "run"],
+                "created_by": "Ada",
+                "created_at": "2026-03-02T10:00:00Z",
+                "expires_at": "2099-01-01T00:00:00Z",
+                "last_used_at": None,
+            }
+        ],
+    },
+    "/api/agent-consent/demo": {"name": "Example agent", "callback": "https://example.com/callback"},
+    "/api/orgs/org_demo/billing": {
+        "balance": 8,
+        "free_research": True,
+        "owner": True,
+        "confirmed": False,
+        # One of each kind of row, so the audit and screenshots see the history, not only its empty state.
+        "history": [
+            {
+                "sequence": 4,
+                "kind": "job",
+                "created_at": "2026-03-07T09:00:00Z",
+                "scores": -4,
+                "settled": False,
+                "returned": 0,
+                "free": False,
+                "job_id": "job_running",
+                "action": "score",
+                "subject": "https://acme.example/pricing",
+                "project_id": "proj_demo",
+                "project_name": "Acme Analytics",
+            },
+            {
+                "sequence": 3,
+                "kind": "job",
+                "created_at": "2026-03-06T09:00:00Z",
+                "scores": -3,
+                "settled": True,
+                "returned": 1,
+                "free": False,
+                "job_id": "job_done",
+                "action": "score",
+                "subject": "https://acme.example",
+                "project_id": "proj_demo",
+                "project_name": "Acme Analytics",
+            },
+            {
+                "sequence": 2,
+                "kind": "job",
+                "created_at": "2026-03-05T09:00:00Z",
+                "scores": 0,
+                "settled": True,
+                "returned": 0,
+                "free": True,
+                "job_id": "job_research",
+                "action": "research",
+                "subject": "Procurement manager",
+                "project_id": "proj_demo",
+                "project_name": "Acme Analytics",
+            },
+            {"sequence": 1, "kind": "grant", "created_at": "2026-03-01T09:00:00Z", "scores": 8, "settled": True},
+        ],
+        "packs": [{"id": "small", "scores": 100, "cents": 1000}],
+    },
+    "/api/persona-directory": {"reviewer": True, "entries": [LISTING]},
+    "/api/persona-directory/listing_demo": LISTING,
+    "/api/persona-directory/listing_researched": RESEARCHED_LISTING,
+    "/api/persona-directory/review": [],
+    "/api/projects/proj_demo": PROJECT,
+    "/api/projects/proj_demo/personas": [PERSONA],
+    "/api/projects/proj_demo/personas/per_demo": PERSONA,
+    "/api/projects/proj_demo/committees": [COMMITTEE],
+    "/api/projects/proj_demo/committees/com_demo": COMMITTEE,
+    "/api/projects/proj_demo/personas/per_demo/sharing": {
+        "preview": LISTING,
+        "pending": None,
+        "listing": None,
+        "link": None,
+        "reason": "",
+    },
+    "/api/projects/proj_demo/scorecards": [
+        {
+            "id": "card_demo",
+            "lineage": "scl_demo",
+            "name": "First impression",
+            "description": None,
+            "source": {"kind": "personas", "persona_ids": ["per_demo"]},
+            "source_personas": [
+                {"persona_id": "per_demo", "name": PERSONA["name"], "color": "coral", "character": CHARACTER}
+            ],
+            "committee_name": None,
+            "origin": "migrated",
+            "template": "first_impression",
+            "version": 1,
+            "criteria_count": 2,
+            "archived": False,
+            "created_at": "2026-03-07T09:00:00Z",
+            "avatar": AVATAR,
+            "avatar_job": None,
+            # The finished run below (run_done), as the library reports a card's latest score.
+            "last_score": {
+                "run_id": "run_done",
+                "score": 71,
+                "low": 66,
+                "high": 75,
+                "scored_at": "2026-03-07T09:00:00Z",
+            },
+        }
+    ],
+    "/api/projects/proj_demo/scorecards/card_demo": {
+        "id": "card_demo",
+        "lineage": "scl_demo",
+        "name": "First impression",
+        "description": None,
+        "source": {"kind": "personas", "persona_ids": ["per_demo"]},
+        "source_personas": [
+            {"persona_id": "per_demo", "name": PERSONA["name"], "color": "coral", "character": CHARACTER},
+        ],
+        "committee_name": None,
+        "origin": "migrated",
+        "archived": False,
+        "criteria_count": 2,
+        "created_at": "2026-03-07T09:00:00Z",
+        "avatar": AVATAR,
+        "avatar_job": None,
+        "current_id": "card_demo",
+        "character": CHARACTER,
+        "version": 1,
+        "persona_name": PERSONA["name"],
+        "template": "first_impression",
+        "criteria": [
+            {
+                "id": "proof",
+                "question": "Is there evidence for the things I would need to believe?",
+                "weight": 2,
+                "anchors": [{"score": 0, "text": "No evidence."}, {"score": 100, "text": "Specific, checkable proof."}],
+            },
+            {
+                "id": "next_step",
+                "question": "Is the next step proportionate to a first visit?",
+                "weight": 1,
+                "anchors": [{"score": 0, "text": "No next step."}, {"score": 100, "text": "A clear, low-commitment trial."}],
+            },
+        ],
+    },
+    "/api/projects/proj_demo/loops": [],
+    "/api/projects/proj_demo/score-runs": [],
+    "/api/projects/proj_demo/score-runs/run_demo": {
+        "id": "run_demo",
+        "project_id": "proj_demo",
+        "url": "https://acme.example",
+        "viewport": "desktop",
+        "tier": "standard",
+        "scorecard_ids": ["card_demo"],
+        "created_at": "2026-03-07T09:00:00Z",
+        "cards": [
+            {
+                "card_id": "card_demo",
+                "lineage": "scl_demo",
+                "name": "First impression",
+                "version": 1,
+                "evaluation_id": None,
+                "score": None,
+                "low": None,
+                "high": None,
+                "error": None,
+            }
+        ],
+        "evaluations": [],
+        "capture": None,
+        "job": {
+            "id": "job_demo",
+            "state": "failed",
+            "error": "The page refused capture.",
+            "stage": "",
+            "done": 0,
+            "total": 2,
+            "cost_usd": 0,
+            "started_at": "2026-03-07T09:00:00Z",
+            "finished_at": "2026-03-07T09:00:10Z",
+        },
+    },
+}
+
+
+# Finished cards all cite frames of the same capture.
+def _criterion(cid: str, score: int, page: int, evidence: str, improvement: str) -> dict:
+    question = {c["id"]: c["question"] for c in API["/api/projects/proj_demo/scorecards/card_demo"]["criteria"]}[cid]
+    weight = 2 if cid == "proof" else 1
+    return {
+        "criterion_id": cid,
+        "question": question,
+        "weight": weight,
+        "score": score,
+        "low": score - 6,
+        "high": score + 5,
+        "page": page,
+        "evidence": evidence,
+        "improvement": improvement,
+    }
+
+
+def _evaluation(n: int, card_id: str, *, total: int, criteria: list[dict]) -> dict:
+    """One scorecard's independent result."""
+    return {
+        "id": f"eval_{n}",
+        "card_id": card_id,
+        "model": "fixture-grader",
+        "total": total,
+        "low": total - 5,
+        "high": total + 4,
+        "repeats": 3,
+        "criteria": criteria,
+        "error": None,
+    }
+
+
+_FAILED = API["/api/projects/proj_demo/score-runs/run_demo"]
+_ENTRY = _FAILED["cards"][0]
+_FINISHED = _evaluation(
+    1,
+    "card_demo",
+    total=71,
+    criteria=[
+        _criterion("proof", 71, 3, "Three customer logos and a quote, with no figures.", "Add one measured outcome."),
+        _criterion("next_step", 88, 1, "A free trial that needs no card.", "Repeat it after the proof."),
+    ],
+)
+_DONE = {
+    **_FAILED,
+    "id": "run_done",
+    "cards": [{**_ENTRY, "score": 71, "low": 66, "high": 75, "evaluation_id": _FINISHED["id"]}],
+    "evaluations": [_FINISHED],
+    "capture": {
+        "id": "cap_demo",
+        "url": _FAILED["url"],
+        "final_url": _FAILED["url"],
+        "viewport": "desktop",
+        "outcome": "ok",
+        "detail": None,
+        "frames": 3,
+        "frames_skipped": 0,
+        "created_at": _FAILED["created_at"],
+    },
+    "job": {
+        **_FAILED["job"],
+        "state": "done",
+        "error": None,
+        "done": 2,
+        "cost_usd": 0.42,
+        "finished_at": "2026-03-07T09:01:40Z",
+    },
+}
+API["/api/projects/proj_demo/score-runs/run_done"] = _DONE
+API["/api/projects/proj_demo/scorecards"].append(
+    {
+        **API["/api/projects/proj_demo/scorecards"][0],
+        "id": "card_readiness",
+        "lineage": "scl_readiness",
+        "name": "Buying readiness",
+        "source": {"kind": "none", "persona_ids": []},
+        "source_personas": [],
+        "last_score": None,
+    }
+)
+_READY = _evaluation(
+    2,
+    "card_readiness",
+    total=58,
+    criteria=[
+        _criterion("proof", 58, 3, "The logos are from larger companies.", "Quote a smaller customer."),
+    ],
+)
+API["/api/projects/proj_demo/score-runs/run_panel"] = {
+    **_DONE,
+    "id": "run_panel",
+    "scorecard_ids": ["card_demo", "card_readiness"],
+    "cards": [
+        *_DONE["cards"],
+        {
+            **_ENTRY,
+            "card_id": "card_readiness",
+            "lineage": "scl_readiness",
+            "name": "Buying readiness",
+            "score": 58,
+            "low": 53,
+            "high": 62,
+            "evaluation_id": _READY["id"],
+        },
+    ],
+    "evaluations": [_FINISHED, _READY],
+    "job": {**_DONE["job"], "done": 3, "total": 3},
+}
+
+
+def _as_loop_project(body: object) -> object:
+    """A copy of a demo fixture with every proj_demo id rewritten for the loop project."""
+    return json.loads(json.dumps(body).replace("proj_demo", "proj_loop"))
+
+
+def _revised(evaluation: dict, total: int, proof: int, next_step: int) -> dict:
+    """A revised card evaluation with changes to its total and questions."""
+    moves = {"proof": proof, "next_step": next_step}
+    return {
+        **evaluation,
+        "id": evaluation["id"] + "_rev",
+        "total": evaluation["total"] + total,
+        "low": evaluation["low"] + total,
+        "high": evaluation["high"] + total,
+        "criteria": [
+            {
+                **c,
+                "score": c["score"] + moves[c["criterion_id"]],
+                "low": c["low"] + moves[c["criterion_id"]],
+                "high": c["high"] + moves[c["criterion_id"]],
+            }
+            for c in evaluation["criteria"]
+        ],
+    }
+
+
+for _path, _body in list(API.items()):
+    if _path.startswith("/api/projects/proj_demo"):
+        API[_path.replace("proj_demo", "proj_loop", 1)] = _as_loop_project(_body)
+
+# The demo card's history: the finished run above, and an earlier one graded with the card's first wording, so the
+# A separate live run keeps the history fixture's failed state intact.
+_demo_run = API["/api/projects/proj_demo/score-runs/run_demo"]
+API["/api/projects/proj_demo/score-runs/run_active"] = {
+    **_demo_run,
+    "id": "run_active",
+    "job": {**_demo_run["job"], "state": "running", "stage": "Scoring the page", "error": None, "done": 1, "total": 3},
+}
+
+# History tab shows a score, a failed run and the mark for an earlier version.
+API["/api/projects/proj_demo/score-runs?scorecard=card_demo"] = [
+    {k: v for k, v in API["/api/projects/proj_demo/score-runs/run_done"].items() if k not in ("evaluations", "capture")},
+    {
+        **{
+            k: v
+            for k, v in API["/api/projects/proj_demo/score-runs/run_demo"].items()
+            if k not in ("evaluations", "capture")
+        },
+        "url": "https://acme.example/pricing",
+        "scorecard_ids": ["card_demo_v0"],
+        "cards": [{**_ENTRY, "card_id": "card_demo_v0"}],
+        "created_at": "2026-03-05T09:00:00Z",
+    },
+]
+
+_BASELINE = {**_as_loop_project(API["/api/projects/proj_demo/score-runs/run_done"]), "id": "run_base"}
+(_before,) = _BASELINE["evaluations"]
+_REVISION = {
+    **_BASELINE,
+    "id": "run_rev",
+    "created_at": "2026-03-10T09:00:00Z",
+    "cards": [{**_BASELINE["cards"][0], "score": 84, "low": 79, "high": 88}],
+    "evaluations": [_revised(_before, 13, 13, 5)],
+}
+API["/api/projects/proj_loop/score-runs/run_base"] = _BASELINE
+API["/api/projects/proj_loop/score-runs/run_rev"] = _REVISION
+API["/api/projects/proj_loop/score-runs"] = [
+    {k: v for k, v in run.items() if k not in ("capture", "evaluations")} for run in (_REVISION, _BASELINE)
+]
+API["/api/projects/proj_loop/loops"] = [
+    {"id": "loop_demo", "goal": "Make the proof land for store owners", "baseline": "run_base", "outcome": None}
+]
+
+
+# Content optimization: the ready-made formats are the app's own, so the wizard's first step is reviewed as it
+# ships; then one finished optimization of a hero, whose best candidate beat the founder's version.
+from personascore.optimizer.backend.templates import TEMPLATES  # noqa: E402  # after the fixtures it joins
+
+API["/api/projects/proj_demo/formats/templates"] = [t.model_dump(mode="json") for t in TEMPLATES]
+API["/api/projects/proj_demo/formats"] = []
+_HERO = next(t for t in API["/api/projects/proj_demo/formats/templates"] if t["id"] == "hero")
+
+
+def _grading(check: int, total: int, proof: int, relevance: int) -> dict:
+    """One grading of a hero in one check, on the fixture card's two questions."""
+    card = API["/api/projects/proj_demo/scorecards/card_demo"]
+    said = [
+        (proof, "It promises a quick setup but shows nothing that backs it.", "Add one figure a shop owner would trust."),
+        (relevance, "The button asks for a look, not a commitment.", "Say what the shop owner sees first."),
+    ]
+    return {
+        "card_id": "card_demo",
+        "check": check,
+        "total": total,
+        "questions": [
+            {"criterion_id": c["id"], "question": c["question"], "score": score, "noticed": noticed, "improvement": better}
+            for c, (score, noticed, better) in zip(card["criteria"], said, strict=True)
+        ],
+    }
+
+
+def _candidate(n: int, origin: str, round_: int, idea: str, words: tuple[str, str], *, scores: list[int]) -> dict:
+    """A hero candidate, its headline and subheadline in `words`, judged once for each score given."""
+    headline, sub = words
+    return {
+        "id": f"cand_{n}",
+        "round": round_,
+        "origin": origin,
+        "parent_ids": [],
+        "idea": idea,
+        "content": {"headline": headline, "subheadline": sub, "button_label": "See a sample report"},
+        "score": sum(scores) / len(scores),
+        "low": min(scores),
+        "high": max(scores),
+        "checks": len(scores),
+        "gradings": [_grading(i, total, total - 6, total + 6) for i, total in enumerate(scores, start=1)],
+    }
+
+
+_OPTIMIZATION = {
+    "id": "opt_demo",
+    "project_id": "proj_demo",
+    "name": "Home page hero",
+    "goal": "Make a shop owner who has never heard of us read on.",
+    "format_name": "Hero",
+    "size": "quick",
+    "rounds": 2,
+    "rounds_done": 2,
+    "checked": True,
+    "scorecards": [{"card_id": "card_demo", "name": "First impression"}],
+    "best_id": "cand_1",
+    "best_score": 76,
+    "starting_id": "cand_4",
+    "created_at": "2026-03-11T09:00:00Z",
+    "job": {
+        "id": "job_opt",
+        "state": "done",
+        "error": None,
+        "stage": "",
+        "done": 13,
+        "total": 13,
+        "cost_usd": 0.02,
+        "started_at": "2026-03-11T09:00:05Z",
+        "finished_at": "2026-03-11T09:03:40Z",
+    },
+}
+API["/api/projects/proj_demo/optimizations"] = [_OPTIMIZATION]
+API["/api/projects/proj_demo/optimizations/opt_demo"] = {
+    **_OPTIMIZATION,
+    "fields": _HERO["fields"],
+    "outcome": "better",
+    "candidates": [
+        _candidate(
+            1,
+            "refined",
+            2,
+            "Leads with the morning habit",
+            (
+                "Know your shop's numbers by nine",
+                "Yesterday's sales, stock and margins in one page, ready when you open up.",
+            ),
+            scores=[78, 74],
+        ),
+        _candidate(
+            2,
+            "fresh",
+            1,
+            "Leads with the cost of guessing",
+            ("Stop guessing what sold", "See what moved, what sat and what it earned you, without a spreadsheet."),
+            scores=[70, 66],
+        ),
+        _candidate(
+            3,
+            "fresh",
+            1,
+            "Leads with the setup time",
+            ("Set up in an afternoon", "Connect your till once and the dashboards fill themselves in."),
+            scores=[58],
+        ),
+        _candidate(
+            4, "starting", 0, "Your version", ("Analytics for shops", "Dashboards for your business."), scores=[44, 48]
+        ),
+    ],
+}
+
+
+POSTS: dict[str, object] = {
+    "/api/orgs/org_demo/api-keys": {
+        "key": {
+            "id": "key_deploy",
+            "org_id": "org_demo",
+            "project_id": None,
+            "name": "Deploy bot",
+            "grants": ["read"],
+            "created_by": "Ada",
+            "created_at": "2026-03-09T10:00:00Z",
+            "expires_at": "2026-06-07T10:00:00Z",
+            "last_used_at": None,
+        },
+        "secret": "psk_demo_0123456789abcdefghijklmnopqrstuv",
+    },
+}
+"""Answers to the forms a scene's steps submit, by API path."""
+
+
+def _at(path: str) -> Callable[[str], bool]:
+    """Matches a fixture API request for `path` whatever its query, such as billing's `?purchase=`."""
+    return lambda url: urlsplit(url).hostname == "pscore.test" and urlsplit(url).path == path
+
+
+def _failing(status: int) -> Callable[[Route], None]:
+    """A route handler that answers every request with `status` and a server's plain error detail."""
+    return lambda route: route.fulfill(status=status, json={"detail": "The service is unavailable."})
+
+
+def stage(page: Page, scene: Scene) -> None:
+    """Put the page in the scene's state: fail its listed reads, then, once open, take its steps in order."""
+    for path, status in scene.fail.items():
+        # A page's own route wins over the context's fixtures, so only this scene sees the failure.
+        page.route(_at(path), _failing(status))
+    page.goto("https://pscore.test" + scene.path)
+    for step in scene.steps:
+        # Each locator waits for its target, so a step runs as soon as the screen can take it.
+        if step.verb == "fill":
+            page.get_by_label(step.name, exact=True).fill(step.text or "")
+        elif step.verb == "press":
+            page.get_by_role("button", name=step.name, exact=True).first.click()
+        else:
+            # A select's button is named by its label and its value, so it is found by the label alone.
+            page.get_by_label(step.name).first.click()
+            page.get_by_role("option", name=step.text, exact=True).click()
+
+
+def serve(route: Route, build: Path) -> None:
+    """Serve fixture reads, the scoring price shown on entry, and isolated build assets."""
+    url = urlsplit(route.request.url)
+    if (
+        url.hostname == "pscore.test"
+        and url.path == "/api/projects/proj_demo/billing/quote"
+        and route.request.method == "POST"
+    ):
+        terms = route.request.post_data_json
+        cards = len(terms.get("scorecard_ids", []))
+        standard = 2 * cards
+        premium = 6 * cards
+        route.fulfill(
+            json={
+                "id": "quote_demo",
+                "org_id": "org_demo",
+                "standard_scores": standard,
+                "premium_scores": premium,
+                "maximum": premium if terms["tier"] == "premium" else standard,
+                "shortfall": 0,
+            }
+        )
+    elif url.hostname == "pscore.test" and route.request.method == "POST" and url.path in POSTS:
+        # The answer to a form the audit fills in, such as the key issued in the api-keys--issued scene.
+        route.fulfill(json=POSTS[url.path])
+    elif url.hostname != "pscore.test" or route.request.method != "GET":
+        route.abort()
+    elif url.query and f"{url.path}?{url.query}" in API:
+        # A fixture for one query of a list, such as one scorecard's runs, before the list's own.
+        route.fulfill(json=API[f"{url.path}?{url.query}"])
+    elif url.path == "/api/me" and urlsplit(route.request.frame.url).path == "/agent-consent":
+        # This fixture authorizes a real workspace owner, independently of the inventory scenes.
+        owner = {**API["/api/me"]["orgs"][0], "manage_api_keys": True}
+        route.fulfill(json={"orgs": [owner]})
+    elif url.path in API:
+        route.fulfill(json=API[url.path])
+    elif route.request.is_navigation_request():
+        route.fulfill(path=build / "index.html", content_type="text/html")
+    else:
+        asset = (build / url.path.lstrip("/")).resolve()
+        if asset.is_relative_to(build) and asset.is_file():
+            route.fulfill(path=asset)
+        else:
+            route.fulfill(status=404)
+
+
+def inspect(page: Page, scene: str, broken: set[tuple[str, str]]) -> tuple[dict[str, int | str], list[str]]:
+    """Measure the page gutter and background, check for overflow, run axe, and check the visual system's rules.
+
+    Records in `broken` each allowable design rule the scene broke, so the audit can report allowances that are no
+    longer needed once every scene has rendered.
+    """
+    page.evaluate("document.fonts.ready")
+    # A screen without its frame is reported by the design rules below; measure the body so the audit goes on.
+    frame = ".page" if page.locator(".page").count() else "body"
+    metrics = page.locator(frame).first.evaluate("""el => ({
+      left: Math.round(el.getBoundingClientRect().left), width: Math.round(el.getBoundingClientRect().width),
+      background: getComputedStyle(document.body).backgroundColor,
+      overflow: document.documentElement.scrollWidth - innerWidth
+    })""")
+    page.add_script_tag(path=ROOT / "node_modules/axe-core/axe.min.js")
+    findings = page.evaluate("""async () => (await axe.run(document, {
+      runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}
+    })).violations.flatMap(v => v.nodes.map(n => v.id + ' ' + n.target.join(' ')))""")
+    measured = page.evaluate(COUNT_SCRIPT)
+    counts = ScreenCounts(
+        primary_actions=measured["primary_actions"],
+        featured_surfaces=measured["featured_surfaces"],
+        bare_content=tuple(measured["bare_content"]),
+        wide_controls=tuple(measured["wide_controls"]),
+        header_controls=tuple(HeaderControl(**control) for control in measured["header_controls"]),
+        framed=measured["framed"],
+        titled=measured["titled"],
+    )
+    broken.update((scene, rule) for rule in broken_rules(counts))
+    findings.extend(design_findings(counts, ALLOWANCES.get(scene, frozenset())))
+    return metrics, findings
+
+
+# Two kinds of change, because rendering noise and a real restyle differ in shape, not only in size.
+# A pixel changed strongly when a colour channel moves by more than CHANNEL_TOLERANCE: new or moved content. A
+# few may be noise, so a capture fails only when more than MAX_CHANGED of its pixels did.
+CHANNEL_TOLERANCE = 32
+MAX_CHANGED = 0.001
+# A pixel changed faintly when a channel moves by more than FAINT_TOLERANCE but not CHANNEL_TOLERANCE: a shift
+# between neighbouring shades. Anti-aliasing of light text on a dark ground does this to scattered glyph pixels
+# from one run to the next, well under 1% of a screen; a swapped background does it to most of the screen. So a
+# capture fails when more than MAX_FAINT of its pixels changed faintly. FAINT_TOLERANCE must stay below the
+# smallest channel gap between two background tokens (8, `selected` against `tint`; snapshots_test.py checks
+# it): with one tolerance of 32, Findings once moved from white to a grey background without failing.
+FAINT_TOLERANCE = 6
+MAX_FAINT = 0.02
+
+
+_COMPARE = """async ([a, b, strong, faint]) => {
+  const load = (src) => new Promise((ok, fail) => {
+    const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src;
+  });
+  const [x, y] = await Promise.all([load(a), load(b)]);
+  if (x.width !== y.width || x.height !== y.height)
+    return {same_size: false, changed: x.width * x.height, faint: 0, total: x.width * x.height, diff: null};
+  const c = document.createElement("canvas"); c.width = x.width; c.height = x.height;
+  const g = c.getContext("2d");
+  g.drawImage(x, 0, 0); const p = g.getImageData(0, 0, c.width, c.height);
+  g.drawImage(y, 0, 0); const q = g.getImageData(0, 0, c.width, c.height);
+  const out = g.createImageData(c.width, c.height);
+  const w = c.width, h = c.height;
+  const close = (a, ai, b, bi, tol) => Math.max(
+    Math.abs(a[ai] - b[bi]), Math.abs(a[ai+1] - b[bi+1]), Math.abs(a[ai+2] - b[bi+2])) <= tol;
+  // A glyph edge that moved by under a pixel is rendering noise: the pixel only counts as changed when nothing
+  // within one pixel of it in the other image matches it, either way round.
+  const near = (a, b, x, y, tol) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && close(a, (y * w + x) * 4, b, (ny * w + nx) * 4, tol)) return true;
+    }
+    return false;
+  };
+  const moved = (i, x, y, tol) =>
+    !close(p.data, i, q.data, i, tol) && (!near(p.data, q.data, x, y, tol) || !near(q.data, p.data, x, y, tol));
+  let changed = 0, faintly = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    // Faint is tested only when strong is not: a strong change is also faint, and counts once.
+    const isStrong = moved(i, x, y, strong);
+    const isFaint = !isStrong && moved(i, x, y, faint);
+    const v = 255 - (255 - q.data[i]) * 0.15;
+    if (isStrong) changed++;
+    if (isFaint) faintly++;
+    const [r, gr, bl] = isStrong ? [220, 0, 0] : isFaint ? [240, 150, 0] : [v, v, v];
+    out.data[i] = r; out.data[i+1] = gr; out.data[i+2] = bl; out.data[i+3] = 255;
+  }
+  g.putImageData(out, 0, 0);
+  return {same_size: true, changed, faint: faintly, total: c.width * c.height, diff: c.toDataURL("image/png")};
+}"""
+
+
+def matches(page: Page, expected: Path, image: bytes) -> bool:
+    """Use the upstream two-threshold pixel comparison to tolerate antialiasing noise."""
+    if not expected.exists():
+        return False
+    reference = expected.read_bytes()
+    if reference == image:
+        return True
+    urls = ["data:image/png;base64," + base64.b64encode(png).decode() for png in (reference, image)]
+    result = page.evaluate(_COMPARE, [*urls, CHANNEL_TOLERANCE, FAINT_TOLERANCE])
+    if (
+        result["same_size"]
+        and result["changed"] <= result["total"] * MAX_CHANGED
+        and result["faint"] <= result["total"] * MAX_FAINT
+    ):
+        return True
+    folder = ROOT / ".local/ui-diffs"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / expected.name).write_bytes(image)
+    if result["diff"]:
+        (folder / f"{expected.stem}.diff.png").write_bytes(base64.b64decode(result["diff"].split(",", 1)[1]))
+    return False
+
+
+def layout_path(scene: str) -> Path:
+    """The scene's landmark reference, beside its screenshots and shared by both themes."""
+    return REFERENCES / f"{scene}.layout.json"
+
+
+def layout_findings(scene: str, width: int, marks: list[Landmark]) -> list[str]:
+    """How the landmarks differ from the scene's reference at this width, as audit lines; a missing one is a line."""
+    stored = read_layout(layout_path(scene))
+    if stored is None or width not in stored:
+        return [f"no layout reference at {width}px; run `pscore ui snapshot --update` and review it"]
+    changes = landmark_changes(stored[width], marks)
+    if not changes:
+        return []
+    # A long list means one cause, such as a taller header, shifted everything; the first few name it.
+    shown = "; ".join(changes[:5]) + (f"; and {len(changes) - 5} more" if len(changes) > 5 else "")
+    return [f"layout changed: {shown}"]
+
+
+def save_for_review(expected: Path, image: bytes) -> None:
+    """Keep a capture whose pixels or landmarks changed in .local/ui-diffs, for the person reviewing the change."""
+    folder = ROOT / ".local/ui-diffs"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / expected.name).write_bytes(image)
+
+
+def hold_loading_scene(page: Page, name: str) -> None:
+    """Delay only the selected data read until after its browser checks and capture."""
+    # Hold the data response until the loading scene has been inspected and photographed.
+    root = "https://pscore.test/api"
+    if "--loading" in name:
+        endpoints = (
+            [f"{root}/projects/proj_demo/personas/per_demo"]
+            if name == "persona--loading"
+            else [
+                f"{root}/projects/proj_demo/personas",
+                f"{root}/projects/proj_demo/committees",
+                f"{root}/persona-directory",
+            ]
+        )
+        page.add_init_script(f"""(() => {{
+          const fetch = window.fetch.bind(window);
+          const release = new Promise(resolve => {{ window.releaseFixture = resolve; }});
+          window.fetch = async (input, init) => {{
+            if ({json.dumps(endpoints)}.includes(new URL(input.url ?? input, location.href).href)) await release;
+            return fetch(input, init);
+          }};
+        }})()""")
+        view = "list" if name.endswith("-list") else "grid"
+        page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
+
+
+def capture(
+    page: Page,
+    scene: str,
+    label: str,
+    width: int,
+    *,
+    snapshots: bool,
+    update: bool,
+    review_dir: Path | None,
+    layouts: dict[str, dict[int, list[Landmark]]],
+) -> list[str]:
+    """Photograph the scene and compare its pixels and landmarks with the references, or record them on update.
+
+    Returns the audit lines for a screenshot that differs or landmarks that moved. With only `review_dir` (a design
+    review without --snapshots) a changed capture is kept for review and nothing fails.
+    """
+    expected = REFERENCES / f"{label}.png"
+    image = page.screenshot(animations="disabled")
+    marks = [Landmark(**mark) for mark in page.evaluate(LANDMARK_SCRIPT)]
+    if update:
+        expected.parent.mkdir(exist_ok=True)
+        expected.write_bytes(image)
+        layouts.setdefault(scene, {}).setdefault(width, marks)
+        return []
+    pixels = matches(page, expected, image)
+    moved = layout_findings(scene, width, marks)
+    if not pixels or moved:
+        save_for_review(expected, image)
+        if review_dir:
+            (review_dir / expected.name).write_bytes(image)
+    if not snapshots:
+        return []
+    return ([f"{label}: screenshot differs from {expected}"] if not pixels else []) + [
+        f"{label}: {finding}" for finding in moved
+    ]
+
+
+def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, review_dir: Path | None = None) -> list[str]:
+    """Compare screens within each viewport and theme, waiting for loaded content before measurement."""
+    failures: list[str] = []
+    broken: set[tuple[str, str]] = set()
+    # Each scene's landmarks by width: recorded from the first theme on --update, else compared with the reference.
+    layouts: dict[str, dict[int, list[Landmark]]] = {}
+    for width in (390, 1440):
+        for theme in ("light", "dark"):
+            context = browser.new_context(
+                viewport={"width": width, "height": 920},
+                reduced_motion="reduce",
+                locale="en-US",
+                timezone_id="UTC",
+                service_workers="block",
+            )
+            context.add_init_script(f"localStorage.setItem('personascore-theme','{theme}')")
+            context.route("**/*", lambda route: serve(route, build))
+            reference = None
+            for scene in SCENES:
+                name = scene.name
+                page = context.new_page()
+                label = f"{name}-{theme}-{width}"
+                hold_loading_scene(page, name)
+                stage(page, scene)
+                page.get_by_text(scene.ready, exact=True).first.wait_for()
+                metrics, violations = inspect(page, name, broken)
+                failures.extend(f"{label}: {issue}" for issue in violations)
+                if metrics["overflow"] or (reference and reference != metrics):
+                    failures.append(f"{label}: layout {metrics}, expected same geometry as {reference} and no overflow")
+                reference = metrics
+                if snapshots or review_dir:
+                    failures.extend(
+                        capture(
+                            page,
+                            name,
+                            label,
+                            width,
+                            snapshots=snapshots,
+                            update=update,
+                            review_dir=review_dir,
+                            layouts=layouts,
+                        )
+                    )
+                if "--loading" in name:
+                    heading = page.get_by_role("heading", level=1).first
+                    before = heading.bounding_box()
+                    page.evaluate("window.releaseFixture()")
+                    page.locator("[data-skeleton-layout]").first.wait_for(state="hidden")
+                    if name.startswith("personas--") and heading.bounding_box() != before:
+                        failures.append(f"{label}: roster heading moved as its data arrived")
+                page.close()
+            context.close()
+    for name, by_width in layouts.items():
+        write_layout(layout_path(name), by_width)
+    failures.extend(stale_allowances(broken))
+    return failures
+
+
+def main() -> int:
+    """Print every screen failure before returning a failing status."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path)
+    parser.add_argument("--snapshots", action="store_true")
+    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--review-dir", type=Path)
+    args = parser.parse_args()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        failures = review(
+            browser, args.build.resolve(), snapshots=args.snapshots, update=args.update, review_dir=args.review_dir
+        )
+        browser.close()
+    for failure in failures:
+        print(failure)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

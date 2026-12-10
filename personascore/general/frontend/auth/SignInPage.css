@@ -1,0 +1,34 @@
+/*
+ * The sign-in page, outside the app's Shell (no sidebar before sign-in): one narrow column in the optical centre of
+ * an empty page. Every value is a token; the column width is in rem so it follows
+ * the reader's font size.
+ */
+.signin { min-height: 100vh; display: grid; justify-items: center; padding: var(--ps-space-6) var(--ps-space-2); }
+
+/* Sits a little above true centre (the bottom padding is larger), where a centred block looks centred to the eye. */
+.signin-form { align-self: center; display: grid; justify-items: center; width: 100%; max-width: 20rem; gap: var(--ps-space-md); text-align: center; }
+.signin-form h1 { margin: 0 0 var(--ps-space-4); font-size: var(--ps-text-lg); line-height: var(--ps-leading-lg); font-weight: 600; letter-spacing: var(--ps-tracking-heading); }
+.signin-btn { width: 100%; padding: var(--ps-space-1-5) var(--ps-space-2); gap: var(--ps-space-1-5); }
+/* The providers stack as equal full-width buttons, close enough together to read as one choice. */
+.signin-providers { display: grid; gap: var(--ps-space-1-5); width: 100%; }
+/* Each provider's mark on its own white tile: Google and Microsoft both ask for a white ground behind their marks
+   when the button is coloured, and on a white secondary button the tile simply disappears. */
+.signin-logo { display: grid; place-items: center; width: var(--ps-space-3); height: var(--ps-space-3); background: var(--ps-neutral-0); border-radius: var(--ps-radius-control); flex: none; }
+.signin-form .form-error { margin-top: var(--ps-space-2); justify-self: stretch; text-align: left; }
+.signin-secure { margin: var(--ps-space-3) 0 0; display: inline-flex; align-items: center; gap: var(--ps-space-1); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); color: var(--ps-text-faint); }
+.signin-lock { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/*
+ * One soft entrance: the column fades in and rises a few pixels. Only
+ * opacity and transform move, so the browser animates without layout. The starting state lives inside this query,
+ * so anyone who asks for reduced motion gets the finished page at once.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .signin-form { animation: signin-in var(--ps-duration-entrance) var(--ps-ease-out) var(--ps-duration-quick) both; }
+    .signin-logo { transition: transform var(--ps-duration-slow) var(--ps-ease-out); }
+  .signin-btn[data-hovered] .signin-logo { transform: scale(1.08); }
+}
+@keyframes signin-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Align labels and validation with the email fields, while the surrounding panel centres its heading. */
+.signin-email { width: 100%; text-align: left; }

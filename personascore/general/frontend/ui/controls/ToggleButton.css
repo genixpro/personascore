@@ -1,0 +1,8 @@
+/* Segmented choices: pills; the chosen one takes the selection fill with an ink frame and weight, so it never
+   competes with the screen's Night primary action. */
+.segmented { display: flex; flex-wrap: wrap; gap: var(--ps-space-xs); }
+.seg { border: 1px solid var(--ps-control-border); background: var(--ps-raised); color: var(--ps-ink); border-radius: var(--ps-radius-pill); padding: var(--ps-space-2xs) var(--ps-space-sm); cursor: pointer; font-weight: 500; }
+.seg[data-hovered] { border-color: var(--ps-ink); }
+/* React Aria sets data-selected on the chosen option (aria-checked inside a group, aria-pressed alone). */
+.seg[data-selected] { background: var(--ps-selected); border-color: var(--ps-ink); color: var(--ps-ink); font-weight: 600; }
+.seg[data-disabled] { opacity: .5; cursor: not-allowed; }

@@ -1,0 +1,40 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
+    {"kind": "link", "name": "Scoring", "x": 16, "y": 74, "width": 48, "height": 18},
+    {"kind": "link", "name": "First impression", "x": 77, "y": 74, "width": 101, "height": 18},
+    {"kind": "heading", "name": "acme.example", "x": 16, "y": 127, "width": 358, "height": 38},
+    {"kind": "button", "name": "Print scorecard", "x": 16, "y": 269, "width": 137, "height": 39},
+    {"kind": "link", "name": "Start a loop", "x": 161, "y": 269, "width": 111, "height": 39},
+    {"kind": "heading", "name": "Scorecard", "x": 34, "y": 358, "width": 322, "height": 34},
+    {"kind": "heading", "name": "First impression 71 grade C\u2212 Range 66\u201375", "x": 34, "y": 536, "width": 322, "height": 52},
+    {"kind": "button", "name": "First impression 71 grade C\u2212 Range 66\u201375", "x": 34, "y": 536, "width": 322, "height": 52},
+    {"kind": "link", "name": "View scorecard used \u00b7 version 1", "x": 58, "y": 604, "width": 298, "height": 20},
+    {"kind": "button", "name": "Open capture at page 3", "x": 211, "y": 868, "width": 92, "height": 20}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
+    {"kind": "button", "name": "Print scorecard", "x": 1160, "y": 32, "width": 137, "height": 39},
+    {"kind": "link", "name": "Start a loop", "x": 1305, "y": 32, "width": 111, "height": 39},
+    {"kind": "link", "name": "Scoring", "x": 264, "y": 33, "width": 48, "height": 18},
+    {"kind": "link", "name": "First impression", "x": 325, "y": 33, "width": 101, "height": 18},
+    {"kind": "heading", "name": "acme.example", "x": 264, "y": 86, "width": 440, "height": 38},
+    {"kind": "button", "name": "Acme Analytics, switch project", "x": 12, "y": 96, "width": 215, "height": 36},
+    {"kind": "link", "name": "Overview", "x": 33, "y": 140, "width": 194, "height": 32},
+    {"kind": "link", "name": "Personas", "x": 33, "y": 174, "width": 194, "height": 32},
+    {"kind": "link", "name": "Scoring", "x": 33, "y": 208, "width": 194, "height": 32},
+    {"kind": "heading", "name": "Scorecard", "x": 298, "y": 210, "width": 1084, "height": 34},
+    {"kind": "link", "name": "Improve", "x": 33, "y": 242, "width": 194, "height": 32},
+    {"kind": "link", "name": "Team", "x": 12, "y": 331, "width": 215, "height": 32},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 365, "width": 215, "height": 32},
+    {"kind": "heading", "name": "First impression 71 grade C\u2212 Range 66\u201375", "x": 298, "y": 368, "width": 1084, "height": 52},
+    {"kind": "button", "name": "First impression 71 grade C\u2212 Range 66\u201375", "x": 298, "y": 368, "width": 1084, "height": 52},
+    {"kind": "link", "name": "View scorecard used \u00b7 version 1", "x": 322, "y": 436, "width": 1060, "height": 20},
+    {"kind": "button", "name": "Open capture at page 3", "x": 475, "y": 596, "width": 92, "height": 20},
+    {"kind": "button", "name": "Open capture at page 1", "x": 471, "y": 748, "width": 92, "height": 20},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32},
+    {"kind": "heading", "name": "Capture", "x": 264, "y": 916, "width": 81, "height": 28},
+    {"kind": "button", "name": "Open capture", "x": 1310, "y": 916, "width": 106, "height": 28}
+  ]
+}

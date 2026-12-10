@@ -1,0 +1,222 @@
+[project]
+name = "personascore"
+version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
+description = "Persona Score: researched customer personas that score websites, critique copy and rank features"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aiofiles>=25.1.0",
+    "aiohttp>=3.13",
+    "anthropic[vertex]>=1.0",
+    "fastapi>=0.115",
+    "gcloud-aio-storage>=9.6.5",
+    "google-auth>=2.35",
+    "google-cloud-run>=0.16.3",
+    "google-cloud-tasks>=2.26.0",
+    "google-genai>=3.6.1",
+    "httpx>=0.29.0",
+    "mcp>=2.3.0",
+    "pillow>=13.0.0",
+    "pydantic>=2.9",
+    "pydantic-ai-slim[anthropic,openai]>=2.77",
+    "pydantic-settings>=2.6",
+    "pymongo>=4.10",
+    "stripe>=17.1.0",
+    "trafilatura>=2.4.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[dependency-groups]
+# The capture service installs this group alone. Local development exercises both runtimes.
+capture = [
+    "aiohttp>=3.13",
+    "fastapi>=0.115",
+    "google-auth[requests]>=2.35",
+    "httpx>=0.29.0",
+    "playwright>=1.65.3",
+    "trafilatura>=2.4.0",
+    "uvicorn[standard]>=0.32",
+]
+dev = [
+    {include-group = "capture"},
+    "basedpyright>=1.30",
+    "deptry>=0.25.1",
+    "detect-secrets>=1.5",
+    "pip-audit>=2.10.1",
+    "pypdf>=7.3.1",
+    "pytest>=8.3",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0.4",
+    "radon>=6.0.1",
+    "ruff>=0.8",
+    "typer>=0.29.3",
+    "vulture>=2.16",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["personascore"]
+# Only the Python backend ships: not the web app, the developer CLI or the tests.
+exclude = [
+    "personascore/*/frontend",
+    "personascore/general/developer_cli",
+    "*_test.py",
+    "*_testing.py",
+    "conftest.py",
+]
+
+# The public developer reference serves this generated stylesheet from its canonical package path.
+[tool.hatch.build.targets.wheel.force-include]
+"personascore/general/frontend/styles/tokens.css" = "personascore/general/frontend/styles/tokens.css"
+
+[tool.pytest.ini_options]
+# Tests live beside the code they test: <module>_test.py next to <module>.py.
+testpaths = ["personascore", "ops"]
+python_files = ["*_test.py"]
+# --strict-markers: a mark that test-tags.toml does not define is an error, not a silent new tag. The markers
+# themselves are registered from test-tags.toml by personascore/conftest.py.
+addopts = "-q --strict-markers --ignore=personascore/general/developer_cli"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    # trafilatura imports urllib3's optional SOCKS support, which warns that PySocks is absent. We use neither.
+    "ignore:SOCKS support in urllib3:Warning",
+]
+
+[tool.ruff]
+line-length = 125
+target-version = "py313"
+# The developer CLI is its own project with its own ruff settings; docs hold no app code.
+extend-exclude = ["personascore/general/developer_cli", "docs"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "C4", "C90", "SIM", "RET", "PTH", "RUF", "D", "ASYNC", "S", "T20", "TID",
+    "ANN", "ARG", "DTZ", "PERF", "PIE", "PL", "PT", "A", "TC", "SLF", "LOG", "G", "ISC", "FLY", "FURB",
+]
+ignore = [
+    "B008",    # FastAPI dependencies are declared as argument defaults
+    "D105",    # magic methods need no docstring
+    "D107",    # __init__ is documented on the class
+    "PLR0913", # route handlers and pipeline steps take many parameters by design
+    "PLR2004", # small literal numbers read better inline
+    "PLR0911", "PLR0912", "PLR0915", # mccabe (C901) is the one complexity limit; these counters duplicate it
+    "TC001", "TC002", "TC003", # Pydantic and FastAPI need annotations at run time
+    "ISC001",  # conflicts with the formatter
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pymongo".msg = "Only repositories in personascore/general/backend/store/ touch MongoDB (AGENTS.md, Data access)."
+"motor".msg = "Only repositories in personascore/general/backend/store/ touch MongoDB (AGENTS.md, Data access)."
+
+[tool.ruff.lint.per-file-ignores]
+# Repositories are where the database driver belongs.
+"personascore/general/backend/store/**" = ["TID251"]
+"personascore/general/backend/work/leases.py" = ["TID251"]
+"personascore/general/backend/events/{log,hub}.py" = ["TID251"]
+# Tests assert, poke at internals and need no docstrings beyond the module's and each test's own.
+"**/{*_test,*_testing,conftest}.py" = ["S101", "PT018", "D100", "D101", "D102", "D103", "D104", "ANN", "PLR", "S105", "S106", "S108", "SLF001", "ARG", "PLC0415", "TID251", "E501"]
+
+# Type checking for the app backend (`pscore lint`, `pscore check`).
+[tool.basedpyright]
+include = ["personascore"]
+exclude = ["personascore/general/developer_cli", "personascore/*/frontend", "**/node_modules", "**/__pycache__"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+
+# Architecture layers, bottom first. A file may import its own layer or any layer below, never above; peers in an
+# `independent` layer may not import each other. The longest matching path places a file. Tests are exempt.
+# `pscore lint` enforces it for Python imports and for the web app's `@/...` imports.
+[[tool.pscore.boundaries.layer]]
+name = "ontology"
+paths = ["personascore/ontology"]
+
+# The shared infrastructure every module builds on: settings, the store, queues, events, the model client, tenancy
+# (sign-in and the org and project scopes), the API's base response shape, and in the web app the UI kit, the API
+# client, sign-in and navigation helpers.
+[[tool.pscore.boundaries.layer]]
+name = "platform"
+paths = [
+    "personascore/general/backend/billing",
+    "personascore/general/backend/config.py",
+    "personascore/general/backend/api/schemas.py",
+    "personascore/general/backend/api/public_contract.py",
+    "personascore/general/backend/api/public_references.py",
+    "personascore/general/backend/store",
+    "personascore/general/backend/work",
+    "personascore/general/backend/events",
+    "personascore/general/backend/llm",
+    "personascore/general/backend/tenancy",
+    "personascore/general/backend/web",
+    "personascore/general/frontend/ui",
+    "personascore/general/frontend/backend_api",
+    "personascore/general/frontend/auth",
+    "personascore/general/frontend/billing",
+    "personascore/general/frontend/navigation",
+    "personascore/general/frontend/styles",
+    "personascore/general/frontend/product.ts",
+]
+
+# The domain modules that do not depend on each other.
+[[tool.pscore.boundaries.layer]]
+name = "domain"
+paths = ["personascore/workspace", "personascore/personas", "personascore/sites"]
+independent = true
+
+[[tool.pscore.boundaries.layer]]
+name = "scorecards"
+paths = ["personascore/scorecards"]
+
+# Content optimization: it judges candidates with scorecards, so it sits above them.
+[[tool.pscore.boundaries.layer]]
+name = "optimizer"
+paths = ["personascore/optimizer"]
+
+[[tool.pscore.boundaries.layer]]
+name = "insights"
+paths = ["personascore/insights"]
+
+[[tool.pscore.boundaries.layer]]
+name = "sample project"
+paths = ["personascore/sample_project"]
+
+# The root that wires the modules together: the API app, the worker entry point, the app shell and the screen
+# registry.
+[[tool.pscore.boundaries.layer]]
+name = "wiring"
+paths = ["personascore/general", "personascore/general/frontend/navigation/registry.ts"]
+
+[tool.coverage.run]
+omit = ["*/developer_cli/*", "*_test.py", "*_testing.py", "*/conftest.py"]
+
+[tool.vulture]
+paths = ["personascore"]
+exclude = ["*/developer_cli/*", "*/frontend/*", "*/node_modules/*", "*/.venv/*"]
+min_confidence = 60
+ignore_decorators = ["@router.*", "@app.*", "@pytest.fixture", "@field_validator", "@model_validator", "@work.task"]
+ignore_names = ["model_config", "pytest_*"]
+
+[tool.deptry]
+known_first_party = ["personascore"]
+extend_exclude = ["personascore/general/developer_cli", ".*/frontend/.*", ".*/node_modules/.*", "spikes", "docs"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = ["uvicorn", "python-multipart"]
+DEP004 = ["pytest", "pytest_asyncio"]

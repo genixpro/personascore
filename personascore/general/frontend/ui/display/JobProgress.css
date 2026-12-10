@@ -1,0 +1,2 @@
+/* JobProgress: the browser's own progress bar, as wide as its panel and filled in the brand's colour. */
+.job-progress { display: block; width: 100%; accent-color: var(--ps-ink); }

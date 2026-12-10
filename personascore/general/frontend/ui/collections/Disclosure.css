@@ -1,0 +1,29 @@
+/* Disclosures: a caret that turns, or an inline text toggle. */
+/* min-width: 0 lets a disclosure inside a grid or flex row shrink below its content's width (the default
+   min-width is auto), so long content wraps instead of widening the column. The panel does the same. */
+.disclosure { min-width: 0; }
+/* The heading only adds the section to the page outline (the heading prop); it must not change the look. */
+.disclosure-heading { font-size: inherit; font-weight: inherit; margin: 0; }
+/* The whole row is the button (full width, so the title's empty space is clickable too), stripped of the
+   browser's button look so the section heading reads as text. */
+.disclosure-trigger { display: flex; align-items: baseline; gap: 2px; width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* The caret is two borders of a small square turned 45 degrees: pointing right when closed, down when
+   open. It is drawn in CSS, so it follows the text colour tokens in both themes. */
+.disclosure-caret { flex: none; width: 6px; height: 6px; margin: 0 var(--ps-space-sm) 2px 2px; border-right: 1.5px solid var(--ps-text-muted); border-bottom: 1.5px solid var(--ps-text-muted); transform: rotate(-45deg); align-self: center; transition: transform var(--ps-duration-quick) var(--ps-ease-out); }
+/* React Aria sets data-expanded on the Disclosure. The child combinator turns only this disclosure's own
+   caret, not the carets of disclosures nested in its panel. */
+.disclosure[data-expanded] > .disclosure-trigger .disclosure-caret,
+.disclosure[data-expanded] > .disclosure-heading .disclosure-caret { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure-caret { transition: none; } }
+/* The inline toggle looks like a text link, matching .btn-link (Button.css). */
+.disclosure-link { background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; cursor: pointer; font-weight: 500; font-size: inherit; }
+.disclosure-link[data-hovered] { text-decoration-thickness: 2px; }
+.disclosure-panel { min-width: 0; }
+
+/* Paper cannot be clicked, so a printed page shows every disclosure open. A closed panel keeps its content,
+   hidden by React Aria's hidden="until-found", which hides it through content-visibility as well as display.
+   The caret would point at a state the paper does not have, so it is left off. */
+@media print {
+  .disclosure-panel[hidden] { display: block !important; content-visibility: visible !important; }
+  .disclosure-caret { display: none; }
+}

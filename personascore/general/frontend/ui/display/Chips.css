@@ -1,0 +1,39 @@
+/* Chips: severity badges, tags and statuses (Chips.tsx).
+   None relies on colour alone: severity carries its word, status a glyph and a word. */
+/* Severity badges are the one place for capitals (app.css, .label). Each fill has its own text token
+   (on-high, on-medium) chosen for contrast; tokens.json checks those pairs in both themes. */
+.sev { display: inline-block; font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; letter-spacing: var(--ps-tracking-badge); text-transform: uppercase; padding: 1px var(--ps-space-xs); border-radius: var(--ps-radius-control); white-space: nowrap; }
+.sev-high { background: var(--ps-high); color: var(--ps-on-high); }
+/* Medium is a fill only, never text or decoration (tokens.json), so its word is dark ink on the fill. */
+.sev-med { background: var(--ps-medium); color: var(--ps-on-medium); }
+.sev-low { background: var(--ps-tint-strong); color: var(--ps-ink); }
+
+/* A tag is quieter than a status: a bordered chip in muted text, with the chip radius. */
+.tag { display: inline-block; font-size: var(--ps-text-xs); font-weight: 600; line-height: 1.4; padding: 1px var(--ps-space-xs); border-radius: var(--ps-radius-chip); border: 1px solid var(--ps-edge-firm); color: var(--ps-text-muted); background: var(--ps-raised); white-space: nowrap; vertical-align: middle; }
+/* Change since the last update is neutral: colour is kept for severity and the persona chips.
+   Both are ink-outlined, so they read as status rather than as muted type tags; "New" also has a tint fill. */
+.tag-new { background: var(--ps-tint-strong); border-color: var(--ps-ink); color: var(--ps-ink); }
+.tag-changed { border-color: var(--ps-ink); color: var(--ps-ink); }
+
+/* status: a glyph and a word in the status colour on its fill */
+.status { display: inline-flex; align-items: center; gap: var(--ps-space-0-5); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; padding: 1px var(--ps-space-xs); border-radius: var(--ps-radius-control); white-space: nowrap; vertical-align: middle; }
+.status-holds { color: var(--ps-holds-fg); background: var(--ps-holds-bg); }
+.status-open { color: var(--ps-open-fg); background: var(--ps-open-bg); }
+.status-not-hold { color: var(--ps-not-hold-fg); background: var(--ps-not-hold-bg); }
+.status-neutral { color: var(--ps-text-muted); background: var(--ps-tint-strong); }
+/* The status glyph is a stroked icon in currentColor, so it takes the status colour of its chip. */
+.glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.glyph-dot { fill: currentColor; stroke: none; }
+
+/* Names remain readable after the four-color palette repeats. */
+.persona-chip { display: inline-block; max-width: 100%; overflow-wrap: anywhere; white-space: normal; padding: var(--ps-space-2xs) var(--ps-space-sm); border-radius: var(--ps-radius-dot); background: var(--ps-inset); color: var(--ps-ink); font-weight: 600; }
+.persona-chip[data-color] { color: var(--ps-night); }
+.persona-chip[data-color="coral"] { background: var(--ps-coral); }
+.persona-chip[data-color="teal"] { background: var(--ps-teal); }
+.persona-chip[data-color="butter"] { background: var(--ps-butter); }
+.persona-chip[data-color="lilac"] { background: var(--ps-lilac); }
+
+.persona-chip[data-portrait] { display: inline-flex; align-items: center; gap: var(--ps-space-xs); padding-inline-start: var(--ps-space-2xs); }
+.persona-chip img { width: var(--ps-space-4); height: var(--ps-space-4); border-radius: var(--ps-radius-dot); flex: none; }
+.persona-chip[data-portrait="profile"] { background: transparent; color: var(--ps-ink); padding: 0; gap: var(--ps-space-md); }
+.persona-chip[data-portrait="profile"] img { width: var(--ps-space-12); height: var(--ps-space-12); border-radius: var(--ps-radius-card); }

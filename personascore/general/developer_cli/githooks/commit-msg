@@ -1,0 +1,49 @@
+#!/bin/sh
+# pscore commit-msg hook (installed by `pscore install`).
+# Rejects a commit whose message has a subject and no body. Our standard is that every commit explains the reason
+# for the change, what is different, how it works and where it fits in the larger work
+# (docs/engineering/practices.md, "Write commit messages that explain the change"). A hook cannot judge that, but
+# it can catch the common slip of writing a subject line and nothing else.
+#
+# Self-contained on purpose: it never calls pscore, so it behaves the same in every worktree whatever version of
+# pscore that worktree has checked out, and in shells where pscore is not on PATH.
+
+# awk prints the subject and exits 1 when the message has no body; it prints nothing and exits 0 otherwise.
+subject=$(awk '
+    # `git commit -v` appends the diff below this scissors line; nothing from there on is part of the message.
+    index($0, "# ------------------------ >8 ------------------------") == 1 { cut = 1 }
+    # Comment lines are the template guidance and the notes git adds; git removes them from an edited message.
+    cut || /^#/ { next }
+    /^[ \t]*$/ {
+        # The first blank line after the subject ends the subject paragraph; what follows is the body.
+        if (state == 1) state = 2
+        next
+    }
+    state == 0 { subject = $0; state = 1; next }
+    # A second line straight under the subject is still the subject paragraph, as git itself reads it.
+    state == 1 { next }
+    # Trailers say who took part, not what changed, so a message that ends in them alone still has no body.
+    tolower($0) ~ /^(co-authored-by|signed-off-by):/ { next }
+    { body = 1 }
+    END {
+        # An empty message is git own business: it aborts the commit with its own explanation.
+        if (body || subject == "") exit 0
+        # Autosquash commits are notes to a later `git rebase --autosquash`; the commit they fold into has the body.
+        if (subject ~ /^(fixup|squash|amend)! /) exit 0
+        print subject
+        exit 1
+    }
+' "$1") && exit 0
+
+cat >&2 <<MESSAGE
+pscore: commit rejected: the message has no body.
+
+    $subject
+
+After the subject, leave a blank line and explain the change in prose: the reason for it, what is
+different now, how it works where the diff does not show it, and where it fits in the larger piece
+of work. A mechanical commit needs only a sentence or two. A Co-Authored-By trailer is not a body.
+The outline is .gitmessage; the standard and two examples are in docs/engineering/practices.md
+("Write commit messages that explain the change").
+MESSAGE
+exit 1

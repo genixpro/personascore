@@ -1,0 +1,16 @@
+{
+  "name": "personascore-firebase-auth",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test recovery_test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "14.6.0",
+    "firebase-functions": "7.4.0"
+  }
+}

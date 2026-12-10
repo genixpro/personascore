@@ -1,0 +1,682 @@
+# pyright: strict
+"""Protocol descriptors for agent tasks served by the app's existing authorized routes."""
+
+import re
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, create_model
+
+from personascore.general.backend.api.mcp_catalog import Inputs, Operation, Success
+from personascore.general.backend.api.schemas import JobOut
+from personascore.general.backend.billing.routes import CheckoutOut, PackRequest, QuoteOut, WalletOut
+from personascore.general.backend.store.api_keys import KeyInfo
+from personascore.general.backend.store.formats import FormatContent
+from personascore.general.backend.store.loops import LoopDecision, LoopGoal
+from personascore.general.backend.store.optimizations import MAX_SCORECARDS
+from personascore.general.backend.tenancy.agent_oauth import AgentInventory
+from personascore.general.backend.tenancy.api_keys import AgentKeyCreate, KeyDeliveryOut
+from personascore.ontology.backend.enums import OptimizationSize
+from personascore.ontology.backend.sids import ScorecardRevisionSid
+from personascore.optimizer.backend.runs import OptimizationRequest
+from personascore.optimizer.backend.schemas import (
+    FormatCheckOut,
+    FormatOut,
+    FormatTemplateOut,
+    OptimizationDetailOut,
+    OptimizationOut,
+    OptimizationQuoteOut,
+    OptimizationQuoteRequest,
+)
+from personascore.personas.backend.directory import (
+    DirectoryDetail,
+    DirectoryPage,
+    ReviewItem,
+    ReviewRequest,
+    ShareRequest,
+    SharingState,
+)
+from personascore.personas.backend.schemas import CommitteeCreate, CommitteeEdit, CommitteeOut, NewPersona, PersonaOut
+from personascore.scorecards.backend.drafts import DraftRequest
+from personascore.scorecards.backend.loop_routes import LoopOut
+from personascore.scorecards.backend.schemas import (
+    ArchiveChange,
+    CardCreate,
+    CardDetail,
+    CardEdit,
+    CardListing,
+    DraftOut,
+    ScorecardRunOut,
+    TemplateOut,
+)
+from personascore.workspace.backend.team import RoleChange, TeamInvitation, TeamView, WorkspaceName
+
+_P = "/api/projects/{project_id}"
+_O = "/api/orgs/{org_id}"
+_COMMITTEES = _P + "/committees"
+_CARD = _P + "/scorecards"
+_PERSONA = _P + "/personas/{persona_id}"
+_SHARING = _PERSONA + "/sharing"
+_DIRECTORY = "/api/persona-directory"
+_TEAM = _O + "/team"
+_FORMATS = _P + "/formats"
+_OPTIMIZATIONS = _P + "/optimizations"
+
+_IDS = {
+    "org_id": "Workspace slug from get_connection.",
+    "project_id": "Project slug from get_connection or list_projects.",
+    "persona_id": "Persona ID from list_personas or get_persona.",
+    "committee_id": "Committee ID returned by list_committees.",
+    "card_id": "Scorecard ID from list_project_scorecards or list_scorecards.",
+    "job_id": "Job ID returned by start_scorecard_draft.",
+    "loop_id": "Improvement loop ID from list_improvement_loops.",
+    "format_id": "Saved format ID from list_content_formats.",
+    "optimization_id": "Optimization ID from start_content_optimization or list_content_optimizations.",
+    "key": "Directory listing ID or share link ID from Persona Score.",
+    "uid": "Member ID from get_workspace_team.",
+    "token": "Invitation code returned by get_workspace_team.",
+    "key_id": "Credential ID returned by list_api_keys.",
+    "connection": "Connection ID returned by list_agent_connections.",
+}
+
+_OPT_TERMS: dict[str, JsonValue] = {
+    "project_id": "acme-onboarding",
+    "scorecard_ids": ["scorecard:first-impression@2"],
+    "size": "quick",
+}
+_OPT_START: dict[str, JsonValue] = {
+    **_OPT_TERMS,
+    "name": "Homepage headline",
+    "goal": "Explain the product value in one sentence",
+    "request_id": "123e4567-e89b-42d3-a456-426614174000",
+    "format": {"name": "Headline", "fields": [{"kind": "text", "label": "Headline"}]},
+}
+
+
+class Records[T](BaseModel):
+    """A collection returned by an app operation."""
+
+    value: list[T] = Field(description="Records returned by this operation.")
+
+
+class AgentOptimizationQuote(OptimizationQuoteRequest):
+    """Price content generation and grading without starting a job."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [_OPT_TERMS]})
+    scorecard_ids: list[ScorecardRevisionSid] = Field(
+        min_length=1,
+        max_length=MAX_SCORECARDS,
+        description="Distinct current scorecard revision IDs from list_scorecards.",
+    )
+
+
+class AgentOptimizationQuoteOut(OptimizationQuoteOut):
+    """Optimization pricing and the terms required by the submission tool."""
+
+    scorecard_ids: list[ScorecardRevisionSid] = Field(description="Quoted revision IDs.")
+    size: OptimizationSize = Field(description="Quoted optimization size.")
+    has_starting: bool = Field(description="Whether the quoted work includes scoring the original version.")
+
+
+class AgentOptimizationStart(OptimizationRequest):
+    """Start paid optimization and optionally apply a previously obtained estimate."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [_OPT_START]})
+    request_id: str = Field(
+        pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="Generate a new UUID for a new optimization. Reuse it if you retry this operation.",
+    )
+    quote_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=64,
+        description="Optional price from quote_content_optimization. Omit to price and start in one call.",
+    )
+    scorecard_ids: list[ScorecardRevisionSid] = Field(
+        min_length=1,
+        max_length=MAX_SCORECARDS,
+        description="Current published scorecard revision IDs from list_scorecards.",
+    )
+
+
+class QuoteNewPersona(BaseModel):
+    """Price research for a persona that the agent will create in the same operation."""
+
+    request_id: UUID = Field(description="New UUID used both here and in create_researched_persona.")
+
+
+class CreateResearchedPersona(NewPersona):
+    """Create a persona and start paid research with an optional prior estimate."""
+
+    quote_id: str | None = Field(
+        None,
+        min_length=1,
+        description="Optional price from quote_new_persona_research for the same request UUID.",
+    )
+
+
+def action(
+    name: str,
+    title: str,
+    description: str,
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"],
+    path: str,
+    *,
+    output: type[BaseModel] = Success,
+    body: type[BaseModel] | None = None,
+    params: dict[str, Any] | None = None,
+    destructive: bool = False,
+    open_world: bool = False,
+    resolve_scorecards: bool = False,
+    quote_action: Literal["research"] | None = None,
+    echoed_fields: frozenset[str] = frozenset(),
+    read_only: bool = False,
+) -> Operation:
+    """Expose a specific app action without turning the route table into an executable tool."""
+    fields: dict[str, Any] = {
+        key: (str, Field(description=_IDS[key])) for key in re.findall(r"{(\w+)}", path) if key in _IDS
+    }
+    if params:
+        fields.update(params)
+    inputs = create_model(name + "_input", __base__=(body, Inputs) if body else Inputs, **fields)
+    return Operation(
+        name,
+        title,
+        description,
+        inputs,
+        method,
+        path,
+        output,
+        frozenset(body.model_fields) if body else frozenset(),
+        destructive=destructive,
+        open_world=open_world,
+        uses_app_route=True,
+        resolve_scorecards=resolve_scorecards,
+        quote_action=quote_action,
+        echoed_fields=echoed_fields,
+        read_only=read_only,
+    )
+
+
+def app_operations() -> tuple[Operation, ...]:
+    """Register project, directory and administrative workflows beyond the public REST API."""
+    return (
+        action(
+            "list_committees",
+            "List buying committees",
+            "Find the project's committees and members.",
+            "GET",
+            _COMMITTEES,
+            output=Records[CommitteeOut],
+        ),
+        action(
+            "get_committee",
+            "Read buying committee",
+            "Read a committee and its member weights.",
+            "GET",
+            _COMMITTEES + "/{committee_id}",
+            output=CommitteeOut,
+        ),
+        action(
+            "create_committee",
+            "Create buying committee",
+            "Save a named panel of project or shared personas.",
+            "POST",
+            _COMMITTEES,
+            output=CommitteeOut,
+            body=CommitteeCreate,
+        ),
+        action(
+            "update_committee",
+            "Update buying committee",
+            "Change a committee name or its members and weights.",
+            "PATCH",
+            _COMMITTEES + "/{committee_id}",
+            output=CommitteeOut,
+            body=CommitteeEdit,
+            destructive=True,
+        ),
+        action(
+            "delete_committee",
+            "Delete buying committee",
+            "Remove a committee from the project.",
+            "DELETE",
+            _COMMITTEES + "/{committee_id}",
+            destructive=True,
+        ),
+        action(
+            "quote_new_persona_research",
+            "Quote research for a new persona",
+            "Price research on a persona that does not yet exist. Use the same request ID to create it.",
+            "POST",
+            _P + "/billing/quote",
+            output=QuoteOut,
+            body=QuoteNewPersona,
+            quote_action="research",
+        ),
+        action(
+            "create_researched_persona",
+            "Create and research a persona",
+            "Save the persona and start paid research using the selected sections.",
+            "POST",
+            _P + "/personas/wizard",
+            output=PersonaOut,
+            body=CreateResearchedPersona,
+            destructive=True,
+            open_world=True,
+        ),
+        action(
+            "start_persona_portrait",
+            "Generate persona portrait",
+            "Generate a fictional character portrait and poll the job.",
+            "POST",
+            _PERSONA + "/character",
+            output=JobOut,
+        ),
+        action(
+            "get_persona_sharing",
+            "Preview persona sharing",
+            "Read the preview and its version before sharing.",
+            "GET",
+            _SHARING,
+            output=SharingState,
+        ),
+        action(
+            "share_persona",
+            "Share persona",
+            "Publish an unlisted link or submit this exact preview for directory review.",
+            "POST",
+            _SHARING + "/{action}",
+            output=SharingState,
+            body=ShareRequest,
+            params={
+                "action": (Literal["link", "submit"], Field(description="Publish a link or submit the preview for review."))
+            },
+            open_world=True,
+        ),
+        action(
+            "revoke_persona_link",
+            "Revoke persona link",
+            "Stop access through the persona's unlisted link.",
+            "DELETE",
+            _SHARING + "/link",
+            destructive=True,
+        ),
+        action(
+            "list_directory_personas",
+            "List directory personas",
+            "Find approved shared personas in Persona Score.",
+            "GET",
+            _DIRECTORY,
+            output=DirectoryPage,
+        ),
+        action(
+            "get_directory_persona",
+            "Read directory persona",
+            "Read the persona and evidence shared in the directory.",
+            "GET",
+            _DIRECTORY + "/{key}",
+            output=DirectoryDetail,
+        ),
+        action(
+            "import_directory_persona",
+            "Import directory persona",
+            "Copy a specific directory version into the project.",
+            "POST",
+            _P + "/personas/import/{key}",
+            output=PersonaOut,
+            params={
+                "version": (str, Field(description="Version read from get_directory_persona.")),
+                "request_id": (str, Field(description="Fresh UUID for this import. Reuse it on retry.")),
+            },
+        ),
+        action(
+            "list_directory_reviews",
+            "List directory reviews",
+            "Find submissions awaiting an authorized directory reviewer.",
+            "GET",
+            _DIRECTORY + "/review",
+            output=Records[ReviewItem],
+        ),
+        action(
+            "review_directory_persona",
+            "Review directory persona",
+            "Record a decision on this submitted version.",
+            "POST",
+            _DIRECTORY + "/review/{key}",
+            output=Success,
+            body=ReviewRequest,
+            destructive=True,
+        ),
+        action(
+            "list_project_scorecards",
+            "List project scorecards",
+            "Inspect current scorecards and their latest results.",
+            "GET",
+            _CARD,
+            output=Records[CardListing],
+            params={"persona": (str, Field(None, description="Optionally limit the listing to this persona ID."))},
+        ),
+        action(
+            "list_scorecard_templates",
+            "List scorecard templates",
+            "Find available starting criteria and template IDs.",
+            "GET",
+            _CARD + "/templates",
+            output=Records[TemplateOut],
+        ),
+        action(
+            "create_scorecard",
+            "Create scorecard",
+            "Create a scorecard from a template, generated draft, or supplied criteria.",
+            "POST",
+            _CARD,
+            output=CardDetail,
+            body=CardCreate,
+        ),
+        action(
+            "start_scorecard_draft",
+            "Draft scorecard criteria",
+            "Generate a proposed scorecard from a brief, persona, or committee. Poll the job and read the draft.",
+            "POST",
+            _CARD + "/drafts",
+            output=JobOut,
+            body=DraftRequest,
+        ),
+        action(
+            "get_scorecard_draft",
+            "Read scorecard draft",
+            "Read the proposed criteria after the draft job completes.",
+            "GET",
+            _CARD + "/drafts/{job_id}",
+            output=DraftOut,
+        ),
+        action(
+            "list_scorecard_runs",
+            "List runs for a scorecard",
+            "Find prior runs for this scorecard or its previous revisions.",
+            "GET",
+            _P + "/score-runs",
+            output=Records[ScorecardRunOut],
+            params={"scorecard": (str, Field(description="Scorecard ID from get_scorecard or list_project_scorecards."))},
+        ),
+        action(
+            "get_scorecard",
+            "Read scorecard",
+            "Read a scorecard and its criteria, weights, and versions.",
+            "GET",
+            _CARD + "/{card_id}",
+            output=CardDetail,
+        ),
+        action(
+            "start_scorecard_portrait",
+            "Generate scorecard portrait",
+            "Generate an avatar for a scorecard and poll the job.",
+            "POST",
+            _CARD + "/{card_id}/avatar",
+            output=JobOut,
+        ),
+        action(
+            "publish_scorecard_revision",
+            "Publish scorecard revision",
+            "Save changes as a new scorecard revision.",
+            "POST",
+            _CARD + "/{card_id}/versions",
+            output=CardDetail,
+            body=CardEdit,
+            destructive=True,
+        ),
+        action(
+            "set_scorecard_archived",
+            "Archive or restore scorecard",
+            "Set whether a scorecard is available for future runs.",
+            "POST",
+            _CARD + "/{card_id}/archive",
+            output=CardDetail,
+            body=ArchiveChange,
+            destructive=True,
+        ),
+        action(
+            "list_improvement_loops",
+            "List improvement loops",
+            "Read the project's planned improvements and decisions.",
+            "GET",
+            _P + "/loops",
+            output=Records[LoopOut],
+        ),
+        action(
+            "create_improvement_loop",
+            "Create improvement loop",
+            "Record a change hypothesis and baseline score run.",
+            "POST",
+            _P + "/loops",
+            output=LoopOut,
+            body=LoopGoal,
+        ),
+        action(
+            "decide_improvement_loop",
+            "Decide improvement loop",
+            "Record the decision based on a matched follow-up run.",
+            "POST",
+            _P + "/loops/{loop_id}/decision",
+            output=LoopOut,
+            body=LoopDecision,
+            destructive=True,
+        ),
+        action(
+            "list_content_format_templates",
+            "List content format templates",
+            "Find ready-made schemas for types of copy.",
+            "GET",
+            _FORMATS + "/templates",
+            output=Records[FormatTemplateOut],
+        ),
+        action(
+            "check_content_format",
+            "Check content format",
+            "Validate the format and get the generated keys for its fields.",
+            "POST",
+            _FORMATS + "/check",
+            output=FormatCheckOut,
+            body=FormatContent,
+            read_only=True,
+        ),
+        action(
+            "list_content_formats",
+            "List saved formats",
+            "Find reusable formats saved in the project.",
+            "GET",
+            _FORMATS,
+            output=Records[FormatOut],
+        ),
+        action(
+            "save_content_format",
+            "Save content format",
+            "Save a reusable schema for generated copy.",
+            "POST",
+            _FORMATS,
+            output=FormatOut,
+            body=FormatContent,
+        ),
+        action(
+            "replace_content_format",
+            "Replace content format",
+            "Replace a saved format. Existing optimizations keep their copy.",
+            "PUT",
+            _FORMATS + "/{format_id}",
+            output=FormatOut,
+            body=FormatContent,
+            destructive=True,
+        ),
+        action(
+            "delete_content_format",
+            "Delete content format",
+            "Remove a reusable format from the project.",
+            "DELETE",
+            _FORMATS + "/{format_id}",
+            destructive=True,
+        ),
+        action(
+            "quote_content_optimization",
+            "Quote content optimization",
+            "Estimate the cost without starting work. Match size, scorecards, and baseline presence when submitting.",
+            "POST",
+            _OPTIMIZATIONS + "/quote",
+            output=AgentOptimizationQuoteOut,
+            echoed_fields=frozenset({"scorecard_ids", "size", "has_starting"}),
+            body=AgentOptimizationQuote,
+            resolve_scorecards=True,
+        ),
+        action(
+            "start_content_optimization",
+            "Optimize content",
+            "Start paid content optimization. Poll job.id, then read the optimization.",
+            "POST",
+            _OPTIMIZATIONS,
+            output=OptimizationOut,
+            body=AgentOptimizationStart,
+            destructive=True,
+            resolve_scorecards=True,
+        ),
+        action(
+            "list_content_optimizations",
+            "List content optimizations",
+            "Find optimization jobs and their outcomes.",
+            "GET",
+            _OPTIMIZATIONS,
+            output=Records[OptimizationOut],
+        ),
+        action(
+            "get_content_optimization",
+            "Read content optimization",
+            "Read original content, generated candidates and their score evidence.",
+            "GET",
+            _OPTIMIZATIONS + "/{optimization_id}",
+            output=OptimizationDetailOut,
+        ),
+        action(
+            "get_workspace_team",
+            "Read workspace team",
+            "Read members, roles and outstanding invitations.",
+            "GET",
+            _TEAM,
+            output=TeamView,
+        ),
+        action(
+            "rename_workspace",
+            "Rename workspace",
+            "Replace the workspace display name.",
+            "PATCH",
+            _TEAM,
+            output=Success,
+            body=WorkspaceName,
+            destructive=True,
+        ),
+        action(
+            "set_workspace_member_role",
+            "Change member role",
+            "Set a member's role using their ID from get_workspace_team.",
+            "PATCH",
+            _TEAM + "/members/{uid}",
+            output=Success,
+            body=RoleChange,
+            destructive=True,
+        ),
+        action(
+            "remove_workspace_member",
+            "Remove member",
+            "Remove a member or leave the workspace using the corresponding member ID.",
+            "DELETE",
+            _TEAM + "/members/{uid}",
+            destructive=True,
+        ),
+        action(
+            "invite_workspace_member",
+            "Invite workspace member",
+            "Send an invitation to the specified email address.",
+            "POST",
+            _TEAM + "/invitations",
+            output=TeamInvitation,
+            destructive=True,
+            open_world=True,
+        ),
+        action(
+            "revoke_workspace_invitation",
+            "Revoke workspace invitation",
+            "Revoke an outstanding invitation.",
+            "DELETE",
+            _TEAM + "/invitations/{token}",
+            destructive=True,
+        ),
+        action(
+            "get_workspace_billing",
+            "Read workspace billing",
+            "Read balance, credit packs, and recent transactions.",
+            "GET",
+            _O + "/billing",
+            output=WalletOut,
+            params={
+                "before": (str, Field(None, description="Pass the previous billing page's cursor.")),
+                "purchase": (str, Field(None, description="Optional purchase ID returned from hosted checkout.")),
+            },
+        ),
+        action(
+            "start_checkout",
+            "Start credit checkout",
+            "Open checkout for a credit pack. Return the link for the user to complete payment.",
+            "POST",
+            _O + "/billing/checkout",
+            output=CheckoutOut,
+            body=PackRequest,
+            open_world=True,
+        ),
+        action(
+            "prepare_api_key",
+            "Prepare API key issuance",
+            "Prepare a scoped key and return a receipt for the connected client's private credential exchange.",
+            "POST",
+            _O + "/api-keys/deliveries",
+            output=KeyDeliveryOut,
+            body=AgentKeyCreate,
+        ),
+        action(
+            "prepare_api_key_rotation",
+            "Prepare API key rotation",
+            "Prepare a replacement key with the same permissions. Redeem the receipt privately before revoking the old key.",
+            "POST",
+            _O + "/api-keys/{key_id}/rotation-deliveries",
+            output=KeyDeliveryOut,
+        ),
+        action(
+            "list_api_keys",
+            "List workspace API keys",
+            "Read key metadata and expiry dates.",
+            "GET",
+            _O + "/api-keys",
+            output=Records[KeyInfo],
+        ),
+        action(
+            "revoke_api_key",
+            "Revoke workspace API key",
+            "Immediately end a key's access.",
+            "DELETE",
+            _O + "/api-keys/{key_id}",
+            destructive=True,
+        ),
+        action(
+            "list_agent_connections",
+            "List agent connections",
+            "Read delegated connections, scopes, and status.",
+            "GET",
+            _O + "/agent-connections",
+            output=AgentInventory,
+        ),
+        action(
+            "revoke_agent_connection",
+            "Revoke agent connection",
+            "End the connection and its delegated credentials.",
+            "DELETE",
+            _O + "/agent-connections/{connection}",
+            destructive=True,
+        ),
+    )

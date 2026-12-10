@@ -1,0 +1,71 @@
+"""The agent discovers a typed workflow without needing the REST reference."""
+
+import pytest
+
+from personascore.general.backend.api.app import create_app
+from personascore.general.backend.api.mcp_tools import operations
+
+pytestmark = [pytest.mark.unit]
+
+
+def test_every_app_api_action_has_a_tool_or_documented_handoff():
+    """A new product route must make an explicit decision about its agent path."""
+    tools = operations()
+    by_route = {(operation.method.lower(), operation.path.replace("/api/v1/", "/api/")) for operation in tools.values()}
+    by_route.update(
+        {
+            ("get", "/api/me"),  # get_connection is the corresponding discovery tool.
+            ("get", "/api/orgs/{org_id}/projects"),  # list_projects applies the connection's project reach.
+            ("post", "/api/orgs/{org_id}/api-keys"),  # Prepared and redeemed through private credential delivery.
+            ("post", "/api/orgs/{org_id}/api-keys/{key_id}/rotate"),  # Uses the same delivery boundary as issuance.
+        }
+    )
+    handoffs = {
+        ("get", "/api/config"),  # Browser bootstrap.
+        ("get", "/api/orgs/{org_id}/address"),  # Browser address normalization.
+        ("get", "/api/projects/{project_id}/address"),
+        ("get", "/api/invitations/{token}"),  # Requires the invitee's verified identity.
+        ("post", "/api/invitations/{token}"),
+        ("get", "/api/agent-consent/{ticket}"),  # OAuth consent is an interactive browser handoff.
+        ("post", "/api/orgs/{org_id}/agent-connections"),
+        ("post", "/api/billing/stripe/webhook"),  # Stripe callback, never a user action.
+    }
+    actual = {(method, path) for path, actions in create_app().openapi()["paths"].items() for method in actions}
+    assert actual <= by_route | handoffs, sorted(actual - by_route - handoffs)
+
+
+def test_catalog_covers_workspace_administration_and_content_optimization():
+    """Project and workspace operations are discoverable as separate, typed tasks."""
+    tools = {name: operation.tool for name, operation in operations().items()}
+    assert {
+        "list_committees",
+        "create_scorecard",
+        "list_content_formats",
+        "get_workspace_team",
+        "start_checkout",
+    } <= tools.keys()
+    for name in ("start_content_optimization", "create_researched_persona"):
+        assert "quote_id" in tools[name].input_schema["properties"]
+        assert "quote_id" not in tools[name].input_schema["required"]
+    assert tools["quote_content_optimization"].output_schema is not None
+
+
+def test_paid_tools_allow_a_direct_start_or_an_optional_estimate():
+    """Pricing is an independent tool and a start can still accept a quote to honor."""
+    tools = {name: operation.tool for name, operation in operations().items()}
+    assert "create_quote" not in tools
+    assert "post_run" not in tools
+    for task, field in [("website_score", "scorecard_ids"), ("persona_research", "persona_id")]:
+        quote = tools[f"quote_{task}"]
+        start = tools[f"start_{task}"]
+        assert field in quote.input_schema["required"]
+        assert "quote_id" in start.input_schema["properties"]
+        assert "quote_id" not in start.input_schema["required"]
+        assert "body" not in start.input_schema["properties"]
+        assert quote.input_schema["examples"]
+        assert start.input_schema["examples"]
+        assert quote.output_schema is not None
+        assert "maximum" in quote.output_schema["properties"]
+        assert start.output_schema
+        assert start.annotations is not None
+        assert start.annotations.destructive_hint

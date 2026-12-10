@@ -1,0 +1,40 @@
+/* Buttons are pills, the website's shape (radius-pill in tokens.json). State comes from React Aria's data
+   attributes (data-hovered, data-pressed, data-disabled), not :hover or :active. docs/design/visual-system.md sets
+   the variants: one primary per screen, secondary for the rest, quiet for a third action or a toolbar, danger only
+   inside the confirmation of an irreversible action. */
+/* inline-flex centres an icon and its label on one line. Every variant has a 1px border, transparent
+   where none shows, so primary and secondary buttons are the same height side by side. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ps-space-xs); font-weight: 600; font-size: var(--ps-text-sm); line-height: 1.5; padding: var(--ps-space-xs) var(--ps-space-md); border-radius: var(--ps-radius-pill); border: 1px solid transparent; text-decoration: none; white-space: nowrap; cursor: pointer; background: none; }
+/* Faded rather than recoloured, so a disabled button still reads as the same variant. */
+.btn[data-disabled] { opacity: .5; cursor: not-allowed; }
+/* React Aria's isPending: the button stays focusable but ignores presses while its action runs. */
+.btn[data-pending] { cursor: progress; }
+/* The primary action, filled with the action token: Night by day, cream by night (tokens.json). Coral is a brand mark, never a button fill (docs/design/visual-system.md). */
+.btn-pri { border-color: var(--ps-action); background: var(--ps-action); color: var(--ps-on-action); transition: transform var(--ps-duration-quick) var(--ps-ease-out), box-shadow var(--ps-duration-quick) var(--ps-ease-out); }
+/* React Aria sets data-hovered only for a real mouse hover (not touch emulation), so hover styles do not stick on
+   touch screens. A disabled button keeps its resting look. */
+/* Hover lifts the button a pixel onto a coral hard shadow, the website's hover at control size; pressing sets it
+   back down. Reduced motion keeps the colour and shadow but not the movement. */
+.btn-pri[data-hovered]:not([data-disabled]) { background: var(--ps-action-hover); transform: translate(-1px, -1px); box-shadow: var(--ps-shadow-lift); }
+.btn-pri[data-pressed]:not([data-disabled]) { background: var(--ps-action-hover); transform: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .btn-pri { transition: none; } .btn-pri[data-hovered]:not([data-disabled]) { transform: none; } }
+/* A secondary action: the raised fill every control takes, with a control border that turns ink on hover. */
+.btn-sec { background: var(--ps-raised); color: var(--ps-ink); border-color: var(--ps-control-border); }
+.btn-sec[data-hovered]:not([data-disabled]), .btn-sec[data-pressed] { border-color: var(--ps-ink); }
+/* A quiet action: no frame or fill until the pointer is on it, for a third action in a row or a toolbar. */
+.btn-quiet { color: var(--ps-ink); }
+.btn-quiet[data-hovered]:not([data-disabled]), .btn-quiet[data-pressed] { background: var(--ps-inset); }
+/* An irreversible action, inside its confirmation only: a secondary in the danger colour, never a red fill. */
+.btn-danger { background: var(--ps-raised); color: var(--ps-danger); border-color: var(--ps-danger); }
+.btn-danger[data-hovered]:not([data-disabled]), .btn-danger[data-pressed] { background: var(--ps-inset); }
+.btn-sm { padding: var(--ps-space-2xs) var(--ps-space-sm); font-size: var(--ps-text-xs); }
+/* A single-glyph button (such as the calendar's month arrows): at least 28px wide so it is not a sliver,
+   in the mono face, where every glyph has the same width. */
+.btn-icon { min-width: 28px; padding-inline: var(--ps-space-xs); font-family: var(--ps-font-mono); }
+/* An action that looks like a link (it does something on this page, it does not go anywhere), drawn like
+   the `a` rule in app.css. */
+.btn-link { background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; cursor: pointer; font-weight: 500; text-align: left; }
+.btn-link[data-hovered] { text-decoration-thickness: 2px; }
+.btn-link[data-disabled] { color: var(--ps-text-muted); cursor: not-allowed; }
+/* The "bare" variant: every button style removed, for a pressable region that brings its own look. */
+.btn-bare { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }

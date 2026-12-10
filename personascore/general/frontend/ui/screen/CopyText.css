@@ -1,0 +1,7 @@
+/* Align the button and its feedback with the end of the panel's action row. */
+.copy-text-action {
+  display: grid;
+  gap: var(--ps-space-2xs);
+  justify-items: end;
+  text-align: right;
+}

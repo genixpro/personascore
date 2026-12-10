@@ -1,0 +1,205 @@
+/**
+ * A scorecard's Score tab: the form that sends a page to be judged with this card, and the card's runs still in
+ * progress. A run takes a minute or two, so starting one opens its own page, which shows its progress and then its
+ * result.
+ *
+ * Every score uses a scorecard (user decision, 2026-12-09), so the form has no choice of card: it is the one whose
+ * page this is, at its current revision. A historical or archived revision cannot be scored with; the tab says so
+ * and links to the current card instead.
+ */
+import { useAddressSelection } from "@/general/frontend/navigation/addresses";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { api, errorMessage, keys } from "@/general/frontend/backend_api/client";
+import type { CardDetail, ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import { Button } from "@/general/frontend/ui/controls/Button";
+import { Link } from "@/general/frontend/ui/controls/Link";
+import { isActive } from "@/general/frontend/ui/display/JobProgress";
+import { Form, Select, TextField } from "@/general/frontend/ui/forms/fields";
+import { Stack } from "@/general/frontend/ui/layout/Layout";
+import { Panel } from "@/general/frontend/ui/layout/Panel";
+import { Section } from "@/general/frontend/ui/layout/Section";
+import { Empty, ErrorState } from "@/general/frontend/ui/layout/States";
+import { Heading, Text } from "@/general/frontend/ui/layout/Text";
+import { scorecardHref, scorecardTabHref, scoreRunHref } from "./links";
+import { RunsTable } from "./RunsTable";
+import { useScorecardRuns } from "./useScorecardRuns";
+
+/** The form, or why this revision cannot be scored with, then the card's unfinished runs. */
+export function ScorecardScoreTab({ project, card }: { project: string; card: CardDetail }) {
+  const [params] = useSearchParams();
+  // For the form's starting address; the same query the overview uses, so it is usually cached.
+  const info = useQuery({ queryKey: keys.project(project), queryFn: () => api.project(project) });
+  const runs = useScorecardRuns(project, card.id);
+  const active = runs.data?.filter((run) => isActive(run.job.state)) ?? [];
+  // Latest revisions are selectable. Earlier ones stay linked from their evidence and history.
+  const current = card.current_id === card.id;
+  return (
+    <Stack gap="lg">
+      {!current ? (
+        <Empty
+          title="This is an earlier version"
+          action={
+            <Link button="pri" size="sm" href={scorecardHref(project, card.current_id)}>
+              Open current scorecard
+            </Link>
+          }
+        >
+          Pages are scored with the scorecard as it is now.
+        </Empty>
+      ) : card.archived ? (
+        <Empty title="This scorecard is archived">Restore it on the Questions tab to score a page with it.</Empty>
+      ) : (
+        <ScorePageForm
+          key={project + params.toString()}
+          project={project}
+          scorecardIds={[card.id]}
+          minimum={1}
+          returnTo={scorecardTabHref(project, card.id, "score", { url: params.get("url"), loop: params.get("loop") })}
+          website={params.get("url") ?? info.data?.product.url ?? null}
+        />
+      )}
+      {runs.isError ? (
+        <ErrorState title="Scores could not be loaded" error={runs.error} onRetry={() => void runs.refetch()} />
+      ) : (
+        active.length > 0 && (
+          <Section title="In progress">
+            <RunsTable projectId={project} runs={active} />
+          </Section>
+        )
+      )}
+    </Stack>
+  );
+}
+
+interface ScorePageFormProps {
+  project: string;
+  scorecardIds: string[];
+  minimum: number;
+  returnTo: string;
+  website: string | null;
+  children?: ReactNode;
+}
+
+/** Quote and start one run for the selected cards, with the project's website as the default target. */
+export function ScorePageForm({ project, scorecardIds, minimum, returnTo, website, children }: ScorePageFormProps) {
+  const [params] = useSearchParams();
+  const loop = useAddressSelection("loop", params.get("loop"));
+  const [tier, setTier] = useState<"standard" | "premium">(params.get("tier") === "premium" ? "premium" : "standard");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Null until the person edits the field, so a website that loads after the form is drawn still fills it in, and
+  // one they have typed over is never replaced.
+  const [typed, setTyped] = useState<string | null>(null);
+  const url = typed ?? website ?? "";
+  // The single-card and panel forms reserve a quote for the same set they submit.
+  const title = minimum === 1 ? "Score a page" : "Run a panel";
+
+  // Quotes bind the page, card and tier. Wait for typing to settle before minting another single-use quote.
+  const subject = url.trim() || null;
+  const [settled, setSettled] = useState(subject);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(subject), 250);
+    return () => window.clearTimeout(timer);
+  }, [subject]);
+  const price = useQuery({
+    queryKey: ["score-price", project, scorecardIds, settled, tier],
+    queryFn: () => api.quote(project, { action: "score", subject: settled, tier, scorecard_ids: scorecardIds }),
+    enabled: scorecardIds.length >= minimum && subject === settled && Boolean(settled || website),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: 9 * 60_000, // Refresh before the server’s ten-minute expiry.
+  });
+  const terms =
+    scorecardIds.length >= minimum && subject === settled && !price.isFetching && !price.isError
+      ? price.data
+      : undefined;
+  const checkoutReturn = new URL(returnTo, window.location.origin);
+  checkoutReturn.searchParams.set("tier", tier);
+  if (subject) checkoutReturn.searchParams.set("url", subject);
+  const cart = new URLSearchParams({ cart: "scores", return: checkoutReturn.pathname + checkoutReturn.search });
+
+  const start = useMutation({
+    // An empty field is sent as null ("the project's own website"), not as an empty string.
+    mutationFn: (quote: string) =>
+      api.createScoreRun(project, { url: url.trim() || null, scorecard_ids: scorecardIds, tier, quote_id: quote }),
+    onError: () => void price.refetch(),
+    onSuccess: (run) => {
+      // Seed the run's own page with what is known, so it opens on its progress without a loading state. Nothing
+      // has been captured or graded yet: the run was created a moment ago.
+      const detail: ScorecardRunDetailOut = { ...run, capture: null, evaluations: [] };
+      queryClient.setQueryData(keys.scoreRun(project, run.id), detail);
+      // The lists are asked for again; `exact` leaves the run just seeded (a key under the list's) alone.
+      void queryClient.invalidateQueries({ queryKey: keys.scoreRuns(project), exact: true });
+      for (const id of run.scorecard_ids) {
+        void queryClient.invalidateQueries({ queryKey: keys.scorecardRuns(project, id) });
+      }
+      void navigate(
+        scoreRunHref(project, run.url_segment ?? run.id) + (loop ? "?loop=" + encodeURIComponent(loop) : ""),
+      );
+    },
+  });
+  const error = price.error ?? start.error;
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (terms && !terms.shortfall && !start.isPending) start.mutate(terms.id);
+  };
+
+  return (
+    <Panel padding="lg">
+      <Form onSubmit={submit} aria-labelledby="score-page-title">
+        <Heading level={2} id="score-page-title">
+          {title}
+        </Heading>
+        {children}
+        <TextField
+          label="Page address"
+          description="The selected scorecards use the same page capture."
+          // type="url": the browser checks the address is a full one (with https://) before the form submits.
+          type="url"
+          value={url}
+          onChange={(value) => {
+            start.reset();
+            setTyped(value);
+          }}
+          isDisabled={start.isPending}
+          placeholder="https://example.com"
+          maxLength={2000}
+          autoComplete="off"
+        />
+        <div className="form-actions">
+          <Select
+            label="Grading tier"
+            options={[
+              { id: "standard", label: price.data ? `Standard · ${price.data.standard_scores} scores` : "Standard" },
+              { id: "premium", label: price.data ? `Premium · ${price.data.premium_scores} scores` : "Premium" },
+            ]}
+            value={tier}
+            isDisabled={start.isPending}
+            onChange={(value) => {
+              start.reset();
+              setTier(value === "premium" ? "premium" : "standard");
+            }}
+          />
+          {terms?.shortfall ? (
+            <>
+              <Text role="status">
+                You need {terms.shortfall} more {terms.shortfall === 1 ? "score" : "scores"} to start.
+              </Text>
+              <Link button="pri" href={`/o/${terms.org_id}/billing?${cart}`}>
+                Buy scores
+              </Link>
+            </>
+          ) : (
+            <Button type="submit" variant="pri" isDisabled={!terms} isPending={start.isPending}>
+              Start scoring
+            </Button>
+          )}
+          {price.isError && <Button onPress={() => void price.refetch()}>Retry pricing</Button>}
+          {error && <Text role="alert">{errorMessage(error)}</Text>}
+        </div>
+      </Form>
+    </Panel>
+  );
+}

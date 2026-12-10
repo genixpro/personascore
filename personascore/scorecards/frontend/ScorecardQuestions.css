@@ -1,0 +1,60 @@
+/* A scorecard's rubric on a kit card (Panel): numbered questions with a weight meter, each opening to its anchors
+   in an inset well. Only what the Panel, Disclosure and type kit do not draw. */
+
+.rubric { padding: var(--ps-space-lg) var(--ps-space-lg) var(--ps-space-xs); }
+
+/* The header: title and summary to the left, Expand all to the right; wraps under the title on a narrow card. */
+.rubric-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ps-space-sm) var(--ps-space-md); }
+.rubric-title { display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.rubric-title > h2 { margin: 0; }
+
+/* The weight strip: one pill bar per question, as wide as its share, labelled beneath. An open question's bar is
+   ink; the rest are the firm edge, so the strip points at what the reader is looking at. */
+.rubric-strip { display: flex; gap: var(--ps-space-2xs); margin-top: var(--ps-space-md); }
+.rubric-strip-part { flex: var(--rubric-share) 1 0; min-width: 4.5rem; display: grid; gap: var(--ps-space-2xs); color: var(--ps-text-muted); }
+.rubric-strip-bar { display: block; height: var(--ps-space-xs); border-radius: var(--ps-radius-pill); background: var(--ps-edge-firm); transition: background var(--ps-duration-quick) var(--ps-ease-out); }
+.rubric-strip-part[data-open] .rubric-strip-bar { background: var(--ps-ink); }
+
+/* The questions, a hairline above each. */
+.rubric-questions { margin: var(--ps-space-md) 0 0; padding: 0; list-style: none; }
+.rubric-questions > li { border-top: var(--ps-hairline); }
+
+/* A question's row: caret, number chip (the neutral chip fill, a step above the hovered row's inset), the
+   question, then the weight meter and figure at the right. */
+.rubric-trigger { align-items: center; gap: var(--ps-space-sm); min-height: var(--ps-space-2xl); padding: var(--ps-space-sm) var(--ps-space-xs); margin-inline: calc(var(--ps-space-xs) * -1); width: calc(100% + var(--ps-space-xs) * 2); border-radius: var(--ps-radius-control); }
+.rubric-trigger[data-hovered] { background: var(--ps-inset); }
+.rubric-trigger[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+.rubric-number { flex: none; display: grid; place-items: center; width: var(--ps-space-lg); height: var(--ps-space-lg); border-radius: var(--ps-radius-pill); background: var(--ps-tint-strong); font-size: var(--ps-text-xs); font-weight: 600; color: var(--ps-text-muted); }
+.rubric-question { flex: 1; min-width: 0; font-size: var(--ps-text-md); line-height: var(--ps-leading-md); font-weight: 600; color: var(--ps-ink); }
+.rubric-weight { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--ps-space-xs); min-width: 8rem; color: var(--ps-ink); white-space: nowrap; }
+.rubric-meter { display: block; width: var(--ps-space-2xl); height: var(--ps-space-xs); border-radius: var(--ps-radius-pill); background: var(--ps-tint-strong); overflow: hidden; }
+.rubric-meter-fill { display: block; width: calc(var(--rubric-fill) * 100%); height: 100%; border-radius: var(--ps-radius-pill); background: var(--ps-ink); }
+
+/* The anchors, indented past the caret and number, in an inset well with a hairline between them. */
+.rubric-anchors:not([hidden]) { padding: 0 0 var(--ps-space-md) calc(var(--ps-space-lg) * 2); }
+.rubric-scale { margin: 0; padding: var(--ps-space-2xs) var(--ps-space-md); list-style: none; background: var(--ps-inset); border-radius: var(--ps-radius-control); }
+.rubric-anchor { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: var(--ps-space-md); align-items: baseline; padding: var(--ps-space-xs) 0; }
+.rubric-anchor + .rubric-anchor { border-top: var(--ps-hairline); }
+.rubric-points { display: inline-flex; align-items: baseline; gap: var(--ps-space-2xs); justify-content: flex-end; color: var(--ps-ink); white-space: nowrap; }
+.rubric-anchor-text { font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-ink); }
+
+@media (prefers-reduced-motion: reduce) { .rubric-strip-bar { transition: none; } }
+
+/* On a phone the card's padding tightens, the strip loses its labels, the meter gives way to the figure alone, and the anchors use the whole
+   width with the points above what earns them. */
+@container main (max-width: 640px) {
+  .rubric { padding: var(--ps-space-md) var(--ps-space-md) var(--ps-space-2xs); }
+  /* The strip keeps its proportions but drops its labels, which every row already shows, so it fits the card. */
+  .rubric-strip-part { min-width: 0; }
+  .rubric-strip-part > .fig { display: none; }
+  .rubric-weight { min-width: 0; }
+  .rubric-meter { display: none; }
+  .rubric-anchors:not([hidden]) { padding-left: 0; }
+  .rubric-anchor { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .rubric-points { justify-content: flex-start; }
+}
+
+/* Printed, every question's anchors are kept whole across a page break (Disclosure.css prints them all open). */
+@media print {
+  .rubric-anchor { break-inside: avoid; }
+}

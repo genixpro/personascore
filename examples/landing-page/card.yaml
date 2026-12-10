@@ -1,0 +1,324 @@
+name: Shift handover
+description: Evaluate the first impression of a warehouse supervisor who coordinates
+  shift changes.
+source:
+  kind: none
+  persona_ids: []
+  persona_refs: []
+  committee_id: null
+shared_versions: []
+template: first_impression
+criteria:
+- id: relevance
+  question: Does this page speak to someone in my role, at a company like mine?
+  weight: 25.0
+  anchors:
+  - score: 0
+    text: The page opens with a domain parking notice for an unrelated service. Nothing
+      in the visible content suggests that anyone with my responsibilities would benefit.
+  - score: 10
+    text: A masthead promises to transform the future for everybody. The screenshots
+      and navigation give me no clue what kind of work the company understands.
+  - score: 20
+    text: The hero describes a real product category through its technical architecture.
+      I can follow the diagram without finding any job or business situation that
+      matches mine.
+  - score: 30
+    text: Industry language appears in a customer logo strip. The product copy elsewhere
+      still talks only to businesses in general, so I have to supply the connection.
+  - score: 40
+    text: A section names my department among several possible buyers. Its only example
+      concerns another department whose workflow and constraints are substantially
+      different from my own.
+  - score: 50
+    text: The page names my kind of team and one duty we actually perform. I can confirm
+      the basic fit even though our circumstances receive no further attention.
+  - score: 55
+    text: An illustrated use case follows a recurring task in my department. It leaves
+      the leading actor and company stage ambiguous, but the described workflow looks
+      familiar.
+  - score: 60
+    text: Copy calls out a role comparable to mine and describes its day-to-day bottleneck.
+      The page gives little indication of whether our size or operating model matters.
+  - score: 65
+    text: A short vignette shows a team at our stage responding to a problem I recognize.
+      I can picture the person using it, though the buying context is omitted.
+  - score: 70
+    text: The opening names my role and a trigger that would send me looking for help.
+      A follow-on example shows what that trigger costs when left unaddressed.
+  - score: 75
+    text: Separate lines help my team and its leadership find the gains they each
+      care about. A worked scenario still assumes resources my organization may lack.
+  - score: 80
+    text: A customer example matches our responsibilities, stage, and staffing constraints.
+      The example explains enough about the prior workflow for me to recognize our
+      own situation.
+  - score: 85
+    text: The page distinguishes close-fitting teams from similar teams with different
+      constraints. Its representative scenario shows how our operating model changes
+      both the problem and the proposed use.
+  - score: 90
+    text: A role-specific path opens with a high-stakes decision I regularly face.
+      It answers who owns the work, who approves the purchase, and when the solution
+      is relevant.
+  - score: 95
+    text: Examples cover two realistic variants of our situation, including one where
+      we should choose a different approach. I can identify our fit and the limits
+      without translation.
+  - score: 100
+    text: On the first screen I recognize our exact trigger, decision, resources,
+      and stakes. Subsequent examples anticipate conflicting stakeholder needs and
+      let each reader verify the fit independently.
+- id: promise
+  question: Is it clear what the product does and what would change for me?
+  weight: 20.0
+  anchors:
+  - score: 0
+    text: The first screen contains a broken widget and a generic error message. There
+      is no product description, recognizable outcome, or usable path to learn the
+      promise.
+  - score: 10
+    text: A slogan promises that work will never be the same. The visuals are abstract,
+      and I cannot identify the offering as a tool, service, or publication.
+  - score: 20
+    text: A category label tells me this is workflow software. The rest of the copy
+      repeats internal feature names without explaining why anyone would use them.
+  - score: 30
+    text: A list of integrations implies that information moves between my tools.
+      I still cannot say which task the product performs or what I get at the end.
+  - score: 40
+    text: The page describes a task it automates and names a broad benefit. It leaves
+      the input and expected result so vague that I cannot explain the change.
+  - score: 50
+    text: I can repeat the basic promise to a colleague using one actual task. I would
+      still need to see the product to learn how the job gets done.
+  - score: 55
+    text: An example supplies a realistic starting input and names the output. The
+      page skips the central action that makes the transformation possible, leaving
+      one consequential gap.
+  - score: 60
+    text: A diagram shows the input, action, and output in sequence. The promised
+      business result is plausible, but readers must infer how it differs from their
+      current process.
+  - score: 65
+    text: Before and after views show where the work changes hands. A colleague can
+      explain the improvement, though major preconditions are buried below the introductory
+      walkthrough.
+  - score: 70
+    text: The hero states the outcome and mechanism in ordinary language. An annotated
+      example makes it clear what the software does and which decisions remain with
+      me.
+  - score: 75
+    text: A short sequence shows the gain in a normal workflow and names a material
+      dependency. It offers few clues about how well the promise applies to unusual
+      inputs.
+  - score: 80
+    text: A worked example shows a typical case and a realistic limitation. Inputs,
+      human decisions, and outputs are visible enough for my colleague to describe
+      the promise accurately.
+  - score: 85
+    text: The page quantifies the change for a defined scenario and explains what
+      produced it. It separates the repeatable mechanism from outcomes that depend
+      on the customer.
+  - score: 90
+    text: An interactive walkthrough lets me trace both a normal case and a failure
+      path. I can predict what changes, where manual work remains, and what must be
+      true first.
+  - score: 95
+    text: The page makes the outcome, prerequisites, and limits legible on first reading.
+      A second realistic example independently confirms how the promise transfers
+      to a different starting setup.
+  - score: 100
+    text: The opening explanation survives an exact retelling to someone unfamiliar
+      with the category. Observable demonstrations corroborate the promise under ordinary
+      and difficult conditions and disclose every material dependency.
+- id: proof
+  question: Is there evidence for the things I would need to believe?
+  weight: 25.0
+  anchors:
+  - score: 0
+    text: The page's evidence section is blank and its cited sources are missing.
+      Even the screenshots cannot be opened, leaving every purchase-critical claim
+      unsupported by observable material.
+  - score: 10
+    text: The only support is a company-written superlative under the hero. There
+      is no customer, timeframe, measurement, or artifact for me to inspect on my
+      own.
+  - score: 20
+    text: A popularity claim gives a large number with no definition. It could mean
+      accounts created or serious usage, and nothing connects it to the result I care
+      about.
+  - score: 30
+    text: Several recognizable logos imply adoption. I cannot tell whether those companies
+      paid for the product, tested it briefly, or simply use a related integration.
+  - score: 40
+    text: An attributed quote praises convenience in general. It identifies a real
+      customer, but gives no starting condition or outcome relevant to my actual purchasing
+      decision.
+  - score: 50
+    text: I can inspect one artifact that supports a relevant core claim. The page
+      leaves the scale of the result or its application to teams like mine open.
+  - score: 55
+    text: A case study names a credible buyer in a similar situation. It describes
+      a concrete result but omits the baseline needed to tell how much changed.
+  - score: 60
+    text: A chart shows before and after measurements for one customer. The dates
+      and units are clear, though the sample and measurement method are still unexplained.
+  - score: 65
+    text: The page connects its main claim to a named result with a source I can follow.
+      Important secondary claims rely on customer anecdotes with incomplete context.
+  - score: 70
+    text: Different artifacts substantiate the main claim and one supporting claim.
+      Each includes context, although I would need a follow-up to understand how representative
+      the examples are.
+  - score: 75
+    text: A published case explains its baseline, method, and period of measurement.
+      The page points out where its results may differ from what a team like mine
+      can expect.
+  - score: 80
+    text: Two independent sources corroborate the outcome using observable data. The
+      supporting artifacts are current and pertinent, although evidence for one consequential
+      edge case is thin.
+  - score: 85
+    text: Every purchase-critical claim points to a checkable source or reproducible
+      demonstration. The page distinguishes provider measurements from independent
+      findings and explains differences in their results.
+  - score: 90
+    text: The evidence includes representative outcomes, adverse cases, and any relevant
+      selection limits. I can trace each number to its method and identify what still
+      needs a buyer-side test.
+  - score: 95
+    text: Independently verifiable results cover teams close to mine across realistic
+      operating conditions. The page reports uncertainty and exceptions alongside
+      typical results without making me hunt for qualifications.
+  - score: 100
+    text: I can reproduce the core conclusions from current primary artifacts and
+      independently assess their applicability. All material claims are corroborated
+      across relevant cases, including credible examples of failure.
+- id: objections
+  question: Are the doubts I would arrive with answered?
+  weight: 20.0
+  anchors:
+  - score: 0
+    text: The page hides material costs and promises zero risk under every condition.
+      The available details contradict that assurance, and there is no place to verify
+      the terms.
+  - score: 10
+    text: An FAQ contains cheerful statements about ease and confidence. It never
+      names a concrete concern I would need answered before involving a colleague
+      or approving a purchase.
+  - score: 20
+    text: A help link is present but leads to an index full of unrelated topics. I
+      cannot find guidance on cost, deployment, or exposure of my data.
+  - score: 30
+    text: The page acknowledges that setup might take time. It gives no indicative
+      effort, prerequisites, or way to decide whether our resources will be enough.
+  - score: 40
+    text: A FAQ answers a low-stakes concern using an example. My primary worry about
+      cost or implementation is acknowledged with a request to contact sales for details.
+  - score: 50
+    text: The main concern has a direct answer, such as a starting cost and the unit
+      charged. I can judge basic feasibility while other material concerns remain
+      unresolved.
+  - score: 55
+    text: One consequential objection is answered with conditions and a realistic
+      boundary. An additional concern receives a useful link, but the key detail remains
+      several clicks deep.
+  - score: 60
+    text: The page addresses the important cost and effort questions with indicative
+      figures. It gives only a broad assurance about the operational risk that would
+      concern an approver.
+  - score: 65
+    text: A table outlines prerequisite work, pricing drivers, and a foreseeable downside.
+      I can prepare a sensible internal discussion, though the page omits one common
+      exception.
+  - score: 70
+    text: Answers to the main doubts appear next to the claims that provoke them.
+      Most include concrete conditions, and a reader can identify which concern needs
+      a further check.
+  - score: 75
+    text: The site addresses the expected questions with numbers, timelines, and direct
+      references. An unusual but foreseeable situation still requires a conversation
+      to establish applicable terms.
+  - score: 80
+    text: A realistic transition example follows the work from preparation to deployment.
+      The page identifies who bears the effort, the likely costs, and what happens
+      if migration fails.
+  - score: 85
+    text: A buyer and an approver can each reach the details relevant to their concerns.
+      Contract terms, implementation evidence, and material limitations agree across
+      the different paths.
+  - score: 90
+    text: The page provides example costs, evidence of safeguards, and a clear recovery
+      or exit path. It explains when exceptions apply and who is accountable for resolving
+      them.
+  - score: 95
+    text: A buyer can work through the common objections unaided, including awkward
+      tradeoffs. The site offers primary references and a practical test for the few
+      uncertainties unique to their organization.
+  - score: 100
+    text: The page anticipates serious objections from every relevant stakeholder
+      and resolves them with traceable specifics. It clearly identifies disqualifying
+      cases and supplies independent ways to verify any material assurance.
+- id: next_step
+  question: Is the next step proportionate to a first visit?
+  weight: 10.0
+  anchors:
+  - score: 0
+    text: Every visible action leads to a broken destination or an unrelated signup.
+      I have no way to continue learning about the offering from the page.
+  - score: 10
+    text: An unlabeled button moves me to the footer without revealing what happens.
+      Navigation offers no clear path for a visitor who needs to see the product.
+  - score: 20
+    text: A sales form demands direct contact details and a budget just to see a product
+      description. I have no way to explore the material at my own pace.
+  - score: 30
+    text: A trial is advertised but asks for payment information before explaining
+      its terms. A visitor with an exploratory question cannot continue without accepting
+      meaningful commitment.
+  - score: 40
+    text: A short demo is available after providing a work email and phone number.
+      The page gives little indication of what the demo shows or who follows up.
+  - score: 50
+    text: A labeled link opens a relevant overview without payment or a call. It lets
+      me learn one more thing, even though the deeper evaluation path asks for registration.
+  - score: 55
+    text: The page offers a useful product tour beside a sales link. A visitor can
+      remain anonymous, though the tour does not say which questions it will answer.
+  - score: 60
+    text: I can pick between a documented walkthrough and a conversation. The buttons
+      describe what opens, but the structured evaluation route still asks for unnecessary
+      information.
+  - score: 65
+    text: A role-specific example opens directly and shows what I can examine in a
+      few minutes. The page explains how to continue when that example answers my
+      first question.
+  - score: 70
+    text: A preview clarifies time and commitment before I choose to act. I can browse
+      freely, and a voluntary next step asks only for information needed to proceed.
+  - score: 75
+    text: The page offers self-serve evidence and human help at visibly different
+      commitment levels. The first meaningful action works without a form, though
+      follow-up expectations are terse.
+  - score: 80
+    text: An accessible trial or sandbox sets clear expectations about data and time.
+      Visitors without the prerequisite can use an equally pertinent walkthrough without
+      losing their place.
+  - score: 85
+    text: Each primary next step maps to a real stage of evaluation and explains what
+      follows. Visitors can easily reverse a choice and continue from the same point.
+  - score: 90
+    text: I can verify a core claim immediately in a representative sample workflow.
+      The handoff to deeper evaluation is transparent about effort, optional data,
+      and whether anyone will contact me.
+  - score: 95
+    text: The page adapts next steps to likely intent while keeping all paths discoverable.
+      Every option provides a measurable piece of value and an easy exit before extra
+      commitment.
+  - score: 100
+    text: From the first screen I can test the promise in a realistic scenario with
+      no unnecessary friction. Every subsequent commitment is unmistakable, reversible
+      when possible, and proportionate to the evidence received.
+archived: false
+calibration: null

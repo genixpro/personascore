@@ -1,0 +1,48 @@
+"""Hand product commands to the backend environment while preserving the caller's working directory."""
+
+from pathlib import Path
+
+import typer
+
+from pscore import env
+
+_PRODUCT_GROUPS = {
+    "workspace": "Initialize a directory for local project records.",
+    "project": "Create and inspect local projects.",
+    "persona": "Generate and save project personas.",
+    "committee": "Create and inspect local persona committees.",
+    "scorecard": "Create and save scorecards.",
+    "content-format": "Create and validate content formats.",
+    "improve": "Review and record decisions for comparable scores.",
+    "optimize": "Write and judge improved content.",
+    "score": "Score public pages or local files and inspect results.",
+}
+
+
+def register(app: typer.Typer) -> None:
+    """Expose product groups through the same executable as developer commands."""
+    for name, help_text in _PRODUCT_GROUPS.items():
+        app.command(
+            name,
+            help=help_text,
+            add_help_option=False,
+            context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+        )(_dispatch)
+
+
+def _dispatch(context: typer.Context) -> None:
+    """Pass the original arguments through to the backend product commands."""
+    cmd = [
+        "uv",
+        "run",
+        "--quiet",
+        "--project",
+        str(env.REPO_ROOT),
+        "python",
+        "-P",
+        "-m",
+        "personascore.general.backend.terminal_cli",
+        context.info_name or "",
+        *context.args,
+    ]
+    raise typer.Exit(env.run(cmd, cwd=Path.cwd()))

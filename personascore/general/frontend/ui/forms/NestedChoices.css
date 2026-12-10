@@ -1,0 +1,79 @@
+/* Nested choices (NestedChoices.tsx): stacked rows, each opening a checklist of its parts while it is on. */
+.nested-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ps-space-sm); flex-wrap: wrap; }
+.nested-actions { display: flex; gap: var(--ps-space-sm); }
+
+/* Each row is its own block with air between them, so an open row's checklist never runs into the next one. */
+.nested-rows { list-style: none; margin: var(--ps-space-xs) 0 0; padding: 0; display: grid; gap: var(--ps-space-sm); }
+.nested-row { border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control); background: var(--ps-raised); }
+/* An on row is framed in ink with its head on the selected tint, so the scope reads at a glance; ink, not the
+   accent, which the brand spends at most twice a screen. */
+.nested-row[data-on] { border-color: var(--ps-ink); }
+
+/* A row's head: icon, title and line, then the count and the box at the right. */
+.nested-row-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "icon title count mark" "icon desc count mark";
+  align-items: center; column-gap: var(--ps-space-lg); row-gap: var(--ps-space-2xs);
+  padding: var(--ps-space-md) var(--ps-space-lg); cursor: pointer; color: var(--ps-text-muted);
+}
+.nested-row[data-on] .nested-row-head { background: var(--ps-selected); color: var(--ps-ink); }
+.nested-icon { grid-area: icon; display: flex; }
+.nested-title { grid-area: title; font-weight: 600; font-size: var(--ps-text-md); line-height: var(--ps-leading-md); color: var(--ps-ink); }
+.nested-desc { grid-area: desc; font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); }
+.nested-count { grid-area: count; font-size: var(--ps-text-sm); font-variant-numeric: tabular-nums; color: var(--ps-text-muted); }
+.nested-row-head .nested-mark { grid-area: mark; }
+.nested-row-head[data-hovered] .nested-mark { border-color: var(--ps-ink); }
+.nested-row-head[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+
+/* The parts: below a hairline, indented to line up with the row's title (past the icon), two roomy columns while
+   there is space. The 32px is the row icon's width. */
+.nested-parts {
+  border-top: 1px solid var(--ps-control-border);
+  padding: var(--ps-space-md) var(--ps-space-lg) var(--ps-space-lg) calc(var(--ps-space-lg) + 32px + var(--ps-space-lg));
+}
+.nested-parts[hidden] { display: none; }
+/* The reveal: the parts slide down into place as the row turns on, so the eye follows where they came from. */
+.nested-parts:not([hidden]) { animation: nested-reveal var(--ps-duration-base) var(--ps-ease-out); }
+@keyframes nested-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nested-parts:not([hidden]) { animation: none; } }
+.nested-part-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: var(--ps-space-md) var(--ps-space-xl); }
+/* A part: its glyph, its words, and its box at the far end of the line (as on the rows), so the glyph labels
+   the line and the box alone says whether it is chosen. Each part is a quiet band with a hairline under it, which
+   ties the box at the end back to its words across the gap. */
+.nested-part {
+  display: flex; align-items: flex-start; gap: var(--ps-space-sm); cursor: pointer;
+  padding-bottom: var(--ps-space-sm); border-bottom: 1px solid var(--ps-control-border);
+}
+.nested-part .nested-mark { margin-top: var(--ps-space-0-5); margin-left: auto; }
+/* The glyph leads the line, in ink; faint with the words when the part is not choosable yet. */
+.nested-part-icon { display: flex; flex: none; color: var(--ps-ink); }
+.nested-part[data-disabled] .nested-part-icon { color: var(--ps-text-faint); }
+.nested-part-text { display: grid; gap: var(--ps-space-2xs); min-width: 0; flex: 1; }
+.nested-part-title { font-weight: 500; font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-ink); display: inline-flex; align-items: baseline; gap: var(--ps-space-sm); flex-wrap: wrap; }
+.nested-part-desc { font-size: var(--ps-text-xs); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); }
+.nested-tag { font-size: var(--ps-text-xs); font-weight: 600; letter-spacing: var(--ps-tracking-badge); text-transform: uppercase; color: var(--ps-text-faint); }
+.nested-part[data-hovered] .nested-mark { border-color: var(--ps-ink); }
+.nested-part[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 4px; }
+/* A part that cannot be chosen yet is faint and says so with its tag, not by colour alone. */
+.nested-part[data-disabled] { cursor: not-allowed; }
+.nested-part[data-disabled] .nested-part-title, .nested-part[data-disabled] .nested-part-desc { color: var(--ps-text-faint); }
+.nested-part[data-disabled] .nested-mark { opacity: .5; }
+
+/* The drawn box: empty, ticked (ink), or a dash for a partly-on row. */
+.nested-mark { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control); background: var(--ps-raised); }
+.nested-mark-sm { width: 16px; height: 16px; }
+.nested-mark svg { width: 12px; height: 12px; fill: none; stroke: transparent; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+[data-selected] > .nested-mark, [data-selected] .nested-mark { background: var(--ps-inverse); border-color: var(--ps-inverse); }
+[data-selected] .nested-tick { stroke: var(--ps-on-inverse); }
+[data-indeterminate] .nested-mark { background: var(--ps-inverse); border-color: var(--ps-inverse); }
+[data-indeterminate] .nested-dash { stroke: var(--ps-on-inverse); }
+[data-indeterminate] .nested-tick { stroke: transparent; }
+
+/* Nothing chosen: every row's frame is drawn heavier, as an invalid field's is. */
+.nested-choices[data-invalid] .nested-row { border-color: var(--ps-ink); border-width: 2px; }
+
+/* A narrow main column (a phone; container in Shell.css): the count drops under the title and the parts lose
+   their deep indent, so nothing is squeezed. */
+@container main (max-width: 520px) {
+  .nested-row-head { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon title mark" "icon desc mark" "icon count mark"; column-gap: var(--ps-space-md); padding: var(--ps-space-md); }
+  .nested-parts { padding: var(--ps-space-md); }
+}

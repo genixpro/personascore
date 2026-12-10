@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+// @module-tag component
+// @module-tag dom
+/** The scoring cart offers catalog packs through the owner's existing checkout. */
+import { screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { fakeApi, failure, json } from "@/general/frontend/backend_api/api_testing";
+import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { workspaceScreens } from "./screens";
+
+const wallet = {
+  balance: 0,
+  owner: true,
+  packs: [{ id: "small", cents: 500, scores: 50 }],
+  history: [],
+  confirmed: false,
+  free_research: false,
+};
+const destination = "/p/proj_1/scorecards/card_1?tab=score&tier=premium";
+const cart = "/o/org_1/billing?" + new URLSearchParams({ cart: "scores", return: destination }).toString();
+
+it("opens the pack cart and submits only the chosen pack for checkout", async () => {
+  const server = fakeApi({
+    "GET /api/orgs/org_1/billing?purchase=": () => json(wallet),
+    "POST /api/orgs/org_1/billing/checkout": () => failure(503, "Checkout unavailable."),
+  });
+  const { user } = await renderScreens(workspaceScreens, cart);
+  expect(await screen.findByRole("heading", { name: "Choose a score pack" })).toBeTruthy();
+  expect(
+    within(screen.getByRole("navigation", { name: "Breadcrumb" }))
+      .getByRole("link", { name: "Scoring" })
+      .getAttribute("href"),
+  ).toBe(destination);
+  await user.click(await screen.findByRole("button", { name: "Buy pack of 50 scores" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Checkout unavailable.");
+  expect(server.sent("POST", "/api/orgs/org_1/billing/checkout")[0]?.body).toMatchObject({ pack: "small" });
+});
+
+it("explains who can purchase when a member reaches the cart", async () => {
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, owner: false }) });
+  await renderScreens(workspaceScreens, cart);
+  expect(await screen.findByText("Ask a workspace owner to buy scores.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Buy pack/ })).toBeNull();
+});
+
+it("shows each job once in the history, named, with its project and net cost", async () => {
+  const history = [
+    {
+      sequence: 2,
+      kind: "job",
+      created_at: "2026-03-07T09:00:00Z",
+      scores: -1,
+      settled: true,
+      returned: 3,
+      free: false,
+      job_id: "job_1",
+      action: "score",
+      subject: "https://acme.example",
+      project_id: "proj_1",
+      project_name: "Acme onboarding",
+    },
+    { sequence: 1, kind: "grant", created_at: "2026-03-01T09:00:00Z", scores: 8, settled: true },
+  ];
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, history }) });
+  await renderScreens(workspaceScreens, "/o/org_1/billing");
+  const scored = await screen.findByText("Scored https://acme.example");
+  expect(scored.closest("tr")?.textContent).toContain("Used 1, 3 returned unused");
+  expect(screen.getByRole("link", { name: "Acme onboarding" }).getAttribute("href")).toBe("/p/proj_1");
+  expect(screen.getAllByRole("row")).toHaveLength(3);
+  expect(scored.closest("tr")?.textContent).toContain("−1");
+});
+
+it("keeps the screen's title when the wallet cannot be loaded", async () => {
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => failure(403, "You no longer have access.") });
+  await renderScreens(workspaceScreens, "/o/org_1/billing");
+  expect(await screen.findByText("Billing could not be loaded")).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "Workspace billing" })).toBeTruthy();
+});

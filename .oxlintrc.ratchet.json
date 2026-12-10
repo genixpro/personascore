@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [".oxlintrc.json"],
+  "categories": {
+    "perf": "warn",
+    "pedantic": "warn"
+  },
+  "rules": {
+    "typescript/prefer-readonly-parameter-types": "off",
+    "typescript/strict-boolean-expressions": "off",
+    "typescript/no-confusing-void-expression": "off",
+    "typescript/strict-void-return": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/no-inline-comments": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-lines": "off",
+    "eslint/max-classes-per-file": "off",
+    "eslint/no-negated-condition": "off",
+    "unicorn/no-negated-condition": "off",
+    "unicorn/no-array-callback-reference": "off",
+    "unicorn/explicit-length-check": "off",
+    "vitest/no-conditional-in-test": "off",
+    "typescript/prefer-nullish-coalescing": ["warn", { "ignorePrimitives": { "string": true } }]
+  }
+}

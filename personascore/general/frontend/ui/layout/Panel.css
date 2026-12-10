@@ -1,0 +1,33 @@
+/* A card, level 1 of the visual system (docs/design/visual-system.md): white, a quiet edge and a soft shadow, so it
+   lifts off the page by fill and depth rather than by its line alone. Cards do not nest; inside one, group with a
+   heading or an inset. */
+.l-panel { background: var(--ps-raised); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); min-width: 0; }
+.l-panel[data-padding="sm"] { padding: var(--ps-space-sm) var(--ps-space-md); }
+.l-panel[data-padding="md"] { padding: var(--ps-space-md); }
+.l-panel[data-padding="lg"] { padding: var(--ps-space-lg); }
+
+/* Rows divided by hairlines. */
+.l-rows { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.l-rows > * { border-bottom: var(--ps-hairline); min-width: 0; }
+.l-rows[data-ruled-top] > :first-child { border-top: var(--ps-hairline); }
+.l-rows[data-padding="xs"] > * { padding-block: var(--ps-space-2xs); }
+.l-rows[data-padding="sm"] > * { padding-block: var(--ps-space-xs); }
+.l-rows[data-padding="md"] > * { padding-block: var(--ps-space-sm); }
+
+/* A link that is a whole card (Link look="tile"). */
+.l-tile { display: grid; gap: var(--ps-space-2xs); padding: var(--ps-space-sm) var(--ps-space-md); background: var(--ps-raised); border: 1px solid var(--ps-edge); box-shadow: var(--ps-shadow-card); border-radius: var(--ps-radius-card); color: var(--ps-ink); text-decoration: none; }
+.l-tile[data-hovered] { border-color: var(--ps-ink); box-shadow: var(--ps-shadow-card-hover); }
+
+/* Level 2: at most one per view, the Chorus 2px ink frame and hard offset shadow the website gives its featured card. */
+.l-panel[data-featured] { background: var(--ps-raised); border: var(--ps-rule); box-shadow: var(--ps-shadow-feature); }
+.l-panel[data-featured] .fig { font: 700 var(--ps-text-3xl)/var(--ps-leading-3xl) var(--ps-font-display); }
+
+/* A list that is a card's whole content (Panel padding="none" around Rows): the rows carry the card's side padding
+   so their hairlines run edge to edge, and the last row leaves its rule to the card's own edge. */
+.l-panel[data-padding="none"] > .l-rows > * { padding-inline: var(--ps-space-md); }
+.l-panel > .l-rows > :last-child { border-bottom: 0; }
+
+/* A card that opens something deepens its shadow under the pointer (Panel lift), as a tile link does. */
+.l-panel[data-lift] { transition: box-shadow var(--ps-duration-quick) var(--ps-ease-out); }
+@media (prefers-reduced-motion: reduce) { .l-panel[data-lift] { transition: none; } }
+.l-panel[data-lift]:hover { box-shadow: var(--ps-shadow-card-hover); }

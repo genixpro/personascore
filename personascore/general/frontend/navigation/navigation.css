@@ -1,0 +1,5 @@
+/* A screen's entrance: a short fade each time a different screen opens. Opacity only, never a transform, since a
+   transformed ancestor would become the containing block of the screen's fixed and sticky panels. */
+.screen-enter { animation: screen-enter var(--ps-duration-base) var(--ps-ease-out); }
+@keyframes screen-enter { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .screen-enter { animation: none; } }

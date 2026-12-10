@@ -1,0 +1,49 @@
+[project]
+name = "pscore"
+version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
+description = "pscore: the developer CLI for Persona Score (install, dev, test, lint, check)"
+requires-python = ">=3.13,<3.14"
+dependencies = ["typer>=0.15"]
+
+[project.scripts]
+pscore = "pscore.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pscore"]
+
+[tool.pytest.ini_options]
+# Tests live beside the code they test, as in the app.
+testpaths = ["src/pscore"]
+python_files = ["*_test.py"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 125
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "C90", "SIM", "RET", "PTH", "RUF", "D", "S", "ANN", "ARG", "PL", "PT", "A"]
+ignore = [
+    "D105", "D107",
+    "PLR0913", "PLR2004", "PLR0911", "PLR0912", "PLR0915",
+    "S603", "S607", # the CLI's whole job is to start the project's tools by name
+    "B008",         # typer declares options as argument defaults
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"**/*_test.py" = ["S101", "S105", "D100", "D103", "ANN", "PLR", "ARG"]

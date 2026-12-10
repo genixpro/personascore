@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+/dist/
+*.tsbuildinfo
+
+# Local data and secrets
+.env
+.env.*
+!.env.example
+.local/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Coverage data
+.coverage
+.coverage.*
+coverage/
+
+# Spike captures: screenshots and text of other people's pages are not kept in the repository
+spikes/**/results/**/*.pdf
+spikes/**/results/**/*.txt

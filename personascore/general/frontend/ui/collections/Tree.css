@@ -1,0 +1,29 @@
+/* Trees: rows indent by level; the chevron is a small ink caret. */
+.tree { outline: none; min-width: 0; }
+/* One indent step, shared by the per-level rules below. */
+.tree-item { --tree-indent: 20px; outline: none; border-radius: var(--ps-radius-chip); }
+/* React Aria focuses rows, not the tree; the ring is inset so the tree's edge does not clip it. */
+.tree-item[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+.tree-item[data-hovered] { background: var(--ps-inset); }
+/* Two columns: a fixed 22px one for the chevron (or a leaf's dot), and the content, which may shrink
+   (minmax(0, ...)) so long text wraps instead of overflowing the tree. */
+.tree-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: var(--ps-space-2xs); align-items: start; }
+/* React Aria sets data-level from 1 at the top. CSS cannot read an attribute as a number for padding
+   (attr() works only in content in most browsers), so each depth has its own rule, up to eight levels. */
+.tree-item[data-level="2"] .tree-row { padding-left: calc(1 * var(--tree-indent)); }
+.tree-item[data-level="3"] .tree-row { padding-left: calc(2 * var(--tree-indent)); }
+.tree-item[data-level="4"] .tree-row { padding-left: calc(3 * var(--tree-indent)); }
+.tree-item[data-level="5"] .tree-row { padding-left: calc(4 * var(--tree-indent)); }
+.tree-item[data-level="6"] .tree-row { padding-left: calc(5 * var(--tree-indent)); }
+.tree-item[data-level="7"] .tree-row { padding-left: calc(6 * var(--tree-indent)); }
+.tree-item[data-level="8"] .tree-row { padding-left: calc(7 * var(--tree-indent)); }
+.tree-chevron { width: 22px; height: 22px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; border-radius: var(--ps-radius-chip); color: var(--ps-ink); }
+.tree-chevron[data-hovered] { background: var(--ps-tint-strong); }
+/* A small triangle made of borders, pointing right; it turns to point down while the row is open. */
+.tree-caret { width: 0; height: 0; border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform var(--ps-duration-quick) var(--ps-ease-out); }
+.tree-caret-open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tree-caret { transition: none; } }
+.tree-leaf { width: 22px; height: 22px; display: grid; place-items: center; }
+/* The leaf's dot, in the brand colour. */
+.tree-leaf::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ps-ink); }
+.tree-content { min-width: 0; }

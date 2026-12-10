@@ -1,0 +1,61 @@
+/* App frame: a fixed left sidebar; on narrow screens a slim top bar with a Menu button that opens
+   the same sidebar in a drawer. */
+/* The product's name as a wordmark in type: ink, never the link colour, and no underline. */
+.brand { display: inline-flex; align-items: center; gap: var(--ps-space-xs); font-family: var(--ps-font-display); flex: none; color: var(--ps-ink); font-size: var(--ps-text-lg); line-height: var(--ps-leading-lg); font-weight: 600; letter-spacing: var(--ps-tracking-heading); text-decoration: none; }
+.app-topbar { display: none; }
+/* The sidebar sits on the frame, a neutral step darker than the page, so it reads as a frame around the page and not as a coloured region. The current page is marked by the butter-soft selected fill and a coral bar. */
+.app-side { position: fixed; inset: 0 auto 0 0; width: var(--side-w); z-index: var(--ps-z-nav); background: var(--ps-frame); border-right: 1px solid var(--ps-edge); overflow-y: auto; }
+.side-nav-body { min-height: 100%; display: flex; flex-direction: column; gap: var(--ps-space-lg); padding: var(--ps-space-lg) var(--ps-space-sm) var(--ps-space-md); }
+/* The drawer is the page's own surface, so it keeps that ground. */
+.drawer-dialog .side-nav-body { overflow-y: auto; height: 100%; }
+.side-head { display: grid; gap: var(--ps-space-md); }
+.side-brand-row { display: flex; align-items: center; justify-content: space-between; }
+.side-brand { padding: 0 var(--ps-space-sm); justify-self: start; align-self: flex-start; }
+.side-nav { display: grid; gap: 2px; }
+/* The current page carries a stronger fill and a leading bar so its position is clear even without colour. */
+.side-link { position: relative; display: flex; align-items: center; gap: var(--ps-space-xs); min-height: 32px; padding: 0 var(--ps-space-sm); border-radius: var(--ps-radius-control); color: var(--ps-text-muted); text-decoration: none; font-size: var(--ps-text-sm); font-weight: 500; }
+.side-link[data-hovered] { color: var(--ps-ink); background: var(--ps-inset); }
+.side-link[aria-current="page"] { color: var(--ps-ink); font-weight: 700; background: var(--ps-selected); }
+/* The open project (ProjectNav.tsx): a quiet label, the switcher naming the project, then its pages indented on a
+   rail so they read as the project's own. */
+.project-nav { display: grid; gap: var(--ps-space-2xs); }
+/* The rule only separates: with no workspace link after the project (no API keys to manage), it is left out. */
+.project-nav:not(:last-child) { margin-bottom: var(--ps-space-sm); padding-bottom: var(--ps-space-md); border-bottom: 1px solid var(--ps-edge); }
+/* A quiet label over a group of sidebar links: the open project's, or the workspace's (WorkspaceNav.tsx). */
+.project-nav-label, .side-group-label { padding: 0 var(--ps-space-sm); color: var(--ps-text-faint); font-size: var(--ps-text-xs); font-weight: 600; }
+.side-group { display: grid; gap: 2px; }
+.side-group-label { margin-bottom: var(--ps-space-2xs); }
+/* The switcher is a field-like box, not a nav row: it is the context the pages below belong to, not a page. */
+.project-switcher { display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-xs); width: 100%; min-height: 36px; padding: 0 var(--ps-space-sm); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-control); background: var(--ps-raised); color: var(--ps-ink); font: inherit; font-size: var(--ps-text-sm); font-weight: 700; text-align: left; }
+.project-switcher[data-hovered], .project-switcher[data-pressed] { border-color: var(--ps-ink); }
+.project-switcher .icon { color: var(--ps-text-muted); }
+/* A long name is cut with an ellipsis so the switcher keeps the sidebar's width; the menu shows names in full. */
+.project-switcher-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-pages { display: grid; gap: 2px; margin: var(--ps-space-2xs) 0 0 var(--ps-space-md); padding-left: var(--ps-space-2xs); border-left: 1px solid var(--ps-edge); }
+/* On the rail, the current page's mark replaces that stretch of the rail itself, so one line carries both signals. */
+.project-pages .side-link[aria-current="page"]::before { content: ""; position: absolute; inset: var(--ps-space-2xs) auto var(--ps-space-2xs) calc(-1 * var(--ps-space-2xs) - 1px); width: var(--ps-citation-selected-edge); border-radius: var(--ps-radius-dot); background: var(--ps-current-bar); }
+/* The account row: monogram, email (cut with an ellipsis), the Local tag in dev mode, and the account menu. */
+.side-foot { margin-top: auto; display: flex; align-items: center; gap: var(--ps-space-xs); min-width: 0; padding: var(--ps-space-md) 0 0 var(--ps-space-sm); border-top: 1px solid var(--ps-edge); font-size: var(--ps-text-xs); }
+.side-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--ps-radius-dot); background: var(--ps-selected); color: var(--ps-ink); font-size: var(--ps-text-xs); font-weight: 600; }
+.user-email { flex: 1; min-width: 0; color: var(--ps-ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot-menu { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--ps-radius-control); background: transparent; color: var(--ps-text-muted); }
+.side-foot-menu[data-hovered], .side-foot-menu[data-pressed] { color: var(--ps-ink); background: var(--ps-inset); }
+/* Both account actions share one quiet look: muted text that darkens on hover, no underline. */
+@media (max-width: 900px) {
+  .app-topbar { position: sticky; top: 0; z-index: var(--ps-z-nav); display: flex; align-items: center; gap: var(--ps-space-sm); min-height: 48px; padding: var(--ps-space-xs) var(--ps-space-2); background: var(--ps-surface); border-bottom: 1px solid var(--ps-edge); }
+  .app-side { display: none; }
+}
+
+/* A named size container, so screens can lay out by the main column's width (@container main), which the sidebar
+   and a docked side panel narrow, rather than by the window's. */
+.app-main { container: main / inline-size; min-height: calc(100vh - var(--app-header-h)); margin-left: var(--side-w); }
+@media (max-width: 900px) { .app-main { margin-left: 0; } }
+/* From 1400px a side panel docks beside the page instead of covering it (SidePanel.css), so the page makes room. */
+@media (min-width: 1400px) {
+  :root[data-source-open] .app-main { padding-right: var(--drawer-w); }
+}
+
+@media print {
+  .app-side, .app-topbar, .skip-link { display: none !important; }
+  .app-main { margin-left: 0; }
+}

@@ -1,0 +1,11 @@
+/* ItemList: rows in a card, divided by hairlines that run edge to edge. The row's body takes the free width and
+   wraps its actions under it on a narrow screen rather than squeezing the title. */
+.l-items { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.l-item { display: grid; gap: var(--ps-space-sm); padding: var(--ps-space-sm) var(--ps-space-md); border-bottom: var(--ps-hairline); min-width: 0; }
+.l-item:last-child { border-bottom: 0; }
+.l-item-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-sm) var(--ps-space-md); min-width: 0; }
+.l-item-lead { flex: none; }
+.l-item-body { flex: 1 1 16rem; display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.l-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); font-weight: 600; overflow-wrap: anywhere; }
+.l-item-meta { font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); overflow-wrap: anywhere; }
+.l-item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); }

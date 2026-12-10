@@ -1,0 +1,15 @@
+# Test coverage floors per module and layer, in percent of lines (CONTRIBUTING.md). `pscore check`
+# fails when a unit falls more than 0.5 points below its floor. Floors only go up: `pscore check --tighten` raises
+# them after you add tests. Never lower one by hand. On a rebase conflict, keep the larger number.
+
+[floors]
+"general/backend" = 92.6
+"general/frontend" = 95.0
+"ontology/backend" = 100.0
+"personas/backend" = 98.6
+"personas/frontend" = 80.9
+"scorecards/backend" = 98.4
+"scorecards/frontend" = 98.4
+"sites/backend" = 91.6
+"workspace/backend" = 99.2
+"workspace/frontend" = 75.5

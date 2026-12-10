@@ -1,0 +1,27 @@
+/* Right-hand panel below the top bar. It docks beside the page on wide screens (the page makes
+   room through :root[data-source-open]) and covers it on narrow ones. */
+/* top follows the top bar's measured height (--app-header-h, set by Shell.tsx), so the panel never hides under it. */
+/* Fixed to the window's right edge, so it stays put while the page scrolls. z-panel (20) sits below
+   z-nav (30) in tokens.json, so the sidebar and top bar stay on top; a window narrower than
+   --drawer-w gets a full-width panel. */
+.side-panel { position: fixed; top: var(--app-header-h); right: 0; bottom: 0; width: min(var(--drawer-w), 100vw); z-index: var(--ps-z-panel); background: var(--ps-raised); border-left: 1px solid var(--ps-edge-firm); box-shadow: var(--ps-shadow-overlay); }
+/* A column of head and body: the head stays put while the body scrolls. */
+.side-panel-dialog { height: 100%; display: flex; flex-direction: column; outline: none; }
+.side-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ps-space-2); padding: var(--ps-space-sm) var(--ps-space-2); border-bottom: 1px solid var(--ps-edge); }
+.side-panel-head-text { display: grid; gap: var(--ps-space-xs); min-width: 0; justify-items: start; }
+/* flex: 1 with min-height: 0 lets the body shrink to the space left under the head and scroll there;
+   without min-height: 0 a flex child grows to its content and the whole panel would overflow. */
+.side-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--ps-space-2); display: flex; flex-direction: column; gap: var(--ps-space-sm); }
+/* Short summaries leave the rest of the page visible. A small viewport can still scroll the panel body. */
+.side-panel[data-compact="true"] {
+  bottom: auto;
+  width: max-content;
+  max-width: min(var(--drawer-w), 100vw);
+  border-bottom: var(--ps-hairline);
+}
+.side-panel[data-compact="true"] .side-panel-dialog {
+  height: auto;
+  max-height: calc(100dvh - var(--app-header-h));
+}
+@media (max-width: 640px) { .side-panel-body { padding: var(--ps-space-sm); } }
+@media print { .side-panel { display: none !important; } }

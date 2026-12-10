@@ -1,0 +1,5 @@
+/* Locally served variable faces from the Chorus brand kit. */
+/* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- Font registration requires a literal family name. */
+@font-face { font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }
+/* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- Font registration requires a literal family name. */
+@font-face { font-family: "DM Sans"; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }

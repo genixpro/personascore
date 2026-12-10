@@ -1,0 +1,2 @@
+/* Filters: controls in one row, aligned on their bottom edge so labelled and unlabelled controls line up. */
+.l-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ps-space-sm); min-width: 0; }

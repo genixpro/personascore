@@ -1,0 +1,43 @@
+/* Loading, empty and error states are cards: dashed and unlifted for waiting or empty, an ink bar for an error.
+   Each fades in as it appears, so a state replacing another (loading, then empty or an error) is not a jump. */
+.state { display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-2); flex-wrap: wrap; background: var(--ps-raised); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); padding: var(--ps-space-3); animation: state-in var(--ps-duration-base) var(--ps-ease-out) both; }
+.state-empty { border-style: dashed; border-color: var(--ps-edge-firm); box-shadow: none; }
+.state-error { border-color: var(--ps-ink); border-left-width: 3px; }
+.state-compact { padding: var(--ps-space-sm) var(--ps-space-2); }
+.state-title { font-weight: 600; }
+.state-detail { color: var(--ps-text-muted); max-width: 70ch; }
+.state-actions { display: flex; align-items: center; gap: var(--ps-space-2); flex-wrap: wrap; }
+@keyframes state-in { from { opacity: 0; } }
+
+/* Loading: invisible for the patience delay (fill-mode both holds the first frame), then fading in. The label and
+   dots on one row; on a page, three placeholder lines below that fill the card's width at any screen size. */
+.state-loading { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--ps-space-md); color: var(--ps-text-muted); border-style: dashed; border-color: var(--ps-edge-firm); box-shadow: none; animation-delay: var(--ps-delay-patience); }
+.state-loading.state-compact { gap: 0; }
+.state-loading-head { display: flex; align-items: center; gap: var(--ps-space-sm); }
+
+/* Three ink dots rising in turn, in place of a generic spinner. Ink, not the Chorus hues: those belong to persona
+   chips and the brand marks (docs/design/visual-system.md, colour roles). */
+.state-dots { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); flex: none; height: var(--ps-space-sm); }
+.state-dots > span { width: 7px; height: 7px; border-radius: var(--ps-radius-dot); background: var(--ps-ink); animation: state-dot var(--ps-duration-calm) var(--ps-ease-in-out) infinite; }
+.state-dots > span:nth-child(2) { animation-delay: calc(var(--ps-duration-calm) / 6); }
+.state-dots > span:nth-child(3) { animation-delay: calc(var(--ps-duration-calm) / 3); }
+@keyframes state-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-4px); opacity: .9; } }
+
+/* Placeholder lines: a soft band of light sweeping across, all lines in step. Widths taper like a paragraph. */
+.state-skeleton { display: grid; gap: var(--ps-space-sm); }
+.state-skeleton-line { display: block; height: var(--ps-space-sm); border-radius: var(--ps-radius-pill); background: linear-gradient(90deg, var(--ps-inset) 0%, var(--ps-tint-strong) 50%, var(--ps-inset) 100%) 0 0 / 200% 100%; animation: state-shimmer calc(var(--ps-duration-calm) * 1.5) linear infinite; }
+.state-skeleton-line:nth-child(2) { width: 82%; }
+.state-skeleton-line:nth-child(3) { width: 56%; }
+@keyframes state-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Reserve the layout immediately, revealing its decoration only after the shared patience delay. */
+.state-region { position: relative; animation: state-in var(--ps-duration-base) linear var(--ps-delay-patience) both; }
+.state-region-label { position: absolute; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) {
+  .state, .state-region, .state-skeleton-line, .state-dots > span { animation: none; }
+}
+
+/* Media cards use the same portrait crop as the loaded grid. */
+.state-cover { aspect-ratio: 1; background: var(--ps-inset); }
+.state-cover + .state-skeleton { padding: var(--ps-space-md); }
+@container main (max-width: 640px) { .state-cover:not([data-square]) { aspect-ratio: 4 / 3; } }

@@ -1,0 +1,35 @@
+/* The screen header, filters and section row shared by every screen. */
+.screen-explain { margin: 0; color: var(--ps-text-muted); }
+/* A screen's actions sit in a row that wraps; flex-start keeps buttons of different heights aligned
+   at the top. */
+.screen-actions { display: flex; gap: var(--ps-space-xs); align-items: flex-start; flex-wrap: wrap; }
+/* The slots (view, secondaries, primary) are boxes only so the audit can tell them apart: their buttons lay out
+   as one row with one gap, as if the slots were not there. */
+.screen-view, .screen-secondary, .screen-primary { display: contents; }
+/* The breadcrumb trail over the title: small and muted, so the title stays the first thing read. Crumbs are
+   separated by a slash drawn in CSS, so it is not read aloud as part of a screen's name. */
+.screen-trail ol { display: flex; flex-wrap: wrap; gap: var(--ps-space-2xs); margin: 0; padding: 0; list-style: none; font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); }
+.screen-trail li + li::before { content: "/"; margin-right: var(--ps-space-2xs); color: var(--ps-text-faint); }
+/* Filters wrap on narrow screens; aligned at the bottom so a labelled field and a plain button beside
+   it line up along their lower edges. */
+.screen-filters { display: flex; gap: var(--ps-space-sm); align-items: end; flex-wrap: wrap; }
+/* A screen's sections, one look whether each section is a page of its own (SectionNav, links) or the sections
+   share one page (SectionTabs, React Aria tabs): an underlined row under the header. The joined, ink-filled look
+   of the kit's Tabs and Segmented belongs to views and filters inside a screen, so a reader can tell "where am I
+   in this screen" from "how is this list shown". */
+.section-tabs { display: flex; flex-wrap: wrap; gap: var(--ps-space-2xs); border-bottom: 1px solid var(--ps-edge-firm); }
+/* Each tab's 2px bottom border is pulled down 1px over the row's rule, so the current section's underline
+   replaces the rule beneath it instead of sitting above it. */
+.section-tab { padding: var(--ps-space-xs) var(--ps-space-sm); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ps-text-muted); text-decoration: none; font-weight: 500; cursor: pointer; white-space: nowrap; }
+/* The current section: NavItem sets aria-current on a link, React Aria sets data-selected on a tab; both are what
+   assistive technology reads, so the style follows the same signal. */
+.section-tab:is([aria-current="page"], [data-selected]) { color: var(--ps-ink); border-bottom-color: var(--ps-current-bar); font-weight: 600; }
+.section-tab[data-hovered] { color: var(--ps-ink); }
+/* The ring sits inside the tab, so the row's rule and its neighbours never cover it. */
+.section-tab[data-focus-visible] { outline-offset: -2px; }
+/* SectionTabs: the row and the selected section's content, as far apart as the Page puts its blocks, so the
+   content starts the same distance below the tabs as it does below SectionNav's links. */
+.section-tabs-group { display: grid; gap: var(--ps-space-lg); min-width: 0; }
+/* The panel stacks its blocks (a filter, then the lists) as the Page does, so a section's content is spaced the same
+   whether it sits under SectionTabs or straight on a Page under SectionNav. */
+.section-panel { display: grid; gap: var(--ps-space-lg); min-width: 0; outline: none; }

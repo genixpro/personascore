@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+// @module-tag component
+// @module-tag dom
+/**
+ * The optimization wizard through its routes (`/p/:project/improve/optimize/new/:step`): a ready-made format taken
+ * as it is, a format built from nothing, the founder's own version typed in, the price shown before anything
+ * starts, and what each step refuses to go on without. The API is a fake that records what was sent.
+ */
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
+import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { cardListing } from "@/scorecards/frontend/scorecards_testing";
+import { draftKey, type Draft } from "./OptimizeWizard";
+import { finished, HERO_FIELDS, optimization, quote, templates } from "./optimizer_testing";
+import { optimizerScreens } from "./screens";
+
+const ROOT = "/api/projects/proj_1";
+const WIZARD = "/p/proj_1/improve/optimize/new";
+
+/** The answers every step reads; a test adds the ones it is about. */
+function routes(extra: Parameters<typeof fakeApi>[0] = {}) {
+  return fakeApi({
+    [`GET ${ROOT}/formats/templates`]: () => json(templates()),
+    [`GET ${ROOT}/formats`]: () => json([]),
+    [`GET ${ROOT}/scorecards`]: () =>
+      json([cardListing({ id: "card_1", name: "First impression" }), cardListing({ id: "card_old", archived: true })]),
+    ...extra,
+  });
+}
+
+async function open(address = WIZARD) {
+  const rendered = await renderScreens(optimizerScreens, address);
+  await screen.findByRole("navigation", { name: "Optimize content steps" });
+  return rendered;
+}
+type User = Awaited<ReturnType<typeof open>>["user"];
+const next = () => screen.getByRole("button", { name: "Next" });
+const disabled = (e: HTMLElement) => e.hasAttribute("disabled") || e.getAttribute("aria-disabled") === "true";
+/** Put text into a field as a founder pasting it would: typing re-renders the wizard per key, too slow for CI. */
+async function fill(user: User, name: RegExp | string, text: string) {
+  await user.click(screen.getByRole("textbox", { name }));
+  await user.paste(text);
+}
+const draft = () => JSON.parse(sessionStorage.getItem(draftKey("proj_1")) ?? "{}") as Draft;
+
+afterEach(() => sessionStorage.clear());
+
+describe("OptimizeWizard", () => {
+  it("takes a ready-made format as it is, scores the founder's version too, and starts at the price shown", async () => {
+    const api = routes({
+      [`POST ${ROOT}/optimizations/quote`]: () => json(quote({ maximum: 20, gradings: 20 })),
+      [`POST ${ROOT}/optimizations`]: () => json(optimization({ id: "opt_new" }), 201),
+      [`GET ${ROOT}/optimizations/opt_new`]: () => json(finished({ id: "opt_new" })),
+    });
+    const { user, address } = await open();
+    expect(disabled(next())).toBe(true);
+    await user.click(await screen.findByRole("radio", { name: "Hero" }));
+    await user.click(next());
+
+    // The fields arrive filled in, so a founder who agrees with them only reads this step.
+    expect(address()).toBe(`${WIZARD}/fields`);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Longest Headline can be" }).value).toBe("60");
+    expect(screen.getByText(/These lengths are our suggestion\./)).toBeTruthy();
+    await user.click(next());
+    expect(address()).toBe(`${WIZARD}/goal`);
+    expect(api.sent("POST", `${ROOT}/formats/check`), "fields not edited need no check").toHaveLength(0);
+
+    // The optimization is named after what it optimizes until the founder says otherwise.
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name this optimization/ }).value).toBe("Hero");
+    await fill(user, /^What should it achieve/, "Make a head of product read on.");
+    await user.click(screen.getByRole("checkbox", { name: "Score my current version too" }));
+    await fill(user, "Headline", "Analytics for shops");
+    await fill(user, "Subheadline", "See your numbers.");
+    await user.click(next());
+
+    expect(address()).toBe(`${WIZARD}/scorecards`);
+    expect(screen.queryByRole("checkbox", { name: "Pricing page" }), "an archived card is not offered").toBeNull();
+    expect(screen.getByText("Choose at least one scorecard.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See the price" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "First impression" }));
+    await user.click(screen.getByRole("button", { name: "See the price" }));
+    expect(
+      await screen.findByText(
+        /Up to 20 scores: 15 candidates and your version over 3 rounds, each judged with 1 scorecard, then the best judged once more/,
+      ),
+    ).toBeTruthy();
+    expect(api.sent("POST", `${ROOT}/optimizations/quote`)[0]?.body).toEqual({
+      scorecard_ids: ["card_1"],
+      size: "standard",
+      has_starting: true,
+    });
+    await user.click(screen.getByRole("button", { name: "Start · up to 20 scores" }));
+    await waitFor(() => expect(address()).toBe("/p/proj_1/improve/optimize/opt_new"));
+    const [sent] = api.sent("POST", `${ROOT}/optimizations`);
+    expect(sent?.body).toMatchObject({
+      name: "Hero",
+      goal: "Make a head of product read on.",
+      format: { name: "Hero", fields: HERO_FIELDS },
+      scorecard_ids: ["card_1"],
+      size: "standard",
+      starting: { headline: "Analytics for shops", subheadline: "See your numbers." },
+      quote_id: "quote_1",
+    });
+    expect(sessionStorage.getItem(draftKey("proj_1")), "the draft is let go once the work has started").toBeNull();
+  });
+
+  it("builds a format from nothing, and has the server key its fields before the founder's version is typed", async () => {
+    const keyed = [{ key: "tagline", label: "Tagline", kind: "text", max_length: 40 }];
+    const api = routes({ [`POST ${ROOT}/formats/check`]: () => json({ fields: keyed }) });
+    const { user, address } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Something else" }));
+    await user.click(next());
+    expect(disabled(next()), "a format needs a name and a named field").toBe(true);
+    await fill(user, /^What is this content called/, "Tagline");
+    await fill(user, "Field name", "Tagline");
+    await fill(user, "Longest Tagline can be", "40");
+    await user.click(next());
+    await waitFor(() => expect(address()).toBe(`${WIZARD}/goal`));
+    expect(api.sent("POST", `${ROOT}/formats/check`)[0]?.body).toMatchObject({
+      name: "Tagline",
+      fields: [{ key: "", label: "Tagline", kind: "text", max_length: 40 }],
+    });
+    // A format the founder named names the optimization too, as a ready-made one does.
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name this optimization/ }).value).toBe("Tagline");
+    await user.click(screen.getByRole("checkbox", { name: "Score my current version too" }));
+    await fill(user, "Tagline", "Numbers, not hunches");
+    expect(draft().starting, "typed under the key the server gave the field").toEqual({
+      tagline: "Numbers, not hunches",
+    });
+    // Editing a field afterwards means the fields are checked again before going on.
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    await fill(user, "Longest Tagline can be", "5");
+    expect(draft().checked).toBeNull();
+    expect(draft().rows?.[0]?.key, "the field keeps its key, so what was typed for it stays").toBe("tagline");
+  });
+
+  it("says why the fields were refused and stays on the step", async () => {
+    routes({ [`POST ${ROOT}/formats/check`]: () => failure(422, "Tagline: a choice needs at least two choices") });
+    const { user, address } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Something else" }));
+    await user.click(next());
+    await fill(user, /^What is this content called/, "Tagline");
+    await fill(user, "Field name", "Tagline");
+    await user.click(next());
+    expect((await screen.findByRole("alert")).textContent).toBe("Tagline: a choice needs at least two choices");
+    expect(address()).toBe(`${WIZARD}/fields`);
+  });
+
+  it("cannot be opened at a later step until the earlier ones are answered, and keeps its draft over a reload", async () => {
+    routes();
+    const first = await open(`${WIZARD}/scorecards`);
+    expect(first.address()).toBe(`${WIZARD}/format`);
+    await first.user.click(await screen.findByRole("radio", { name: "Plain text" }));
+    first.unmount();
+    const again = await open(`${WIZARD}/scorecards`);
+    // The format was chosen before the reload, and its name names the optimization, so every step is open.
+    expect(again.address()).toBe(`${WIZARD}/scorecards`);
+    expect(await screen.findByRole("heading", { name: "Plain text: what will be written" })).toBeTruthy();
+  });
+
+  it("says how many more scores are needed instead of offering to start", async () => {
+    routes({ [`POST ${ROOT}/optimizations/quote`]: () => json(quote({ maximum: 18, shortfall: 10 })) });
+    const { user } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Hero" }));
+    await user.click(next());
+    await user.click(next());
+    await user.click(next());
+    await user.click(await screen.findByRole("checkbox", { name: "First impression" }));
+    await user.click(screen.getByRole("radio", { name: /^Quick/ }));
+    await user.click(screen.getByRole("button", { name: "See the price" }));
+    expect(await screen.findByText("10 more scores needed.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View workspace balance" }).getAttribute("href")).toBe("/o/org_1/billing");
+    expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
+  });
+
+  it("reports a refused start and asks for the price again", async () => {
+    routes({
+      [`POST ${ROOT}/optimizations/quote`]: () => json(quote()),
+      [`POST ${ROOT}/optimizations`]: () => failure(409, "An optimization is already under way for this project."),
+    });
+    const { user, address } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Hero" }));
+    await user.click(next());
+    await user.click(next());
+    await user.click(next());
+    await user.click(await screen.findByRole("checkbox", { name: "First impression" }));
+    await user.click(screen.getByRole("button", { name: "See the price" }));
+    await user.click(await screen.findByRole("button", { name: "Start · up to 18 scores" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "An optimization is already under way for this project.",
+    );
+    expect(screen.getByRole("button", { name: "See the price" })).toBeTruthy();
+    expect(address()).toBe(`${WIZARD}/scorecards`);
+    expect(sessionStorage.getItem(draftKey("proj_1")), "the draft is kept for another try").not.toBeNull();
+  });
+
+  it("sends a founder with no scorecard to make one, keeping the draft", async () => {
+    routes({ [`GET ${ROOT}/scorecards`]: () => json([]) });
+    const { user } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Hero" }));
+    await user.click(next());
+    await user.click(next());
+    await user.click(next());
+    expect(await screen.findByText("Make a scorecard first")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "New scorecard" }).getAttribute("href")).toBe(
+      "/p/proj_1/scorecards/new/start",
+    );
+  });
+
+  it("saves a format to use again, offers it next time, and removes it", async () => {
+    let saved: Record<string, unknown>[] = [];
+    const api = routes({
+      [`GET ${ROOT}/formats`]: () => json(saved),
+      [`POST ${ROOT}/formats`]: ({ body }) => {
+        saved = [{ id: "fmt_1", updated_at: "2026-03-07T09:00:00Z", description: "", ...(body as object) }];
+        return json(saved[0], 201);
+      },
+      [`DELETE ${ROOT}/formats/fmt_1`]: () => {
+        saved = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    const { user } = await open();
+    await user.click(await screen.findByRole("radio", { name: "Hero" }));
+    await user.click(next());
+    await fill(user, /^What is this content called/, " for the pricing page");
+    await user.click(screen.getByRole("button", { name: "Save this format to use again" }));
+    expect(await screen.findByText("Saved. It will be offered in step 1 next time.")).toBeTruthy();
+    expect(api.sent("POST", `${ROOT}/formats`)[0]?.body).toMatchObject({ name: "Hero for the pricing page" });
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    await user.click(await screen.findByRole("radio", { name: "Hero for the pricing page" }));
+    expect(screen.getByText("Saved by your team · 2 fields")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove Hero for the pricing page from saved formats" }));
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "Hero for the pricing page" })).toBeNull());
+    expect(disabled(next()), "nothing is chosen once the chosen format is removed").toBe(true);
+  });
+});

@@ -1,0 +1,57 @@
+# Quality ratchets (CONTRIBUTING.md). Each table is one check; each line is a file and the number
+# of findings it may still have. Counts only go down: `pscore lint --tighten` lowers them after you fix code.
+# Never add a file or raise a number by hand. On a rebase conflict, keep the smaller number.
+
+[comment-density]
+"personascore/general/backend/billing/routes.py" = 2
+"personascore/general/backend/billing/usage.py" = 1
+"personascore/general/backend/store/persona_colors.py" = 1
+"personascore/general/backend/store/store.py" = 1
+"personascore/general/backend/store/wallet.py" = 1
+"personascore/general/backend/web/guard.py" = 1
+"personascore/general/backend/web/reader.py" = 1
+"personascore/general/backend/work/jobs.py" = 1
+"personascore/personas/backend/research.py" = 1
+"personascore/personas/frontend/DirectoryScreen.tsx" = 1
+"personascore/personas/frontend/SharingScreen.tsx" = 1
+"personascore/scorecards/backend/grading.py" = 1
+"personascore/sites/backend/capture.py" = 1
+"personascore/sites/backend/egress.py" = 1
+"personascore/workspace/backend/analysis.py" = 1
+"personascore/workspace/frontend/BillingScreen.tsx" = 1
+
+[import-cycles]
+
+[model-docs]
+
+[oxlint]
+"personascore/general/frontend/backend_api/client_test.ts" = 1
+"personascore/general/frontend/ui/forms/fields_test.tsx" = 1
+"personascore/general/frontend/ui/layout/Shell_test.tsx" = 2
+"personascore/scorecards/frontend/ScoreRunScreen.tsx" = 1
+
+[strict-types]
+"personascore/__init__.py" = 1
+"personascore/general/__init__.py" = 1
+"personascore/general/backend/__init__.py" = 1
+"personascore/general/backend/api/__init__.py" = 1
+"personascore/general/backend/billing/__init__.py" = 1
+"personascore/general/backend/billing/catalog.py" = 1
+"personascore/general/backend/billing/routes.py" = 1
+"personascore/general/backend/billing/usage.py" = 1
+"personascore/general/backend/store/purchases.py" = 1
+"personascore/general/backend/store/reset.py" = 1
+"personascore/general/backend/store/wallet.py" = 1
+"personascore/general/backend/web/__init__.py" = 1
+"personascore/ontology/__init__.py" = 1
+"personascore/personas/__init__.py" = 1
+"personascore/personas/backend/__init__.py" = 1
+"personascore/scorecards/__init__.py" = 1
+"personascore/scorecards/backend/__init__.py" = 1
+"personascore/sites/__init__.py" = 1
+"personascore/sites/backend/__init__.py" = 1
+"personascore/sites/backend/browser.py" = 1
+"personascore/sites/backend/capture_service.py" = 1
+"personascore/sites/backend/remote.py" = 1
+"personascore/workspace/__init__.py" = 1
+"personascore/workspace/backend/__init__.py" = 1

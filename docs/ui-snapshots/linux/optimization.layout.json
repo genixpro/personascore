@@ -1,0 +1,29 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
+    {"kind": "link", "name": "Improve", "x": 16, "y": 74, "width": 52, "height": 18},
+    {"kind": "heading", "name": "Home page hero", "x": 16, "y": 127, "width": 358, "height": 38},
+    {"kind": "heading", "name": "Best candidate", "x": 42, "y": 263, "width": 238, "height": 28},
+    {"kind": "button", "name": "Copy", "x": 42, "y": 367, "width": 68, "height": 39},
+    {"kind": "button", "name": "Optimize again from this one", "x": 42, "y": 772, "width": 225, "height": 39},
+    {"kind": "heading", "name": "What the scorecards said about it", "x": 16, "y": 861, "width": 358, "height": 28}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
+    {"kind": "link", "name": "Improve", "x": 264, "y": 33, "width": 52, "height": 18},
+    {"kind": "heading", "name": "Home page hero", "x": 264, "y": 86, "width": 410, "height": 38},
+    {"kind": "button", "name": "Acme Analytics, switch project", "x": 12, "y": 96, "width": 215, "height": 36},
+    {"kind": "link", "name": "Overview", "x": 33, "y": 140, "width": 194, "height": 32},
+    {"kind": "link", "name": "Personas", "x": 33, "y": 174, "width": 194, "height": 32},
+    {"kind": "heading", "name": "Best candidate", "x": 290, "y": 202, "width": 238, "height": 28},
+    {"kind": "button", "name": "Copy", "x": 1322, "y": 202, "width": 68, "height": 39},
+    {"kind": "link", "name": "Scoring", "x": 33, "y": 208, "width": 194, "height": 32},
+    {"kind": "link", "name": "Improve", "x": 33, "y": 242, "width": 194, "height": 32},
+    {"kind": "link", "name": "Team", "x": 12, "y": 331, "width": 215, "height": 32},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 365, "width": 215, "height": 32},
+    {"kind": "button", "name": "Optimize again from this one", "x": 290, "y": 566, "width": 225, "height": 39},
+    {"kind": "heading", "name": "What the scorecards said about it", "x": 264, "y": 655, "width": 1152, "height": 28},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32}
+  ]
+}

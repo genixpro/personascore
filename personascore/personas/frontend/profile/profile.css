@@ -1,0 +1,43 @@
+/* The persona profile's own layout (PersonaProfile.tsx and its tabs); everything else comes from the kit. */
+
+/* The header as a profile (the frame is the portrait's padding, in its project colour): the portrait at the top left, the name and what they do beside it. On a phone the portrait
+   sits above the name instead, a little smaller. */
+.persona-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ps-space-xl); align-items: start; }
+.persona-portrait {
+  display: block; width: 168px; height: 168px; object-fit: cover; border-radius: var(--ps-radius-card);
+  box-sizing: border-box; padding: var(--ps-space-2xs); background: var(--ps-inset);
+}
+.persona-portrait[data-color="coral"] { background: var(--ps-coral); }
+.persona-portrait[data-color="teal"] { background: var(--ps-teal); }
+.persona-portrait[data-color="butter"] { background: var(--ps-butter); }
+.persona-portrait[data-color="lilac"] { background: var(--ps-lilac); }
+/* The initials in place of a portrait not yet drawn. */
+.persona-portrait[data-avatar] { display: grid; place-items: center; color: var(--ps-text-muted); font-size: var(--ps-text-2xl); font-weight: 600; letter-spacing: var(--ps-tracking-badge); }
+.persona-portrait[data-avatar][data-color] { color: var(--ps-night); }
+/* The preview's head: a small portrait beside the name, as a list of people would show it. */
+.persona-portrait[data-size="sm"] { width: 72px; height: 72px; }
+.persona-portrait[data-size="sm"][data-avatar] { font-size: var(--ps-text-lg); }
+.persona-preview-head { display: flex; gap: var(--ps-space-md); align-items: center; }
+@container main (max-width: 640px) {
+  .persona-hero { grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-md); }
+  .persona-portrait[data-size="lg"] { width: 112px; height: 112px; }
+}
+
+/* The header's text under the name: held to a reading measure, and a description's own line breaks are kept. */
+.persona-hero-text { max-width: 72ch; margin-top: var(--ps-space-sm); }
+.persona-about { white-space: pre-line; }
+.persona-facts { max-width: 80ch; }
+
+/* Research: the outline in a narrow column beside the sections; on a narrow page it sits above them as chips. */
+.persona-research { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: var(--ps-space-2xl); align-items: start; }
+.persona-research-side { position: sticky; top: var(--ps-space-lg); }
+/* The outline sticks as part of its column, so its own stickiness is not needed here. */
+.persona-research-side .page-outline { position: static; }
+/* A jumped-to section stops a little below the window's top edge rather than flush against it. */
+.persona-research-section { scroll-margin-top: var(--ps-space-lg); }
+.persona-research-section:focus { outline: none; }
+@container main (max-width: 860px) {
+  .persona-research { grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-lg); }
+  .persona-research-side { position: static; }
+  .persona-research-key { display: none; }
+}

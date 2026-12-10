@@ -1,0 +1,9 @@
+/* Stat: the label small and muted above a large figure in the display face, the note under it, and the actions at
+   the end of the row (under it when the card is narrow). */
+.stat { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ps-space-md); }
+.stat-body { display: grid; gap: var(--ps-space-xs); min-width: 0; }
+.stat-figure { display: grid; gap: var(--ps-space-2xs); margin: 0; }
+.stat-figure dt { font-size: var(--ps-text-sm); font-weight: 600; color: var(--ps-text-muted); }
+.stat-figure dd { margin: 0; font: 700 var(--ps-text-3xl)/var(--ps-leading-3xl) var(--ps-font-display); font-variant-numeric: tabular-nums; }
+.stat-note { margin: 0; font-size: var(--ps-text-sm); color: var(--ps-text-muted); }
+.stat-actions { display: flex; flex-wrap: wrap; gap: var(--ps-space-xs); }

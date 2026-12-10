@@ -1,0 +1,94 @@
+/* Persona Score app-wide styles: the base, utilities and page frames. Each component's own CSS sits beside it
+   (the kit's in general/frontend/ui/, each page's in its module). Colours, type, space and layers come from
+   tokens.css. DM Sans carries the UI, Bricolage Grotesque the display sizes and IBM Plex Mono the figures.
+   Severity: red pen is High, sun is a fill for Medium. Status always pairs a glyph and a word with its colour. */
+
+:root {
+  /* Layout measures, not design tokens: the top bar's height is set from script (Shell.tsx). */
+  --app-header-h: 0px;
+  /* The fixed sidebar's width; Shell.css offsets the main column by the same amount. */
+  --side-w: 240px;
+  /* The side panel's width (SidePanel.css); from 1400px Shell.css pads the page by it while the
+     panel is docked, so the two never overlap. */
+  --drawer-w: 600px;
+}
+
+/* Embedded SVGs follow the selected app theme even when the browser prefers dark. */
+:root:not([data-ps-theme="dark"]) { color-scheme: light; }
+
+/* Widths include padding and border, so a padded control at width: 100% (fields.css) fills its cell
+   without overflowing it. */
+* { box-sizing: border-box; }
+/* Stops mobile Safari enlarging text on its own when the phone is turned to landscape. */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--ps-surface); color: var(--ps-ink);
+  font-family: var(--ps-font-sans); font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm);
+  -webkit-font-smoothing: antialiased;
+}
+/* Headings take their size from the type tokens. balance evens out the lines of a heading that wraps,
+   so no single word is left on the last line. */
+/* Three distinct steps, each kind of heading always the same one (docs/design/visual-system.md): page title 32px,
+   section 20px, card title 16px. Headings are DM Sans bold, as on the website; Bricolage Grotesque is kept for the
+   wordmark and the large featured figures. */
+h1, h2, h3, h4 { margin: 0; font-weight: 600; text-wrap: balance; }
+h1, h2 { font-weight: 700; overflow-wrap: anywhere; }
+h1 { font-size: var(--ps-text-title); letter-spacing: var(--ps-tracking-heading); line-height: var(--ps-leading-title); }
+h2 { font-size: var(--ps-text-lg); line-height: var(--ps-leading-lg); }
+h3 { font-size: var(--ps-text-md); line-height: 1.5; }
+h4 { font-size: var(--ps-text-sm); }
+p { margin: 0; }
+/* Links are ink with a coral underline (link, link-underline in tokens.json), so no working screen has red words; hover thickens the underline rather than changing the colour,
+   the same as .btn-link (Button.css) and .disclosure-link (Disclosure.css). */
+a { color: var(--ps-link); text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+/* An image never widens its container; block drops the gap an inline image leaves below it for descenders. */
+img { max-width: 100%; height: auto; display: block; }
+/* Form controls do not inherit the page's font by default in browsers; make them. */
+button, input, select { font: inherit; color: inherit; }
+/* One focus ring everywhere: 2px in the focus token, offset so it does not sit on the element's border. */
+:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+/* Elements focused only from script (tabIndex -1, such as <main> after the skip link) get no ring. */
+[tabindex="-1"]:focus { outline: none; }
+/* React Aria components report keyboard focus themselves (it also covers focus moved by arrow keys). */
+[data-rac]:focus-visible { outline: none; }
+[data-rac][data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+/* A key name drawn as a small key cap, in the sans face: the mono face is for figures and citations. */
+kbd { font-family: var(--ps-font-sans); font-size: var(--ps-text-xs); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-control); padding: 0 var(--ps-space-2xs); color: var(--ps-text-muted); margin-left: var(--ps-space-2xs); }
+
+/* Hidden on screen but still read by screen readers (display: none would hide it from them too). */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* The skip link waits above the viewport (moved by transform, not display: none, so it stays in the tab
+   order) and drops in when focused. z-skip is the top layer in tokens.json, above the sidebar and panels. */
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: var(--ps-z-skip); transform: translateY(-200%); padding: var(--ps-space-sm) var(--ps-space-md); background: var(--ps-surface); border: 1px solid var(--ps-ink); border-radius: var(--ps-radius-control); }
+.skip-link:focus { transform: none; }
+
+.muted { color: var(--ps-text-muted); }
+.fine { font-size: var(--ps-text-xs); color: var(--ps-text-muted); }
+/* No eyebrow labels: small labels are sentence case; capitals are for severity badges only. */
+.label { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; color: var(--ps-text-muted); }
+/* Figures: the only place besides citations where the mono face is used. */
+.fig { font-family: var(--ps-font-mono); font-variant-numeric: tabular-nums; }
+.value-text { font-weight: 600; }
+
+/* AuthProvider's full-window states before the shell exists (starting, checking the session, set-up
+   errors): one item centred on both axes of the viewport. */
+.boot { min-height: 100vh; display: grid; place-content: center; padding: var(--ps-space-3); }
+
+/* A note set off from the text by an ink bar (a claim with little evidence); 70ch keeps its lines
+   readable on a wide screen. */
+.callout { border-left: 3px solid var(--ps-ink); padding: var(--ps-space-2xs) 0 var(--ps-space-2xs) var(--ps-space-sm); max-width: 70ch; }
+
+/* Messages after an action, used across pages. */
+/* An error is marked by the ink bar and weight, not by red: tokens.json keeps red for High severity and
+   the reviewer's pen. */
+.form-error { border-left: 3px solid var(--ps-ink); padding: var(--ps-space-2xs) 0 var(--ps-space-2xs) var(--ps-space-sm); font-weight: 600; }
+.form-error-list { list-style: none; margin: var(--ps-space-xs) 0 0; font-weight: 400; display: grid; gap: 2px; }
+.form-ok { color: var(--ps-text-muted); padding-top: var(--ps-space-xs); }
+
+/* A second line under a cell's or a row's main text, and a file name. */
+.cell-sub { display: block; font-size: var(--ps-text-xs); color: var(--ps-text-muted); font-weight: 400; }
+/* A file name often has no spaces to break at, so it may break anywhere rather than push its cell wider
+   than the table. */
+.filename { overflow-wrap: anywhere; font-weight: 500; font-size: var(--ps-text-sm); }
+

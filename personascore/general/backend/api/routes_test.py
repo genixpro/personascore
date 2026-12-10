@@ -1,0 +1,56 @@
+"""The routes that belong to no module: the health check and the web app's start-up config."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from personascore.general.backend.api import app as app_module
+from personascore.general.backend.config import Settings, get_settings
+
+# The app in memory with its settings replaced; neither route touches the database or needs a signed-in user.
+pytestmark = pytest.mark.component
+
+
+async def _get(monkeypatch: pytest.MonkeyPatch, path: str, settings: Settings) -> httpx.Response:
+    monkeypatch.setattr(app_module, "get_settings", lambda: settings)
+    app = app_module.create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        return await client.get(path)
+
+
+async def test_health_answers_without_a_token(monkeypatch: pytest.MonkeyPatch):
+    response = await _get(monkeypatch, "/api/health", Settings())
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_config_carries_what_the_web_app_needs_to_sign_in(monkeypatch: pytest.MonkeyPatch):
+    settings = Settings(
+        mcp_origin="https://app.example",
+        env="cloud",
+        gcp_project="pscore-proj",
+        firebase_api_key="key",
+        firebase_auth_domain="pscore.example",
+        firebase_app_id="app-1",
+        events_origin="https://events.example",
+    )
+    response = await _get(monkeypatch, "/api/config", settings)
+    assert response.status_code == 200
+    assert response.json() == {
+        "agent_session": False,
+        "firebase": {"api_key": "key", "auth_domain": "pscore.example", "project_id": "pscore-proj", "app_id": "app-1"},
+        "auth_dev_user": None,
+        "events_origin": "https://events.example",
+    }
+
+
+async def test_the_dev_user_is_announced_only_by_a_local_process(monkeypatch: pytest.MonkeyPatch):
+    local = await _get(monkeypatch, "/api/config", Settings(env="local", auth_dev_user="dev@example.com"))
+    assert local.json()["auth_dev_user"] == "dev@example.com"
+    # A cloud process with the variable set by mistake must not tell browsers to skip sign-in.
+    cloud = await _get(
+        monkeypatch, "/api/config", Settings(mcp_origin="https://app.example", env="cloud", auth_dev_user="dev@example.com")
+    )
+    assert cloud.json()["auth_dev_user"] is None

@@ -1,0 +1,37 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
+    {"kind": "link", "name": "Personas", "x": 16, "y": 202, "width": 59, "height": 18},
+    {"kind": "heading", "name": "Tariq the Head of product", "x": 16, "y": 255, "width": 358, "height": 76},
+    {"kind": "button", "name": "Get research price", "x": 16, "y": 451, "width": 159, "height": 39},
+    {"kind": "link", "name": "New scorecard", "x": 183, "y": 451, "width": 134, "height": 39},
+    {"kind": "link", "name": "Share", "x": 16, "y": 498, "width": 72, "height": 39},
+    {"kind": "field", "name": "Role What they are responsible for.", "x": 53, "y": 729, "width": 1, "height": 38},
+    {"kind": "field", "name": "Pains What gets in their way.", "x": 53, "y": 831, "width": 1, "height": 38},
+    {"kind": "field", "name": "Triggers What makes them start looking for a product.", "x": 53, "y": 909, "width": 1, "height": 38}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
+    {"kind": "button", "name": "Get research price", "x": 1035, "y": 32, "width": 159, "height": 39},
+    {"kind": "link", "name": "New scorecard", "x": 1202, "y": 32, "width": 134, "height": 39},
+    {"kind": "link", "name": "Share", "x": 1344, "y": 32, "width": 72, "height": 39},
+    {"kind": "link", "name": "Personas", "x": 464, "y": 33, "width": 59, "height": 18},
+    {"kind": "heading", "name": "Tariq the Head of product", "x": 464, "y": 86, "width": 389, "height": 38},
+    {"kind": "button", "name": "Acme Analytics, switch project", "x": 12, "y": 96, "width": 215, "height": 36},
+    {"kind": "link", "name": "Overview", "x": 33, "y": 140, "width": 194, "height": 32},
+    {"kind": "link", "name": "Personas", "x": 33, "y": 174, "width": 194, "height": 32},
+    {"kind": "link", "name": "Scoring", "x": 33, "y": 208, "width": 194, "height": 32},
+    {"kind": "link", "name": "Improve", "x": 33, "y": 242, "width": 194, "height": 32},
+    {"kind": "link", "name": "Team", "x": 12, "y": 331, "width": 215, "height": 32},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 365, "width": 215, "height": 32},
+    {"kind": "field", "name": "Role What they are responsible for.", "x": 301, "y": 392, "width": 1, "height": 38},
+    {"kind": "field", "name": "Pains What gets in their way.", "x": 301, "y": 494, "width": 1, "height": 38},
+    {"kind": "field", "name": "Triggers What makes them start looking for a product.", "x": 301, "y": 572, "width": 1, "height": 38},
+    {"kind": "field", "name": "Objections Why they might say no.", "x": 301, "y": 650, "width": 1, "height": 38},
+    {"kind": "field", "name": "Demographics Facts published about people in this role.", "x": 301, "y": 728, "width": 1, "height": 38},
+    {"kind": "field", "name": "Tools & workflow The tools they use and how their week runs.", "x": 301, "y": 806, "width": 1, "height": 38},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32},
+    {"kind": "field", "name": "Buying behaviour How they evaluate and buy.", "x": 301, "y": 884, "width": 1, "height": 38}
+  ]
+}

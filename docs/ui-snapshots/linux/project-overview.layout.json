@@ -1,0 +1,37 @@
+{
+  "390": [
+    {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
+    {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
+    {"kind": "heading", "name": "Acme Analytics", "x": 16, "y": 99, "width": 238, "height": 38},
+    {"kind": "heading", "name": "Product", "x": 16, "y": 161, "width": 358, "height": 28},
+    {"kind": "link", "name": "https://acme.example", "x": 145, "y": 227, "width": 138, "height": 18},
+    {"kind": "link", "name": "Score a page", "x": 255, "y": 327, "width": 119, "height": 39},
+    {"kind": "heading", "name": "Your panel", "x": 16, "y": 333, "width": 102, "height": 28},
+    {"kind": "link", "name": "Tariq the Head of product", "x": 41, "y": 403, "width": 226, "height": 41},
+    {"kind": "heading", "name": "Next steps", "x": 16, "y": 493, "width": 358, "height": 28},
+    {"kind": "link", "name": "Add personas", "x": 33, "y": 594, "width": 92, "height": 20},
+    {"kind": "link", "name": "Research", "x": 33, "y": 695, "width": 62, "height": 20},
+    {"kind": "link", "name": "Score your site", "x": 33, "y": 796, "width": 98, "height": 20}
+  ],
+  "1440": [
+    {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
+    {"kind": "heading", "name": "Acme Analytics", "x": 264, "y": 58, "width": 238, "height": 38},
+    {"kind": "button", "name": "Acme Analytics, switch project", "x": 12, "y": 96, "width": 215, "height": 36},
+    {"kind": "heading", "name": "Product", "x": 264, "y": 120, "width": 1152, "height": 28},
+    {"kind": "link", "name": "Overview", "x": 33, "y": 140, "width": 194, "height": 32},
+    {"kind": "link", "name": "Personas", "x": 33, "y": 174, "width": 194, "height": 32},
+    {"kind": "link", "name": "https://acme.example", "x": 628, "y": 186, "width": 138, "height": 18},
+    {"kind": "link", "name": "Scoring", "x": 33, "y": 208, "width": 194, "height": 32},
+    {"kind": "link", "name": "Improve", "x": 33, "y": 242, "width": 194, "height": 32},
+    {"kind": "link", "name": "Score a page", "x": 1297, "y": 286, "width": 119, "height": 39},
+    {"kind": "heading", "name": "Your panel", "x": 264, "y": 292, "width": 102, "height": 28},
+    {"kind": "link", "name": "Team", "x": 12, "y": 331, "width": 215, "height": 32},
+    {"kind": "link", "name": "Tariq the Head of product", "x": 289, "y": 362, "width": 226, "height": 41},
+    {"kind": "link", "name": "Billing & usage", "x": 12, "y": 365, "width": 215, "height": 32},
+    {"kind": "heading", "name": "Next steps", "x": 264, "y": 452, "width": 1152, "height": 28},
+    {"kind": "link", "name": "Add personas", "x": 281, "y": 533, "width": 92, "height": 20},
+    {"kind": "link", "name": "Research", "x": 281, "y": 594, "width": 62, "height": 20},
+    {"kind": "link", "name": "Score your site", "x": 281, "y": 655, "width": 98, "height": 20},
+    {"kind": "button", "name": "Account menu", "x": 195, "y": 872, "width": 32, "height": 32}
+  ]
+}

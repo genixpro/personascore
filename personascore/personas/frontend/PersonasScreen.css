@@ -1,0 +1,48 @@
+/* The Personas screen's own layout (PersonasScreen.tsx, PersonaLibrary.tsx, PersonaFace.tsx); the rest comes from the kit. */
+
+/* Grid: cards of equal height, each headed by a full-width square portrait, so faces lead the screen. */
+.persona-grid { align-items: stretch; }
+.persona-card { display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere; }
+.persona-card-head { display: block; color: var(--ps-ink); text-decoration: none; }
+.persona-card-head:hover h2 { text-decoration: underline; }
+.persona-card-head:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+.persona-card-title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ps-space-2xs); padding: var(--ps-space-md); }
+
+/* A face: the portrait, or the role's initials on the persona's colour until it is drawn. */
+.persona-face { display: block; box-sizing: border-box; object-fit: cover; background: var(--ps-inset); color: var(--ps-text-muted); }
+.persona-face[data-color="coral"] { background: var(--ps-coral); }
+.persona-face[data-color="teal"] { background: var(--ps-teal); }
+.persona-face[data-color="butter"] { background: var(--ps-butter); }
+.persona-face[data-color="lilac"] { background: var(--ps-lilac); }
+.persona-face[data-initials] { display: grid; place-items: center; font-family: var(--ps-font-display); font-weight: 600; letter-spacing: var(--ps-tracking-badge); }
+.persona-face[data-initials][data-color] { color: var(--ps-night); }
+/* The card's cover: as wide as the card, square, with a band of the persona's colour beneath it. */
+.persona-face[data-size="cover"] { width: 100%; aspect-ratio: 1; border-bottom: var(--ps-space-1) solid var(--ps-inset); }
+.persona-face[data-size="cover"][data-color="coral"] { border-bottom-color: var(--ps-coral); }
+.persona-face[data-size="cover"][data-color="teal"] { border-bottom-color: var(--ps-teal); }
+.persona-face[data-size="cover"][data-color="butter"] { border-bottom-color: var(--ps-butter); }
+.persona-face[data-size="cover"][data-color="lilac"] { border-bottom-color: var(--ps-lilac); }
+.persona-face[data-size="cover"][data-initials] { font-size: var(--ps-text-3xl); }
+/* A row's thumbnail. */
+.persona-face[data-size="thumb"] { width: var(--ps-space-6); height: var(--ps-space-6); flex: none; border-radius: var(--ps-radius-card); }
+.persona-face[data-size="thumb"][data-initials] { font-size: var(--ps-text-md); }
+
+/* List: thumbnail, what they are, then status and action at the end of the row. */
+.persona-row { display: flex; align-items: center; gap: var(--ps-space-md); overflow-wrap: anywhere; }
+.persona-row-text { flex: 1; min-width: 0; }
+@container main (max-width: 640px) {
+  /* A phone shows one card across: a full square would fill the screen, so crop to the head and shoulders. */
+  .persona-face[data-size="cover"] { aspect-ratio: 4 / 3; object-position: top; }
+  .persona-row { flex-wrap: wrap; }
+  .persona-row-text { flex-basis: calc(100% - var(--ps-space-6) - var(--ps-space-md)); }
+}
+
+/* Committee art uses the same space as a persona portrait. Members remain named in the card body. */
+.committee-portraits { display: grid; overflow: hidden; background: var(--ps-inset); gap: var(--ps-space-1); aspect-ratio: 1; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.committee-portraits .persona-face { height: 100%; min-height: 0; object-position: center; }
+.committee-portraits .persona-face:first-child:nth-last-child(-n + 3) { grid-row: span 2; }
+.committee-portraits .persona-face:only-child { grid-column: span 2; }
+.committee-portraits .persona-face:nth-child(2):last-child { grid-row: span 2; }
+@container main (max-width: 640px) {
+  .committee-portraits { aspect-ratio: 4 / 3; }
+}

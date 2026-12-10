@@ -1,0 +1,28 @@
+
+# Subject (the line above): what this commit changes, as an imperative sentence of at most 72 characters with
+# no full stop. "Order the request list overdue first", not "Fix sorting" or "Updates".
+#
+# Leave one blank line, then write the body as plain prose wrapped at 100 columns. Use no headings. The
+# paragraphs themselves should tell the reader these four things, in this order:
+#
+# 1. The reason. What was wrong, missing or about to be needed, and for whom: the persona, story or scorecard
+#    criterion, the bug and how it showed, the gate that failed. Someone who reads only this paragraph should
+#    know why the commit exists.
+#
+# 2. The change. What is different now, as behaviour a user, a caller or a developer would notice. Name the
+#    screens, routes, commands, models or rules affected. Do not list files: the diff does that.
+#
+# 3. The approach. How the change works, where the diff does not make that obvious: the design chosen and the
+#    alternative rejected, an ordering or value that matters, what was deliberately left alone, and how you
+#    checked it (the test added, the command run).
+#
+# 4. Where it fits. The larger piece of work this commit belongs to: the feature and its flag, the spec record,
+#    the roadmap item, or the refactor or rollout and which step of it this is. Say which earlier commits it
+#    builds on (by short hash) and what is still to come. A change that stands alone says so.
+#
+# Every commit has a body. Scale it to the change: a mechanical commit needs a sentence or two covering the
+# reason and the work it belongs to, and a design decision deserves all four in full. Write for a reader a year
+# from now who has only `git log`.
+#
+# The standard and two worked examples: docs/engineering/practices.md, "Write commit messages that explain
+# the change". Git removes these comment lines from the message.

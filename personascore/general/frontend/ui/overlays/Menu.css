@@ -1,0 +1,11 @@
+/* The kit's Menu. The popover frame is the shared `.popover` (fields.css); this file draws the list inside it. */
+.menu-trigger { cursor: pointer; }
+.menu-trigger[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+/* At least as wide as the trigger, so a switcher's menu lines up under it; 320px caps a long list, which scrolls. */
+.menu-popover { min-width: var(--trigger-width); max-height: 320px; }
+.menu { display: grid; padding: var(--ps-space-2xs); outline: none; }
+.menu-item { display: flex; align-items: center; gap: var(--ps-space-xs); min-height: 32px; padding: 0 var(--ps-space-sm); border-radius: var(--ps-radius-control); color: var(--ps-ink); font-size: var(--ps-text-sm); text-decoration: none; cursor: pointer; outline: none; }
+.menu-item[data-focused] { background: var(--ps-inset); }
+.menu-item[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+.menu-heading { padding: var(--ps-space-xs) var(--ps-space-sm) var(--ps-space-2xs); color: var(--ps-text-faint); font-size: var(--ps-text-xs); font-weight: 600; }
+.menu-separator { height: 1px; margin: var(--ps-space-2xs) 0; background: var(--ps-edge); }

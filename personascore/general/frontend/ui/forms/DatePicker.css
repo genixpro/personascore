@@ -1,0 +1,32 @@
+/* Date field: typed segments with a calendar button; the calendar sits in a popover. */
+/* The box is a .field-box (fields.css) holding the typed date and the calendar button. Its vertical padding
+   moves onto the input, so the button can sit inside the box's height without making the field taller. */
+.date-box { display: flex; align-items: center; gap: var(--ps-space-xs); padding-block: 0; }
+/* Takes the free width and may shrink (min-width: 0); tabular figures keep the segments from shifting
+   width as digits are typed. */
+.date-input { display: flex; flex: 1; min-width: 0; padding-block: var(--ps-space-xs); font-variant-numeric: tabular-nums; }
+/* React Aria renders each part of the date (day, month, year, separators) as its own focusable segment. */
+.date-segment { padding: 0 1px; border-radius: 2px; outline: none; }
+/* Unfilled segments (dd, mm, yyyy) in the same faint colour as an input's placeholder (fields.css). */
+.date-segment[data-placeholder] { color: var(--ps-text-faint); }
+.date-segment[data-type="literal"] { color: var(--ps-text-muted); }
+/* The segment being typed into is filled, as a text selection would be, since segments show no caret. */
+.date-segment[data-focused] { background: var(--ps-ink); color: var(--ps-surface); }
+/* A 28px square icon button inside the field's border, quiet until hovered. */
+.date-open { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--ps-text-muted); border-radius: var(--ps-radius-control); cursor: pointer; }
+.date-open[data-hovered] { color: var(--ps-ink); background: var(--ps-inset); }
+.date-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.date-dialog { padding: var(--ps-space-sm); outline: none; }
+.calendar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-xs); margin-bottom: var(--ps-space-xs); }
+.calendar-title { font-size: var(--ps-text-sm); font-weight: 600; }
+.calendar-grid { border-collapse: collapse; font-size: var(--ps-text-sm); }
+.calendar-grid th { font-size: var(--ps-text-xs); color: var(--ps-text-muted); font-weight: 600; padding-bottom: var(--ps-space-2xs); }
+/* Fixed 32px squares keep the month grid regular whatever the digits' widths. */
+.calendar-cell { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--ps-radius-control); cursor: pointer; outline: none; font-variant-numeric: tabular-nums; }
+/* Days of the neighbouring months keep their cells (so the grid stays aligned) but are not shown. */
+.calendar-cell[data-outside-month] { visibility: hidden; }
+.calendar-cell[data-hovered] { background: var(--ps-inset); }
+.calendar-cell[data-selected] { background: var(--ps-ink); color: var(--ps-surface); font-weight: 600; }
+.calendar-cell[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 1px; }
+/* A day that cannot be chosen (outside a minimum or maximum, or a disabled calendar): faint, no pointer. */
+.calendar-cell[data-disabled] { color: var(--ps-text-faint); cursor: default; }

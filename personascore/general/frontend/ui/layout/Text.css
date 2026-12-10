@@ -1,0 +1,26 @@
+/* Type: sizes from the scale, DM Sans for words, IBM Plex Mono for figures (.fig in app.css). */
+/* The weight comes from the level (app.css), so a Heading and a plain h2 look the same. */
+.t-heading { margin: 0; text-wrap: balance; }
+.t-heading[data-ruled] { border-bottom: var(--ps-rule); padding-bottom: var(--ps-space-xs); }
+.t-text { margin: 0; }
+[data-size="xs"] { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); }
+[data-size="sm"] { font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); }
+[data-size="md"] { font-size: var(--ps-text-md); line-height: var(--ps-leading-md); }
+[data-size="lg"] { font-size: var(--ps-text-lg); line-height: var(--ps-leading-lg); }
+[data-size="xl"] { font-size: var(--ps-text-xl); line-height: var(--ps-leading-xl); letter-spacing: var(--ps-tracking-heading); }
+[data-size="2xl"] { font-size: var(--ps-text-2xl); line-height: var(--ps-leading-2xl); letter-spacing: var(--ps-tracking-heading); }
+.t-text[data-tone="ink"] { color: var(--ps-ink); }
+.t-text[data-tone="muted"] { color: var(--ps-text-muted); }
+.t-text[data-tone="faint"] { color: var(--ps-text-faint); }
+[data-weight="regular"] { font-weight: 400; }
+[data-weight="medium"] { font-weight: 500; }
+[data-weight="semibold"] { font-weight: 600; }
+.t-text[data-truncate] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.t-facts { margin: 0; display: grid; gap: var(--ps-space-xs); min-width: 0; }
+.t-fact { min-width: 0; }
+.t-fact dt { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; color: var(--ps-text-muted); }
+.t-fact dd { margin: 0; overflow-wrap: anywhere; }
+.t-facts[data-layout="side"] .t-fact { display: grid; grid-template-columns: minmax(6rem, 30%) minmax(0, 1fr); gap: var(--ps-space-xs); align-items: baseline; padding-bottom: var(--ps-space-xs); border-bottom: var(--ps-hairline); }
+/* In a card, the last fact leaves its rule to the card's own edge. */
+.l-panel .t-facts[data-layout="side"] > .t-fact:last-child { border-bottom: 0; padding-bottom: 0; }

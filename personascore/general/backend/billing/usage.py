@@ -1,0 +1,178 @@
+"""Price user-visible work before enqueue and settle against durable results, independently of vendor costs."""
+
+from datetime import timedelta
+from typing import Literal
+
+from personascore.general.backend.billing.catalog import PREMIUM, RESEARCH, STANDARD, VERSION
+from personascore.general.backend.config import STANDARD_PANEL, STANDARD_SAMPLES, Settings
+from personascore.general.backend.store import Store
+from personascore.general.backend.store.wallet import BillingConflictError, Quote, Tier
+from personascore.ontology.backend.ids import new_id
+from personascore.ontology.backend.scope import ProjectScope
+from personascore.ontology.backend.stored import now
+
+Action = Literal["score", "research", "optimize"]
+"""What a quote prices: a page's score, a persona's research, or an optimization's gradings."""
+
+
+async def offer(
+    store: Store,
+    settings: Settings,
+    scope: ProjectScope,
+    action: Action,
+    subject: str,
+    *,
+    tier: Tier = "standard",
+    scorecard_ids: list[str] | None = None,
+    gradings: int = 0,
+) -> Quote:
+    """Snapshot the maximum cost and grader. The quote id doubles as the future job id.
+
+    A standard score buys one complete nine-grade card. Premium quotes retain their per-repeat price.
+    An optimization is priced per grading it may make (`gradings`): every
+    candidate graded by every judge, which the optimizer counts (optimizer/backend/runs.py).
+    """
+    wallet = await store.wallet.open(scope.org)
+    free = action == "research" and wallet.free_available
+    unit = (0 if free else RESEARCH) if action == "research" else (PREMIUM if tier == "premium" else STANDARD)
+    ids = sorted(scorecard_ids or [])
+    standard = action == "score" and tier == "standard"
+    if action == "research":
+        maximum = unit
+    elif action == "optimize":
+        maximum = unit * gradings
+    elif standard:
+        maximum = unit * len(ids)
+    else:
+        maximum = unit * len(ids) * settings.grade_repeats
+    model = STANDARD_PANEL if standard else settings.model_analysis
+    quote = Quote(
+        id=new_id("job"),
+        org_id=scope.org_id,
+        project_id=scope.project_id,
+        subject=subject,
+        tier=tier,
+        action=action,
+        scorecard_ids=ids,
+        catalog=VERSION,
+        unit=unit,
+        free=free,
+        repeats=STANDARD_SAMPLES if standard else settings.grade_repeats,
+        gradings=gradings,
+        model=(settings.premium_model or model) if tier == "premium" else model,
+        effort=settings.premium_effort if tier == "premium" else settings.effort_analysis,
+        maximum=maximum,
+        expires=now() + timedelta(minutes=10),
+    )
+    return await store.quotes.insert(scope, quote)
+
+
+async def reserve(
+    store: Store,
+    settings: Settings,
+    scope: ProjectScope,
+    action: Action,
+    subject: str,
+    *,
+    tier: Tier,
+    quote_id: str | None,
+    scorecard_ids: list[str] | None = None,
+    gradings: int = 0,
+) -> Quote:
+    """Reserve the quoted maximum, or price and reserve it now for a caller that sent no quote.
+
+    Callers without a quote receive the same pricing and balance checks as the quote-first UI.
+    """
+    quote = (
+        await store.quotes.get(scope, quote_id)
+        if quote_id
+        else await offer(store, settings, scope, action, subject, tier=tier, scorecard_ids=scorecard_ids, gradings=gradings)
+    )
+    quote = _require_terms(quote, action, subject, tier, scorecard_ids, gradings=gradings)
+    await store.wallet.post(
+        scope.org, quote.id, "reserve", -quote.maximum, project_id=scope.project_id, free_change=-int(quote.free)
+    )
+    return quote
+
+
+def _require_terms(
+    quote: Quote | None, action: str, subject: str, tier: Tier, scorecard_ids: list[str] | None, *, gradings: int = 0
+) -> Quote:
+    """The quote, once it is known to be current and to price exactly this work; BillingConflictError otherwise."""
+    if (
+        not quote
+        or quote.expires <= now()
+        or quote.subject != subject
+        or quote.action != action
+        or quote.tier != tier
+        or quote.scorecard_ids != sorted(scorecard_ids or [])
+        or quote.gradings != gradings
+        or quote.catalog != VERSION
+    ):
+        raise BillingConflictError("The work or its price changed. Refresh the quote.")
+    return quote
+
+
+async def check_reservation(
+    store: Store,
+    scope: ProjectScope,
+    action: Action,
+    subject: str,
+    *,
+    quote_id: str | None,
+    tier: Tier = "standard",
+) -> None:
+    """Raise BillingConflictError if `reserve` would refuse this quote now; move no balance and write nothing.
+
+    For work whose records are written before it is reserved, such as a persona the wizard creates and then
+    researches, so a refusal leaves nothing behind. A reservation can still lose a race afterwards; the caller
+    keeps what it wrote and reports the work as not started.
+    """
+    # Unlike `reserve`, no quote is made here on the caller's behalf: making one writes, and the user must see the
+    # price before work whose records come first.
+    if not quote_id:
+        raise BillingConflictError("Price the work before starting it.")
+    found = await store.quotes.get(scope, quote_id)
+    quote = _require_terms(found, action, subject, tier, None, gradings=found.gradings if found else 0)
+    if await store.wallet.get(scope.org, quote.id):
+        raise BillingConflictError("This quote has already been used.")
+    # The same balance and allowance checks the wallet makes when `reserve` posts the hold.
+    wallet = await store.wallet.open(scope.org)
+    if quote.free and not wallet.free_available:
+        raise BillingConflictError("The free research allowance changed. Refresh the quote.")
+    if wallet.balance < quote.maximum:
+        raise BillingConflictError(f"This workspace needs {quote.maximum - wallet.balance} more scores.")
+
+
+async def settle(store: Store, scope: ProjectScope, job_id: str) -> None:
+    """Release unused scores, including free research when no packet was delivered. Safe to replay."""
+    quote = await store.quotes.get(scope, job_id)
+    if not quote or not await store.wallet.get(scope.org, job_id):
+        return
+    job = await store.jobs.get(scope, job_id)
+    if job and job.active:
+        return
+    delivered = 0
+    if quote.action == "research":
+        delivered = int(await store.research.produced_by(scope, job_id))
+    elif quote.action == "optimize":
+        # Every grading a candidate holds was a usable answer from one judge: that is what was delivered.
+        delivered = await store.candidates.gradings_delivered(scope, job.subject_id) if job else 0
+    elif job:
+        evaluations = await store.evaluations.for_run(scope, job.subject_id)
+        if quote.model == STANDARD_PANEL:
+            delivered = sum(e.total is not None and len(e.repeat_totals) == quote.repeats for e in evaluations)
+        else:
+            # Older reservations and premium scores keep the per-repeat terms they accepted.
+            delivered = sum(min(len(e.repeat_totals), quote.repeats) for e in evaluations)
+    charged = min(quote.maximum, delivered * quote.unit)
+    await store.wallet.post(
+        scope.org,
+        f"settle:{job_id}",
+        "settle",
+        quote.maximum - charged,
+        free_change=int(quote.free and not delivered),
+        charged=charged,
+        project_id=scope.project_id,
+    )
+    await store.wallet.close_hold(scope, job_id)

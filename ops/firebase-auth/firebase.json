@@ -1,0 +1,9 @@
+{
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "personascore-auth",
+      "ignore": ["node_modules", "firebase.json", "*_test.js", "firebase-debug.log", "firebase-debug.*.log"]
+    }
+  ]
+}

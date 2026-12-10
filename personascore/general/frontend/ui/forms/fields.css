@@ -1,0 +1,99 @@
+/* Form fields: a 1px control border, the control radius (radius-control in tokens.json), the label above in small bold type. */
+/* A form is a single column of fields with one block gap between them. */
+.form { display: grid; gap: var(--ps-space-2); }
+/* Three equal columns; minmax(0, 1fr) rather than 1fr lets a column shrink below its content's width,
+   so a long value wraps instead of stretching one column. align-items: start keeps a field short when
+   its neighbour grows an error line. */
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ps-space-2); align-items: start; }
+/* Narrow main column (container in Shell.css): one field per row. */
+@container main (max-width: 760px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Buttons in a row that wraps on a narrow screen instead of overflowing. */
+.form-actions { display: flex; gap: var(--ps-space-1); flex-wrap: wrap; }
+
+/* Label, control, description and error stacked; min-width: 0 so a field can shrink in a grid cell. */
+.field { display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.field-label { font-weight: 600; font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); }
+.field-desc { font-size: var(--ps-text-xs); color: var(--ps-text-muted); }
+/* An error is marked by an ink bar and bold text, not by red (as .form-error in app.css). */
+.field-error { font-size: var(--ps-text-xs); font-weight: 600; color: var(--ps-ink); border-left: 2px solid var(--ps-ink); padding-left: var(--ps-space-xs); }
+/* Plain inputs and the kit's boxed controls (search, select, date) share one frame and a 38px height,
+   so fields of every kind line up in a row. A text area takes the same frame and grows from that height. */
+.field input, .field textarea, .field-box {
+  font-weight: 400; font-size: var(--ps-text-sm); padding: var(--ps-space-xs) var(--ps-space-sm); border: 1px solid var(--ps-control-border);
+  border-radius: var(--ps-radius-control); background: var(--ps-raised); color: var(--ps-ink); width: 100%; min-height: 38px;
+  /* The form measure: an entry box never stretches into a bar across a wide window. Choice grids (RadioCards,
+     ChoiceList) are not capped; they lay out their own columns. The design audit fails a wider box
+     (pscore/ui/design_rules.py). */
+  max-width: 40rem;
+}
+/* A text area does not inherit the page's font by default, and its lines need the body's leading; it may be
+   dragged taller but not wider, which would break the form's column. */
+.field textarea { font-family: inherit; line-height: var(--ps-leading-sm); resize: vertical; }
+.field input::placeholder, .field textarea::placeholder { color: var(--ps-text-faint); }
+/* Focus darkens the border to ink; the focus ring itself comes from app.css. A box shows focus while
+   any control inside it has it (data-focus-within). */
+.field input[data-focused], .field textarea[data-focused], .field-box[data-focus-within], .field-box[data-focused] { border-color: var(--ps-ink); }
+/* An invalid field gets a 2px ink border, so it is marked by weight rather than by colour alone; the
+   side padding is reduced to make room for the thicker border. */
+.field input[data-invalid], .field textarea[data-invalid], .field-box[data-invalid] { border-color: var(--ps-ink); border-width: 2px; padding: var(--ps-space-xs) var(--ps-space-xs); }
+.field[data-disabled] { opacity: .5; }
+
+/* search: the input sits in a box with its clear button */
+.field-search .field-box { display: flex; align-items: center; gap: var(--ps-space-2xs); padding: 0 var(--ps-space-2xs) 0 0; }
+.field-search .field-box:focus-within { border-color: var(--ps-ink); }
+/* The input is borderless inside the box, which draws the frame; 36px plus the box's two 1px borders
+   makes the 38px of every other field. */
+.field-search input { border: 0; min-height: 36px; outline: none; }
+/* Hide WebKit's own clear button; the kit draws one (.field-clear) that looks the same in every browser. */
+.field-search input::-webkit-search-cancel-button { display: none; }
+.field-clear { flex: none; width: 24px; height: 24px; border: 0; background: none; color: var(--ps-text-muted); cursor: pointer; border-radius: var(--ps-radius-control); font-size: var(--ps-text-md); line-height: 1; }
+.field-clear[data-hovered] { color: var(--ps-ink); background: var(--ps-inset); }
+/* React Aria sets data-empty while the search is empty. visibility rather than display keeps the
+   button's space, so the text does not shift when it appears. */
+.field-search[data-empty] .field-clear { visibility: hidden; }
+
+/* select: a button that shows the choice, and a list in a popover */
+/* The select is a button showing the chosen value, laid out as the value and a chevron at the far end. It is the
+   field's grid item, whose automatic minimum would be the whole unbroken choice; a zero minimum lets it shrink to
+   the field, so a long choice is cut with an ellipsis rather than pushing the field past its container. */
+.select-button { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-xs); text-align: left; cursor: pointer; }
+.select-button[data-hovered] { border-color: var(--ps-ink); }
+/* A long choice is cut with an ellipsis so the button keeps the field's width. */
+.select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-value[data-placeholder] { color: var(--ps-text-faint); }
+/* A chevron drawn from two borders, pointing down; nudged up so it centres on the text. */
+.select-chevron { flex: none; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+/* Popovers (select lists, menus, the date picker's calendar) are level 3: white, a firm edge and the overlay
+   shadow; long content scrolls inside rather than running off the screen. */
+.popover { background: var(--ps-raised); color: var(--ps-ink); border: 1px solid var(--ps-edge-firm); box-shadow: var(--ps-shadow-overlay); border-radius: var(--ps-radius-control); overflow: auto; }
+/* --trigger-width is set by React Aria's Popover, so the list is at least as wide as the field that opened it. */
+/* 320px caps a long list's height, so it scrolls inside the popover. */
+.select-popover { min-width: var(--trigger-width); max-height: 320px; }
+.select-list { padding: var(--ps-space-2xs); outline: none; }
+.select-option { padding: var(--ps-space-xs) var(--ps-space-sm); border-radius: var(--ps-radius-control); cursor: pointer; outline: none; font-size: var(--ps-text-sm); }
+/* data-focused marks the option the keyboard (or, in a select, the pointer) is on; the chosen option is
+   also bold, so the two can be told apart. */
+.select-option[data-focused] { background: var(--ps-inset); }
+.select-option[data-selected] { font-weight: 600; background: var(--ps-selected); }
+.select-option[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
+
+/* checkbox: a drawn box so it follows the theme */
+/* The field wrapper only holds state; `contents` keeps it out of layout, so the label lays out as before. */
+.check-field { display: contents; }
+.check { display: inline-flex; align-items: center; gap: var(--ps-space-xs); cursor: pointer; font-weight: 500; }
+.check-box { flex: none; width: 16px; height: 16px; border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control); background: var(--ps-raised); display: grid; place-items: center; }
+/* The tick is always drawn but transparent until checked, so checking changes only colours, not layout. */
+.check-box svg { width: 12px; height: 12px; fill: none; stroke: transparent; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.check[data-hovered] .check-box { border-color: var(--ps-ink); }
+.check[data-selected] .check-box { background: var(--ps-ink); border-color: var(--ps-ink); }
+.check[data-selected] .check-box svg { stroke: var(--ps-surface); }
+.check[data-focus-visible] .check-box { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+.check[data-disabled] { opacity: .5; cursor: not-allowed; }
+/* A checkbox with a line under its label: the box lines up with the label's first line, and the line is quieter. */
+.check-described { align-items: flex-start; }
+.check-described .check-box { margin-top: var(--ps-space-0-5); }
+/* Leading content (a chip) sits on the label's first line, between the box and the words. */
+.check-leading { flex: none; display: flex; align-items: center; }
+.check-text { display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.check-label { font-weight: 600; }
+.check-desc { font-weight: 400; font-size: var(--ps-text-xs); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); }

@@ -1,0 +1,16 @@
+/* A confirmation in the middle of the window: a white card with an ink edge over the scrim, as the drawer is. No
+   shadow (the one shadow is for plot tips, tokens.json). The scrim pads the card so it never touches a phone's edge. */
+.confirm-scrim { position: fixed; inset: 0; z-index: var(--ps-z-overlay); background: var(--ps-scrim); display: grid; place-items: center; padding: var(--ps-space-md); }
+.confirm-modal { width: min(480px, 100%); max-height: 100%; overflow-y: auto; background: var(--ps-raised); border: 1px solid var(--ps-edge-firm); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-overlay); outline: none; }
+.confirm-dialog { display: flex; flex-direction: column; gap: var(--ps-space-md); padding: var(--ps-space-lg); outline: none; }
+.confirm-body { display: flex; flex-direction: column; gap: var(--ps-space-sm); }
+/* Cancel then the action, at the end of the line as in the app's other forms; they wrap on a narrow phone. */
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ps-space-xs); }
+.confirm-scrim[data-entering] { animation: confirm-fade var(--ps-duration-base) var(--ps-ease-out); }
+.confirm-scrim[data-exiting] { animation: confirm-fade var(--ps-duration-base) var(--ps-ease-in) reverse; }
+@keyframes confirm-fade { from { opacity: 0; } }
+/* The fade is decoration only, so reduced motion drops it. */
+@media (prefers-reduced-motion: reduce) {
+  .confirm-scrim[data-entering], .confirm-scrim[data-exiting] { animation: none; }
+}
+@media print { .confirm-scrim { display: none !important; } }

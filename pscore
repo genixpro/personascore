@@ -1,0 +1,5 @@
+#!/bin/sh
+# The developer CLI. Runs pscore from its own project (personascore/general/developer_cli) with uv, so it works from a
+# fresh clone with nothing installed but uv. Usage: ./pscore --help
+here="$(cd "$(dirname "$0")" && pwd)"
+exec uv run --quiet --project "$here/personascore/general/developer_cli" pscore "$@"

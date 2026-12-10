@@ -1,0 +1,25 @@
+/* The page frame every screen sits in, and the older page classes the screens still use. Every screen starts at
+   one fixed gutter beside the side navigation and fills the width: no max-width and no centring, so the left edge
+   never moves between screens or window sizes. Text that needs a reading measure
+   caps its own line length, as `.page-head` does below, rather than the page capping everything. */
+.page { padding: var(--ps-space-xl) var(--ps-space-lg) var(--ps-space-3xl); display: grid; gap: var(--ps-space-lg); align-content: start; }
+.page > * { min-width: 0; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ps-space-lg); flex-wrap: wrap; }
+.page-head > div:first-child { display: grid; gap: var(--ps-space-xs); max-width: 70ch; }
+.section { display: grid; gap: var(--ps-space-sm); min-width: 0; }
+.section > * { min-width: 0; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-md); flex-wrap: wrap; }
+.h-count { margin-left: var(--ps-space-2xs); font-size: var(--ps-text-sm); font-weight: 400; color: var(--ps-text-muted); }
+.card { background: var(--ps-raised); border: 1px solid var(--ps-edge); box-shadow: var(--ps-shadow-card); border-radius: var(--ps-radius-card); padding: var(--ps-space-lg); }
+@container main (max-width: 640px) {
+  .page { padding: var(--ps-space-lg) var(--ps-space-md) var(--ps-space-2xl); }
+}
+
+/* A page printed as its sheet alone (Page's print="sheet"): everything that neither is the sheet, nor sits on it,
+   nor holds it is left off the paper. What holds it (a section, a panel, a form) prints as plain flow, without its
+   own frame, padding or gap, so the sheet starts at the paper's margin however deep in the screen it sits. A page
+   with no sheet on it yet (a loop before its revision is scored) prints as it is, rather than as a blank page. */
+@media print {
+  .page[data-print="sheet"]:has(.p-sheet) :not(.p-sheet, .p-sheet *, :has(.p-sheet)) { display: none !important; }
+  .page[data-print="sheet"]:has(.p-sheet), .page[data-print="sheet"] :has(.p-sheet) { display: block; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+}

@@ -1,0 +1,66 @@
+[
+ {
+  "shape": "text",
+  "run": 0,
+  "statements": 10,
+  "citations": 10,
+  "statements_with_a_citation_of_their_own": 10,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "text",
+  "run": 1,
+  "statements": 11,
+  "citations": 11,
+  "statements_with_a_citation_of_their_own": 11,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "text",
+  "run": 2,
+  "statements": 11,
+  "citations": 11,
+  "statements_with_a_citation_of_their_own": 11,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "text",
+  "run": 3,
+  "statements": 11,
+  "citations": 11,
+  "statements_with_a_citation_of_their_own": 11,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "structured",
+  "run": 0,
+  "statements": 11,
+  "citations": 11,
+  "statements_with_a_citation_of_their_own": 11,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "structured",
+  "run": 1,
+  "statements": 10,
+  "citations": 10,
+  "statements_with_a_citation_of_their_own": 10,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "structured",
+  "run": 2,
+  "statements": 10,
+  "citations": 0,
+  "statements_with_a_citation_of_their_own": 0,
+  "citations_across_several_statements": 0
+ },
+ {
+  "shape": "structured",
+  "run": 3,
+  "statements": 10,
+  "citations": 0,
+  "statements_with_a_citation_of_their_own": 0,
+  "citations_across_several_statements": 0
+ }
+]

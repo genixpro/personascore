@@ -1,0 +1,107 @@
+# The test taxonomy: every tag a test may carry.
+#
+# This file is the single source of truth: pytest registers its markers from it (personascore/conftest.py, with
+# --strict-markers), Vitest defines its tags from it (personascore/general/frontend/vite.config.ts) and `pscore lint`
+# checks every test file against it. Add a tag here first, with its description.
+#
+# Tag names are valid Python identifiers (pytest markers must be) and match Vitest's `@module-tag` syntax, so one
+# name works in every suite. Part (backend, frontend, cli) and module (personas, scorecards, ...) are not tags:
+# they follow from where a test file lives and are selected with `pscore test --part` and paths.
+
+# Each dimension says how many of its tags one test carries. `pscore lint` enforces it.
+[dimensions.level]
+description = "How much of the system one test exercises."
+rule = "exactly-one"
+
+[dimensions.needs]
+description = "What a test needs beyond memory and its own temporary folder."
+rule = "any"
+
+[dimensions.kind]
+description = "What a test compares against, when it is not ordinary behaviour."
+rule = "at-most-one"
+
+[dimensions.cost]
+description = "How long a test takes, measured, never guessed."
+rule = "at-most-one"
+
+# ---- level: exactly one per test ----
+
+[tags.unit]
+dimension = "level"
+description = "One function or class; collaborators faked at its boundary; no I/O beyond memory and tmp."
+
+[tags.component]
+dimension = "level"
+description = "One module, route, repository or screen through its public interface, with its own real parts."
+
+[tags.integration]
+dimension = "level"
+description = "Several real modules working together, e.g. a research run end to end or the CLI as a process."
+
+[tags.e2e]
+dimension = "level"
+description = "The deployed app driven through a real browser. Reserved: no such tests yet."
+
+# ---- needs: every one that applies ----
+
+[tags.mongo]
+dimension = "needs"
+description = "Uses a real MongoDB (the store or fresh_store fixtures)."
+
+[tags.dom]
+dimension = "needs"
+description = "Renders into jsdom (`// @vitest-environment jsdom`)."
+
+[tags.subprocess]
+dimension = "needs"
+description = "Starts other processes: the CLI, git repositories, tools."
+
+[tags.network]
+dimension = "needs"
+description = "Opens a network socket, even on localhost."
+
+[tags.sample_data]
+dimension = "needs"
+description = "Depends on the sample project's data, so changing that data can break it."
+
+[tags.external]
+dimension = "needs"
+description = "Reaches a real third-party service or the model. Forbidden in the suite; excluded unless selected by name."
+excluded_by_default = true
+
+# ---- kind: at most one; untagged means ordinary behaviour ----
+
+[tags.snapshot]
+dimension = "kind"
+description = "Compares output with a committed golden file or snapshot."
+
+[tags.sync]
+dimension = "kind"
+description = "Checks that a generated file matches what its generator would write now."
+
+[tags.policy]
+dimension = "kind"
+description = "Reads the repository to enforce a rule about the code itself."
+
+# ---- cost: at most one ----
+
+[tags.slow]
+dimension = "cost"
+description = "Measured at over a second."
+# Vitest applies a tag's test options to every test carrying it: slow tests get a longer timeout.
+vitest_timeout_ms = 30000
+[profiles.edit]
+description = "While editing: the fast tests beside the files you changed. Seconds."
+select = "changed"
+tags = "not slow"
+
+[profiles.commit]
+description = "Before each commit: every test the change could break, at every level. Usually under a minute."
+select = "affected"
+tags = ""
+
+[profiles.wide]
+description = "A wide refactor: every fast unit and component test in every part."
+select = "all"
+tags = "(unit or component) and not slow"

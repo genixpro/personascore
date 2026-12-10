@@ -1,0 +1,9 @@
+/* A scorecard's avatar: a square picture with a card's corners, or initials on an inset tile while it has none. */
+.scorecard-avatar { display: block; box-sizing: border-box; flex: none; object-fit: cover; border: var(--ps-hairline); background: var(--ps-inset); color: var(--ps-text-muted); }
+.scorecard-avatar[data-initials] { display: grid; place-items: center; font-family: var(--ps-font-display); font-weight: 600; letter-spacing: var(--ps-tracking-badge); }
+/* The cover fills the grid tile the same way a persona portrait does. */
+.scorecard-avatar[data-size="cover"] { width: 100%; aspect-ratio: 1; border: 0; border-bottom: var(--ps-space-0-5) solid var(--ps-teal); }
+.scorecard-avatar[data-size="cover"][data-initials] { font-size: var(--ps-text-3xl); }
+/* Leading a list row. */
+.scorecard-avatar[data-size="thumb"] { width: var(--ps-space-6); height: var(--ps-space-6); border-radius: var(--ps-radius-control); }
+.scorecard-avatar[data-size="thumb"][data-initials] { font-size: var(--ps-text-sm); }

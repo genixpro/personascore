@@ -1,0 +1,268 @@
+[
+  [
+    "projects",
+    "/o/org_demo",
+    "No projects yet"
+  ],
+  [
+    "team",
+    "/o/org_demo/settings/members",
+    "Teammate email"
+  ],
+  [
+    "team--error",
+    "/o/org_demo/settings/members",
+    "Team unavailable",
+    {
+      "fail": {
+        "/api/orgs/org_demo/team": 503
+      }
+    }
+  ],
+  [
+    "team-invitation",
+    "/invite/demo",
+    "Join workspace"
+  ],
+  [
+    "api-keys",
+    "/o/org_demo/settings/api-keys",
+    "CI pipeline"
+  ],
+  [
+    "api-keys--issued",
+    "/o/org_demo/settings/api-keys",
+    "Save your new key",
+    {
+      "steps": [
+        [
+          "fill",
+          "Integration name",
+          "Deploy bot"
+        ],
+        [
+          "choose",
+          "Access",
+          "All workspace projects"
+        ],
+        [
+          "press",
+          "Create key"
+        ]
+      ]
+    }
+  ],
+  [
+    "api-keys--revoke",
+    "/o/org_demo/settings/api-keys",
+    "Revoke CI pipeline?",
+    {
+      "steps": [
+        [
+          "press",
+          "Revoke key"
+        ]
+      ]
+    }
+  ],
+  [
+    "api-keys--error",
+    "/o/org_demo/settings/api-keys",
+    "API keys could not be loaded",
+    {
+      "fail": {
+        "/api/orgs/org_demo/api-keys": 503
+      }
+    }
+  ],
+  [
+    "agent-connections",
+    "/o/org_demo/settings/agent-connections",
+    "Example agent"
+  ],
+  [
+    "agent-connections--error",
+    "/o/org_demo/settings/agent-connections",
+    "Agent connections could not be loaded",
+    {
+      "fail": {
+        "/api/orgs/org_demo/agent-connections": 503
+      }
+    }
+  ],
+  [
+    "agent-consent",
+    "/agent-consent?request=demo",
+    "Approve connection"
+  ],
+  [
+    "billing",
+    "/o/org_demo/billing",
+    "Scores available"
+  ],
+  [
+    "billing--cart",
+    "/o/org_demo/billing?cart=scores&return=%2Fp%2Fproj_demo%2Fscorecards%2Fcard_demo%3Ftab%3Dscore",
+    "Choose a score pack"
+  ],
+  [
+    "billing--error",
+    "/o/org_demo/billing",
+    "Billing could not be loaded",
+    {
+      "fail": {
+        "/api/orgs/org_demo/billing": 503
+      }
+    }
+  ],
+  [
+    "directory",
+    "/directory",
+    "No projects yet"
+  ],
+  [
+    "directory-entry",
+    "/directory/listing_demo?project=proj_demo",
+    "Make an editable copy"
+  ],
+  [
+    "directory-entry--research-settings",
+    "/directory/listing_researched?tab=research-settings",
+    "Modules covered by the published research. Make an editable copy to choose modules for your project."
+  ],
+  [
+    "directory-review",
+    "/directory/review",
+    "No listings to review"
+  ],
+  [
+    "project-overview",
+    "/p/proj_demo",
+    "Dashboards for shops."
+  ],
+  [
+    "personas",
+    "/p/proj_demo/personas",
+    "Head of product"
+  ],
+  [
+    "committee",
+    "/p/proj_demo/personas/committees/com_demo",
+    "Weights in this committee"
+  ],
+  [
+    "persona-new",
+    "/p/proj_demo/personas/new",
+    "How do you want to start?"
+  ],
+  [
+    "persona",
+    "/p/proj_demo/personas/per_demo",
+    "Not researched yet"
+  ],
+  [
+    "persona--error",
+    "/p/proj_demo/personas/per_demo",
+    "This persona could not be opened",
+    {
+      "fail": {
+        "/api/projects/proj_demo/personas/per_demo": 404
+      }
+    }
+  ],
+  [
+    "persona--research-settings",
+    "/p/proj_demo/personas/per_demo?tab=research-settings",
+    "Research modules"
+  ],
+  [
+    "persona-sharing",
+    "/p/proj_demo/personas/per_demo/share",
+    "No unlisted link"
+  ],
+  [
+    "scorecard-new",
+    "/p/proj_demo/scorecards/new",
+    "How do you want to start?"
+  ],
+  [
+    "scorecards",
+    "/p/proj_demo/scorecards",
+    "First impression"
+  ],
+  [
+    "scorecard",
+    "/p/proj_demo/scorecards/card_demo",
+    "Rename scorecard"
+  ],
+  [
+    "scorecard--score",
+    "/p/proj_demo/scorecards/card_demo?tab=score",
+    "Standard · 2 scores"
+  ],
+  [
+    "scorecard--history",
+    "/p/proj_demo/scorecards/card_demo?tab=history",
+    "Earlier version of this scorecard"
+  ],
+  [
+    "scores",
+    "/p/proj_demo/scores",
+    "First impression"
+  ],
+  [
+    "improve",
+    "/p/proj_loop/improve?loop=loop_demo",
+    "Revision review"
+  ],
+  [
+    "scorecards--panel",
+    "/p/proj_demo/scorecards?panel=1&card=card_demo&card=card_readiness",
+    "Choose 2 to 20 scorecards"
+  ],
+  [
+    "score-run--panel",
+    "/p/proj_demo/scores/run_panel",
+    "2 of 2 scorecards scored"
+  ],
+  [
+    "optimize",
+    "/p/proj_demo/improve/optimize",
+    "Home page hero"
+  ],
+  [
+    "optimize-new",
+    "/p/proj_demo/improve/optimize/new",
+    "What do you want to optimize?"
+  ],
+  [
+    "optimization",
+    "/p/proj_demo/improve/optimize/opt_demo",
+    "Best candidate"
+  ],
+  [
+    "score-run",
+    "/p/proj_demo/scores/run_done",
+    "1 of 1 scorecard scored"
+  ],
+  [
+    "personas--loading-grid",
+    "/p/proj_demo/personas",
+    "Loading the collection…"
+  ],
+  [
+    "personas--loading-list",
+    "/p/proj_demo/personas",
+    "Loading the collection…"
+  ],
+  [
+    "persona--loading",
+    "/p/proj_demo/personas/per_demo",
+    "Loading the persona…"
+  ],
+  [
+    "score-run--working",
+    "/p/proj_demo/scores/run_active",
+    "Scoring in progress"
+  ]
+]

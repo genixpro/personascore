@@ -1,0 +1,7 @@
+/* Upload target: a dashed edge that turns solid ink while files are dragged over it (data-drop-target). */
+.dropzone { border: 1px dashed var(--ps-control-border); border-radius: var(--ps-radius-control); padding: var(--ps-space-3); display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-2); flex-wrap: wrap; }
+.dropzone > div { display: grid; gap: var(--ps-space-2xs); max-width: 70ch; }
+.dropzone[data-drop-target] { border-style: solid; border-color: var(--ps-ink); background: var(--ps-selected); }
+.dropzone[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+.dropzone[data-disabled] { background: var(--ps-inset); border-style: solid; border-color: var(--ps-edge); }
+.dropzone-title { font-weight: 600; font-size: var(--ps-text-md); }

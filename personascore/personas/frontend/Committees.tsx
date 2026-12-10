@@ -1,0 +1,289 @@
+/** Manage which personas and research can inform scorecards through saved committees. */
+import { useAddressParams } from "@/general/frontend/navigation/addresses";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type SyntheticEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
+import type { CommitteeOut } from "@/general/frontend/backend_api/types";
+import { Button } from "@/general/frontend/ui/controls/Button";
+import { Link } from "@/general/frontend/ui/controls/Link";
+import { ChoiceList } from "@/general/frontend/ui/forms/ChoiceList";
+import { Form, Select, TextArea, TextField, type Option } from "@/general/frontend/ui/forms/fields";
+import { FormActions } from "@/general/frontend/ui/forms/FormCard";
+import { Stack } from "@/general/frontend/ui/layout/Layout";
+import { Page } from "@/general/frontend/ui/layout/Page";
+import { Panel } from "@/general/frontend/ui/layout/Panel";
+import { Section } from "@/general/frontend/ui/layout/Section";
+import { RefreshNotice, Empty, ErrorState, Loading } from "@/general/frontend/ui/layout/States";
+import { Text } from "@/general/frontend/ui/layout/Text";
+import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
+import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
+import { weightLabel, WEIGHTS } from "./format";
+import { afterCommitteeSaved, personasHref } from "./links";
+import { referenceId, seatFor, usePersonaOptions } from "./PersonaOptions";
+
+// The same limits the API has (store/committees.py), so a long paste is stopped here.
+const NAME_MAX = 80;
+const DESCRIPTION_MAX = 500;
+const WEIGHT_OPTIONS: Option[] = WEIGHTS.map((label, weight) => ({ id: weight, label }));
+
+/** A committee's editor, or the form for a new one: who is on it, and how much each counts in the group. */
+export function CommitteeScreen() {
+  const { project: projectId = "", committee: committeeId = "new" } = useAddressParams();
+  const isNew = committeeId === "new";
+  const { project: personas, shared, options } = usePersonaOptions(projectId);
+  const existing = useQuery({
+    queryKey: keys.committee(projectId, committeeId),
+    queryFn: () => api.committee(projectId, committeeId),
+    enabled: !isNew,
+  });
+
+  const failed =
+    (personas.isError && (!personas.data || !transientReadFailure(personas.error)) && personas.error) ||
+    (existing.isError && (!existing.data || !transientReadFailure(existing.error)) && existing.error);
+  if (failed) {
+    return (
+      <Page>
+        {/* A committee that is gone will not come back on a retry: the way out is the list. */}
+        {/* A committee that is gone will not come back on a retry: the way out is the list. */}
+        <ErrorState
+          title="This committee could not be loaded"
+          error={failed}
+          action={<Link href={personasHref(projectId)}>Back to personas</Link>}
+        />
+      </Page>
+    );
+  }
+  // A new committee needs only the personas; an existing one waits for itself too.
+  if (personas.isPending || (!isNew && existing.isPending)) {
+    return (
+      <Page>
+        <Loading layout="detail" label="Loading the committee" />
+      </Page>
+    );
+  }
+  // Keyed by the committee, so moving from one to another starts the form afresh.
+  return (
+    <>
+      <CommitteeEditor key={committeeId} projectId={projectId} options={options} committee={existing.data ?? null} />
+      <RefreshNotice query={personas} />
+      <RefreshNotice query={existing} />
+      <RefreshNotice query={shared} />
+    </>
+  );
+}
+
+/** The editor's form. `committee` is null for a new one. */
+function CommitteeEditor({
+  projectId,
+  options,
+  committee,
+}: {
+  projectId: string;
+  options: ReturnType<typeof usePersonaOptions>["options"];
+  committee: CommitteeOut | null;
+}) {
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  // `return` names the flow to go back to with a new committee chosen (links.ts `afterCommitteeSaved`).
+  const [params] = useSearchParams();
+  const [name, setName] = useState(committee?.name ?? "");
+  const [description, setDescription] = useState(committee?.description ?? "");
+  const [members, setMembers] = useState(
+    () => committee?.members.map((m) => ({ id: referenceId(m.persona_ref, m.persona_id), weight: m.weight })) ?? [],
+  );
+  const [removing, setRemoving] = useState(false);
+  // A withdrawn member stays visible in the choice so it can be unchecked and replaced.
+  const unavailable = new Set(
+    committee?.members
+      .filter((m) => !m.available && m.persona_ref?.kind === "shared")
+      .map((m) => referenceId(m.persona_ref, m.persona_id)),
+  );
+  const rows = [
+    ...options,
+    ...(committee?.members ?? [])
+      .filter((m) => !options.some((p) => p.value === referenceId(m.persona_ref, m.persona_id)))
+      .map((m) => ({
+        value: referenceId(m.persona_ref, m.persona_id),
+        label: m.name,
+        description: undefined,
+        weight: 2,
+        leading: undefined,
+      })),
+  ];
+  // Changing membership keeps the existing weights and seeds only newly chosen members.
+  const byId = new Map(rows.map((p) => [p.value, p]));
+  const choose = (ids: string[]) => {
+    const seated = new Map(members.map((m) => [m.id, m.weight]));
+    setMembers(ids.map((id) => ({ id, weight: seated.get(id) ?? byId.get(id)?.weight ?? 2 })));
+  };
+  const weigh = (id: string, weight: number) =>
+    setMembers((all) => all.map((m) => (m.id === id ? { ...m, weight } : m)));
+
+  // The form sends only references and seat weights, never the displayed persona data.
+  const save = useMutation({
+    mutationFn: () => {
+      const body = {
+        name: name.trim(),
+        description: description.trim(),
+        members: members.map((m) => seatFor(m.id, m.weight)),
+      };
+      return committee ? api.updateCommittee(projectId, committee.id, body) : api.createCommittee(projectId, body);
+    },
+    onSuccess: (saved) => {
+      cache.setQueryData(keys.committee(projectId, saved.id), saved);
+      // A card based on this committee shows its name and members, so the scorecards are stale too.
+      void cache.invalidateQueries({ queryKey: keys.committees(projectId) });
+      void cache.invalidateQueries({ queryKey: keys.scorecards(projectId) });
+      void navigate(
+        committee ? personasHref(projectId) : afterCommitteeSaved(projectId, saved.id, params.get("return")),
+      );
+    },
+  });
+  // What still stops a save, said once above the button.
+  const problem = !name.trim()
+    ? "Give the committee a name."
+    : members.length === 0
+      ? "Choose at least one persona."
+      : members.some((m) => unavailable.has(m.id))
+        ? "Remove or replace unavailable shared personas."
+        : null;
+  const submit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    if (!problem && !save.isPending) save.mutate();
+  };
+
+  return (
+    <Page>
+      <ScreenHeader
+        trail={[{ label: "Personas", href: personasHref(projectId) }]}
+        title={committee?.name ?? "New committee"}
+        label={committee ? "Committee" : undefined}
+        explain="Set each member’s relative influence when this committee informs a scorecard draft."
+      />
+      <Form onSubmit={submit} aria-label={committee ? "Edit committee" : "New committee"}>
+        <Stack gap="lg">
+          <Panel>
+            <Stack>
+              <TextField
+                label="Name"
+                value={name}
+                onChange={setName}
+                placeholder="Procurement buying committee"
+                isRequired
+                maxLength={NAME_MAX}
+                autoComplete="off"
+              />
+              <TextArea
+                label="Whose judgment it stands for"
+                description="Optional."
+                value={description}
+                onChange={setDescription}
+                maxLength={DESCRIPTION_MAX}
+                rows={2}
+              />
+            </Stack>
+          </Panel>
+          <Panel>
+            {rows.length === 0 ? (
+              <Empty title="No personas yet" action={<Link href={personasHref(projectId)}>Add a persona</Link>}>
+                Choose project or shared personas for this committee.
+              </Empty>
+            ) : (
+              <ChoiceList
+                label="Members"
+                rows={rows}
+                value={members.map((m) => m.id)}
+                onChange={choose}
+                errorMessage={members.length === 0 ? "Choose at least one persona." : undefined}
+              />
+            )}
+          </Panel>
+          {members.length > 0 && (
+            <Panel>
+              <Section title="Weights in this committee" level={2} note="How much each member's score counts here.">
+                <Stack>
+                  {members.map((m) => (
+                    <Select
+                      key={m.id}
+                      label={byId.get(m.id)?.label ?? m.id}
+                      description={`Their own weight is ${weightLabel(byId.get(m.id)?.weight ?? 2)}.`}
+                      options={WEIGHT_OPTIONS}
+                      value={m.weight}
+                      onChange={(key) => weigh(m.id, Number(key))}
+                    />
+                  ))}
+                </Stack>
+              </Section>
+            </Panel>
+          )}
+          {/* Why the save button is disabled, and then why a save was refused. */}
+          {problem && <Text role="status">{problem}</Text>}
+          {save.isError && (
+            <p role="alert" className="form-error">
+              {errorMessage(save.error)}
+            </p>
+          )}
+          <FormActions>
+            <Button variant="pri" type="submit" isDisabled={problem !== null} isPending={save.isPending}>
+              {committee ? "Save changes" : "Create committee"}
+            </Button>
+            <Link button="sec" href={personasHref(projectId)}>
+              Cancel
+            </Link>
+            {committee && (
+              <Button variant="link" onPress={() => setRemoving(true)}>
+                Remove committee
+              </Button>
+            )}
+          </FormActions>
+        </Stack>
+      </Form>
+      {committee && removing && (
+        <RemoveCommitteeDialog projectId={projectId} committee={committee} onClose={() => setRemoving(false)} />
+      )}
+    </Page>
+  );
+}
+
+/** Asks before removing a committee, saying what it means for scorecards based on it and for past results. */
+function RemoveCommitteeDialog({
+  projectId,
+  committee,
+  onClose,
+}: {
+  projectId: string;
+  committee: CommitteeOut;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  // The scorecards are marked stale either way: a card based on this committee now says it is gone.
+  const remove = useMutation({
+    mutationFn: () => api.deleteCommittee(projectId, committee.id),
+    onSuccess: () => void navigate(personasHref(projectId)),
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: keys.committees(projectId) });
+      void cache.invalidateQueries({ queryKey: keys.scorecards(projectId) });
+    },
+  });
+  return (
+    <ConfirmDialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Remove ${committee.name}?`}
+      confirmLabel="Remove committee"
+      onConfirm={() => remove.mutate()}
+      isPending={remove.isPending}
+    >
+      <p>Existing scorecards based on this committee can still score pages.</p>
+      {remove.isError && (
+        <p className="form-error" role="alert">
+          {errorMessage(remove.error)}
+        </p>
+      )}
+    </ConfirmDialog>
+  );
+}

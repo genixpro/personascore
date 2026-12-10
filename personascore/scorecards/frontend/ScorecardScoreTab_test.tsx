@@ -1,0 +1,239 @@
+// @vitest-environment jsdom
+// @module-tag component
+// @module-tag dom
+/**
+ * A scorecard's Score tab through its route (`/p/:project/scorecards/:card?tab=score`): the form from its prefilled
+ * address and priced grading tiers, to landing on the new run graded with this card, or
+ * showing why it could not start; an earlier or archived revision offering no form; and the card's runs still in
+ * progress. The API is a fake that records what was sent (api_testing.ts).
+ */
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { failure, fakeApi, json, type ApiCall } from "@/general/frontend/backend_api/api_testing";
+import { keys } from "@/general/frontend/backend_api/client";
+import type { ProjectOut } from "@/general/frontend/backend_api/types";
+import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { newQueryClient } from "@/general/frontend/ui/testing";
+import { cardDetail, job, scoreRun } from "./scorecards_testing";
+import { scorecardsScreens } from "./screens";
+
+const PROJECT = "GET /api/projects/proj_1";
+const CARD = "GET /api/projects/proj_1/scorecards/card_1";
+const HISTORY = "GET /api/projects/proj_1/score-runs?scorecard=card_1";
+const START = "POST /api/projects/proj_1/score-runs";
+const RUNS = "/api/projects/proj_1/score-runs";
+const QUOTE = "POST /api/projects/proj_1/billing/quote";
+const path = "/p/proj_1/scorecards/card_1?tab=score";
+
+/** The project the card belongs to. Built here: the workspace's sample data belongs to a module this one may not import. */
+function project(url: string | null = "https://acme.example"): ProjectOut {
+  return {
+    id: "proj_1",
+    org_id: "org_1",
+    name: "Acme Analytics",
+    product: { url, brief: "", category: "", alternatives: [] },
+    created_by: "u1",
+    created_at: "2026-03-05T10:00:00Z",
+  };
+}
+
+/** A server holding `proj_1` and its current card `card_1` with no runs yet, pricing a run at six affordable scores. */
+function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
+  return fakeApi({
+    [PROJECT]: () => json(project()),
+    [CARD]: () => json(cardDetail()),
+    [HISTORY]: () => json([]),
+    [QUOTE]: () =>
+      json({ id: "quote_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 0, org_id: "org_1" }),
+    ...routes,
+  });
+}
+
+/** Start the priced run in one click, as a founder starting a run does. */
+async function scorePage(user: { click: (e: Element) => Promise<void> }) {
+  const start = await screen.findByRole("button", { name: "Start scoring" });
+  await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
+  await user.click(start);
+}
+
+/** The form's address field. */
+const addressField = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Page address" });
+
+describe("ScorecardScoreTab", () => {
+  it("starts the address as the project's website, or as the page it was sent", async () => {
+    fakeServer();
+    // Isolate the address precedence from the timing of the project and rubric queries.
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(keys.project("proj_1"), project());
+    const first = await renderScreens(scorecardsScreens, path, { queryClient });
+    expect((await addressField()).value).toBe("https://acme.example");
+    first.unmount();
+    await renderScreens(scorecardsScreens, path + "&url=https%3A%2F%2Facme.example%2Fpricing", { queryClient });
+    expect((await addressField()).value, "a page sent in the address wins").toBe("https://acme.example/pricing");
+  });
+
+  it("prices and starts a run graded with this card, then opens it, keeping its loop", async () => {
+    const api = fakeServer({
+      [START]: () => json(scoreRun({ id: "run_9", job: job({ state: "queued", done: 0, total: 3 }), cards: [] }), 201),
+    });
+    const { user, address } = await renderScreens(scorecardsScreens, path + "&loop=loop_1");
+    const field = await addressField();
+    await waitFor(() => expect(field.value, "the website has loaded into the field").not.toBe(""));
+    expect(screen.queryByRole("button", { name: /Scorecard$/ }), "the card is this one: no choice").toBeNull();
+    await user.clear(field);
+    await user.type(field, " https://acme.example/pricing ");
+    await scorePage(user);
+
+    await waitFor(() => expect(address(), "the new run opened").toBe("/p/proj_1/scores/run_9?loop=loop_1"));
+    expect(api.sent("POST", "/api/projects/proj_1/billing/quote").at(-1)?.body, "the price is for this card").toEqual({
+      action: "score",
+      subject: "https://acme.example/pricing",
+      tier: "standard",
+      scorecard_ids: ["card_1"],
+    });
+    expect(
+      api.sent("POST", RUNS).map((c) => c.body),
+      "exactly one run was asked for, of the trimmed address, with this card",
+    ).toEqual([
+      { url: "https://acme.example/pricing", scorecard_ids: ["card_1"], tier: "standard", quote_id: "quote_1" },
+    ]);
+    expect(await screen.findByRole("progressbar"), "the run opened on its progress").toBeTruthy();
+    expect(api.sent("GET", `${RUNS}/run_9`), "drawn from the create response").toHaveLength(0);
+  });
+
+  it("shows both server prices in the tier selector before starting a run", async () => {
+    const server = fakeServer();
+    const { user } = await renderScreens(scorecardsScreens, path);
+    await user.click(await screen.findByRole("button", { name: /Standard · 6 scores/ }));
+    expect(await screen.findByRole("option", { name: /Premium · 18 scores/ })).toBeTruthy();
+    expect(server.sent("POST", RUNS)).toHaveLength(0);
+  });
+
+  it("starts a premium run with the quote issued for the selected tier", async () => {
+    const server = fakeServer({
+      [QUOTE]: ({ body }) => {
+        const premium = (body as { tier: string }).tier === "premium";
+        return json({
+          id: premium ? "quote_premium" : "quote_standard",
+          maximum: premium ? 18 : 6,
+          standard_scores: 6,
+          premium_scores: 18,
+          shortfall: 0,
+          org_id: "org_1",
+        });
+      },
+      [START]: () => json(scoreRun()),
+    });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    await user.click(await screen.findByRole("button", { name: /Standard · 6 scores/ }));
+    await user.click(await screen.findByRole("option", { name: /Premium · 18 scores/ }));
+    await scorePage(user);
+    expect(server.sent("POST", RUNS)[0]?.body).toMatchObject({ tier: "premium", quote_id: "quote_premium" });
+  });
+
+  it("recovers pricing after a temporary failure without starting a run", async () => {
+    let available = false;
+    const server = fakeServer({
+      [QUOTE]: () =>
+        available
+          ? json({ id: "quote_1", maximum: 2, standard_scores: 2, premium_scores: 6, shortfall: 0, org_id: "org_1" })
+          : failure(503, "Pricing unavailable."),
+    });
+    const { user } = await renderScreens(scorecardsScreens, path);
+    const retry = await screen.findByRole("button", { name: "Retry pricing" });
+    available = true;
+    await user.click(retry);
+    expect(await screen.findByRole("button", { name: /Standard · 2 scores/ })).toBeTruthy();
+    expect(server.sent("POST", RUNS)).toHaveLength(0);
+  });
+
+  it("offers a cart for the missing scores and preserves the scoring destination", async () => {
+    fakeServer({
+      [QUOTE]: () =>
+        json({ id: "quote_1", org_id: "org_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 3 }),
+    });
+    await renderScreens(scorecardsScreens, path + "&loop=loop_1&url=https%3A%2F%2Facme.example");
+    const link = await screen.findByRole("link", { name: "Buy scores" });
+    const cart = new URL(link.getAttribute("href")!, "https://app.example");
+    expect(cart.pathname).toBe("/o/org_1/billing");
+    expect(cart.searchParams.get("cart")).toBe("scores");
+    expect(cart.searchParams.get("return")).toContain("loop=loop_1");
+    expect(screen.getByText("You need 3 more scores to start.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
+  });
+
+  it("uses the project website when the prefilled address is cleared", async () => {
+    const api = fakeServer({
+      [PROJECT]: () => json(project()),
+      [START]: () => json(scoreRun({ id: "run_9", job: job({ state: "queued" }), cards: [] }), 201),
+    });
+    const { user, address } = await renderScreens(scorecardsScreens, path);
+    const field = await addressField();
+    await waitFor(() => expect(field.value).toBe("https://acme.example"));
+    await user.clear(field);
+    await scorePage(user);
+    await waitFor(() => expect(address()).toBe("/p/proj_1/scores/run_9"));
+    expect(
+      api.sent("POST", RUNS).map((c) => c.body),
+      "the project default is sent as null",
+    ).toEqual([{ url: null, scorecard_ids: ["card_1"], tier: "standard", quote_id: "quote_1" }]);
+  });
+
+  it("shows the server's reason when a run cannot start, and stays on the tab", async () => {
+    fakeServer({ [START]: () => failure(409, "A scoring run is already under way for this project.") });
+    const { user, address } = await renderScreens(scorecardsScreens, path);
+    await scorePage(user);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("A scoring run is already under way for this project.");
+    expect(within(alert).queryByRole("link"), "a reason that is not about personas offers no link").toBeNull();
+    expect(address()).toBe(path);
+  });
+
+  it("offers the current card instead of a form on an earlier version", async () => {
+    fakeServer({ [CARD]: () => json(cardDetail({ current_id: "card_2" })) });
+    await renderScreens(scorecardsScreens, path);
+    expect(await screen.findByText("This is an earlier version")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
+    const links = screen.getAllByRole("link", { name: "Open current scorecard" });
+    expect(links.map((l) => l.getAttribute("href"))).toContain("/p/proj_1/scorecards/card_2");
+  });
+
+  it("offers no form for an archived card", async () => {
+    fakeServer({ [CARD]: () => json(cardDetail({ archived: true })) });
+    await renderScreens(scorecardsScreens, path);
+    expect(await screen.findByText("This scorecard is archived")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
+  });
+
+  it("keeps the form when the card's runs cannot be loaded, and says why", async () => {
+    fakeServer({ [HISTORY]: () => failure(500, "The database is unavailable.") });
+    await renderScreens(scorecardsScreens, path);
+    expect((await screen.findByRole("alert")).textContent).toContain("The database is unavailable.");
+    expect(screen.getByRole("button", { name: "Start scoring" }), "scoring is still offered").toBeTruthy();
+  });
+
+  it("lists this card's runs still in progress beneath the form", async () => {
+    fakeServer({
+      [HISTORY]: () =>
+        json([
+          scoreRun({ id: "run_2", url: "https://acme.example/new", job: job({ state: "running" }), cards: [] }),
+          scoreRun({ id: "run_1" }),
+        ]),
+    });
+    await renderScreens(scorecardsScreens, path);
+    const table = await screen.findByRole("grid", { name: "Scoring runs" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows, "only the unfinished run").toHaveLength(1);
+    expect(within(rows[0]).getByText("https://acme.example/new")).toBeTruthy();
+  });
+});
+
+it("retries the scorecard's run history when its first request fails", async () => {
+  const history = `GET ${RUNS}?scorecard=card_1`;
+  let attempts = 0;
+  fakeServer({ [history]: () => (++attempts === 1 ? failure(500, "History is unavailable.") : json([])) });
+  const { user } = await renderScreens(scorecardsScreens, path);
+  await screen.findByText("History is unavailable.");
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText("History is unavailable.")).toBeNull());
+});

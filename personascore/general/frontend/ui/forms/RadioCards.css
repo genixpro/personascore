@@ -1,0 +1,30 @@
+/* Radio cards (RadioCards.tsx): framed cards in a row that wraps, each a radio with a label and a line. */
+/* Columns of at least 14rem fill the width, so three cards sit side by side on a desktop and stack on a phone. */
+.radio-card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--ps-space-xs); margin-top: var(--ps-space-xs); }
+/* The field only holds state; `contents` keeps it out of the grid, so the card itself is the grid item. */
+.radio-card-field { display: contents; }
+.radio-card {
+  display: flex; align-items: flex-start; gap: var(--ps-space-sm); height: 100%;
+  padding: var(--ps-space-md); border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-control);
+  background: var(--ps-raised); cursor: pointer;
+}
+.radio-card[data-hovered] { border-color: var(--ps-ink); }
+/* The chosen card is framed in ink on the selected tint, and its dot is filled: weight and fill, not colour alone. */
+.radio-card[data-selected] { border-color: var(--ps-ink); background: var(--ps-selected); }
+/* The ring sits just outside the card, inside the gap, so it never merges with the frame (heavier while invalid). */
+.radio-card[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+.radio-card[data-disabled] { opacity: .5; cursor: not-allowed; }
+/* The dot: a ring that fills with an ink centre when chosen, drawn by the kit so it follows the theme. It lines up
+   with the label's first line (16px dot in a 24px line). */
+.radio-dot {
+  flex: none; width: 16px; height: 16px; margin-top: var(--ps-space-0-5); border: 1px solid var(--ps-control-border);
+  border-radius: var(--ps-radius-dot); background: var(--ps-raised);
+}
+.radio-card[data-hovered] .radio-dot { border-color: var(--ps-ink); }
+/* A thick border in the inverse colour over the surface centre reads as a filled dot in both themes. */
+.radio-card[data-selected] .radio-dot { border: 5px solid var(--ps-inverse); }
+.radio-card-text { display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.radio-card-label { font-weight: 600; }
+.radio-card-desc { font-size: var(--ps-text-xs); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); }
+/* An invalid group draws every card's frame heavier, as an invalid field's is. */
+.radio-cards[data-invalid] .radio-card { border-color: var(--ps-ink); border-width: 2px; }

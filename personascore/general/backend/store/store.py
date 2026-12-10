@@ -1,0 +1,197 @@
+# pyright: strict
+"""MongoDB access: one database, one repository per collection.
+
+`Store` is the facade every caller receives: it exposes a repository per collection and nothing else touches the
+database (AGENTS.md, "Data access and models"). Uses pymongo's asyncio client.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
+
+from personascore.general.backend.config import get_settings
+from personascore.general.backend.events.log import EventLog
+from personascore.general.backend.store.agent_connections import AgentConnections
+from personascore.general.backend.store.api_keys import ApiKeys
+from personascore.general.backend.store.api_requests import ApiRequests
+from personascore.general.backend.store.captures import CaptureRepository
+from personascore.general.backend.store.committees import CommitteeRepository
+from personascore.general.backend.store.directory import DirectoryRepository
+from personascore.general.backend.store.evaluations import EvaluationRepository
+from personascore.general.backend.store.formats import FormatRepository
+from personascore.general.backend.store.jobs import JobRepository
+from personascore.general.backend.store.llm_calls import LlmCallLog
+from personascore.general.backend.store.loops import LoopRepository
+from personascore.general.backend.store.memberships import MembershipRepository
+from personascore.general.backend.store.mongo import Db, Doc
+from personascore.general.backend.store.optimizations import CandidateRepository, OptimizationRepository
+from personascore.general.backend.store.orgs import OrgRepository
+from personascore.general.backend.store.persona_colors import PersonaColors
+from personascore.general.backend.store.personas import PersonaRepository
+from personascore.general.backend.store.projects import ProjectRepository
+from personascore.general.backend.store.purchases import PurchaseRepository
+from personascore.general.backend.store.research import ResearchRepository
+from personascore.general.backend.store.score_runs import ScoreRunRepository
+from personascore.general.backend.store.scorecard_avatars import ScorecardAvatarRepository
+from personascore.general.backend.store.scorecards import ScorecardRepository
+from personascore.general.backend.store.sids import SidRepository
+from personascore.general.backend.store.suggestions import (
+    PersonaSuggestionsRepository,
+    ProductAnalysisRepository,
+    ScorecardDraftRepository,
+)
+from personascore.general.backend.store.teams import Teams
+from personascore.general.backend.store.users import UserRepository
+from personascore.general.backend.store.wallet import QuoteRepository, WalletRepository
+from personascore.general.backend.work.leases import Leases
+
+# An async client belongs to the event loop it is first used on, so keep one per loop.
+# Keyed by (uri, id of the loop). Tests, the worker's asyncio.run and the server each run their own loop, and a
+# client used from a loop other than its own fails.
+_clients: dict[tuple[str, int], AsyncMongoClient[Doc]] = {}
+
+
+def _client(uri: str) -> AsyncMongoClient[Doc]:
+    """The client for `uri` on the running loop, created on first use."""
+    key = (uri, id(asyncio.get_running_loop()))
+    if key not in _clients:
+        # tz_aware: datetimes come back as aware UTC values. Without it pymongo returns naive datetimes, and comparing
+        # them with the aware `now()` the app writes would raise TypeError.
+        _clients[key] = AsyncMongoClient[Doc](uri, tz_aware=True)
+    return _clients[key]
+
+
+def get_db() -> Db:
+    """The application database. Call from inside a running event loop."""
+    s = get_settings()
+    return _client(s.mongodb_uri)[s.mongodb_db]
+
+
+async def database_ready() -> bool:
+    """Probe the shared primary connection within Cloud Run's HTTP probe deadline."""
+    try:
+        async with asyncio.timeout(2):
+            await get_db().command("ping")
+    except (TimeoutError, PyMongoError):
+        return False
+    return True
+
+
+async def close_clients() -> None:
+    """Close the clients opened on the current event loop (at shutdown)."""
+    loop_id = id(asyncio.get_running_loop())
+    for key in [k for k in _clients if k[1] == loop_id]:
+        await _clients.pop(key).close()
+
+
+class Store:
+    """The data-access facade for one database: a repository per collection.
+
+    Cheap to construct (the client is shared per loop), so request handlers and tasks make one each. Pass `db` to
+    work on another database, as the tests do with their per-session database.
+    """
+
+    def __init__(self, db: Db | None = None) -> None:
+        self.db = db if db is not None else get_db()
+        # Who has signed in, and the tenants: organizations, who belongs to them, and their projects.
+        self.agent_connections = AgentConnections(self.db)
+        self.api_keys = ApiKeys(self.db)
+        self.api_requests = ApiRequests(self.db)
+        self.teams = Teams(self.db)
+        self.sids = SidRepository(self.db)
+        self.users = UserRepository(self.db)
+        self.orgs = OrgRepository(self.db)
+        self.memberships = MembershipRepository(self.db)
+        self.projects = ProjectRepository(self.db)
+        # What a project holds, each collection scoped to its project (scoped.py).
+        self.persona_colors = PersonaColors(self.db)
+        self.personas = PersonaRepository(self.db, self.persona_colors)
+        # Named groups of a project's personas who judge together (committees.py).
+        self.committees = CommitteeRepository(self.db)
+        self.directory = DirectoryRepository(self.db)
+        self.research = ResearchRepository(self.db)
+        # What the model proposed and the user has yet to accept (suggestions.py).
+        self.product_analyses = ProductAnalysisRepository(self.db)
+        self.persona_suggestions = PersonaSuggestionsRepository(self.db)
+        self.scorecard_drafts = ScorecardDraftRepository(self.db)
+        self.captures = CaptureRepository(self.db)
+        self.scorecards = ScorecardRepository(self.db)
+        # The icon each scorecard is recognised by, one per lineage (scorecard_avatars.py).
+        self.scorecard_avatars = ScorecardAvatarRepository(self.db)
+        self.evaluations = EvaluationRepository(self.db)
+        self.score_runs = ScoreRunRepository(self.db)
+        # Improvement goals have a lifecycle independent of grading jobs.
+        self.loops = LoopRepository(self.db)
+        # What a piece of content is made of, saved to optimize with again (formats.py).
+        self.formats = FormatRepository(self.db)
+        # Rounds of candidates written to a format and judged with scorecards (optimizations.py).
+        self.optimizations = OptimizationRepository(self.db)
+        self.candidates = CandidateRepository(self.db)
+        self.jobs = JobRepository(self.db)
+        self.purchases = PurchaseRepository(self.db)
+        self.wallet = WalletRepository(self.db)
+        self.quotes = QuoteRepository(self.db)
+        # The per-project "this changed" log browsers follow (see personascore.general.backend.events.log).
+        self.events = EventLog(self.db)
+        # Who is working on what (see personascore.general.backend.work.leases).
+        self.leases = Leases(self.db)
+        # The log of model calls, for cost and failure tracing.
+        self.llm_calls = LlmCallLog(self.db)
+
+    async def ensure_indexes(self) -> None:
+        """Create every index the app relies on.
+
+        Idempotent (create_index is a no-op for an index that exists), so the API and every worker call it at start.
+        Each repository declares its own collection's indexes, so a collection's queries and indexes live together.
+        """
+        # Each driver selection window already waits for a primary. Direct VPC egress on a
+        # newly started worker can take longer. Retry only this idempotent startup operation.
+        for attempt in range(3):
+            try:
+                await self._ensure_indexes()
+                return
+            except ServerSelectionTimeoutError:
+                if attempt == 2:
+                    raise
+                logging.getLogger(__name__).warning("Waiting for MongoDB primary during startup")
+
+    async def _ensure_indexes(self) -> None:
+        """Apply the complete index set once, propagating any error to the startup policy."""
+        await self.agent_connections.ensure_indexes()
+        await self.api_keys.ensure_indexes()
+        await self.api_requests.ensure_indexes()
+        await self.wallet.ensure_indexes()
+        await self.quotes.ensure_indexes()
+        await self.sids.ensure_indexes()
+        await self.orgs.ensure_indexes()
+        await self.memberships.ensure_indexes()
+        await self.teams.ensure_indexes()
+        await self.projects.ensure_indexes()
+        for scoped in (
+            self.personas,
+            self.committees,
+            self.captures,
+            self.scorecards,
+            self.scorecard_avatars,
+            self.evaluations,
+            self.score_runs,
+            self.loops,
+            self.formats,
+            self.optimizations,
+            self.candidates,
+            self.jobs,
+        ):
+            await scoped.ensure_indexes()
+        await self.persona_colors.ensure_indexes()
+        await self.directory.ensure_indexes()
+        await self.research.ensure_indexes()
+        await self.product_analyses.ensure_indexes()
+        await self.persona_suggestions.ensure_indexes()
+        await self.scorecard_drafts.ensure_indexes()
+        await self.llm_calls.ensure_indexes()
+        await self.events.ensure_indexes()
+        await self.leases.ensure_indexes()

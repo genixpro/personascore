@@ -1,0 +1,119 @@
+# pyright: strict
+"""Who may reach which tenant: the FastAPI dependencies that turn a path's ids into a checked scope.
+
+Every route that touches an organization's or a project's data takes one of these instead of reading the id from
+the path itself. They are the only places an `OrgScope` or `ProjectScope` is built for a request, and they build
+one only after finding the caller's membership, so a handler that has a scope has already been authorised.
+
+A caller who is not a member gets the same 404 as for an id that does not exist: the answer must not reveal that
+another tenant's organization or project is there.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from fastapi import Depends, HTTPException, Request
+
+from personascore.general.backend.store import Store
+from personascore.general.backend.store.api_keys import KeyInfo
+from personascore.general.backend.store.memberships import Membership
+from personascore.general.backend.store.orgs import Org, personal_name
+from personascore.general.backend.store.projects import Project
+from personascore.general.backend.tenancy.auth import User, current_user, get_store
+from personascore.general.backend.tenancy.references import bind_project
+from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.sids import SidKind, parse_sid
+
+NOT_FOUND_ORG = "That workspace was not found."
+NOT_FOUND_PROJECT = "That project was not found."
+
+
+@dataclass(frozen=True)
+class OrgAccess:
+    """An organization the caller belongs to, with their membership and the scope to query it with."""
+
+    org: Org
+    membership: Membership
+    connection: KeyInfo | None = None
+
+    @property
+    def scope(self) -> OrgScope:
+        """The scope repositories take to read and write this organization's data."""
+        return OrgScope(self.org.id)
+
+
+@dataclass(frozen=True)
+class ProjectAccess:
+    """A project the caller may work on, with their membership of its organization."""
+
+    project: Project
+    membership: Membership
+
+    @property
+    def scope(self) -> ProjectScope:
+        """The scope repositories take to read and write this project's data."""
+        return self.project.scope
+
+
+async def ensure_personal_org(user: User, store: Store) -> Org:
+    """The caller's personal organization and their ownership of it, created on first use.
+
+    Called on `/api/me`, the first thing the web app asks for after sign-in, so every account has somewhere to
+    create a project. Both writes are idempotent upserts, so calling this on every sign-in is safe.
+    """
+    while True:
+        org = await store.orgs.ensure_personal(user.uid, personal_name(user.email, user.name))
+        if await store.memberships.get(org.id, user.uid) or await store.teams.bootstrap(OrgScope(org.id), user.uid):
+            return org
+
+
+async def load_org(org_id: str, user: User = Depends(current_user), store: Store = Depends(get_store)) -> OrgAccess:
+    """The organization in the path, if the caller is a member of it; otherwise 404."""
+    if guess := parse_sid(org_id, SidKind.workspace):
+        org_id = await store.sids.locate(SidKind.workspace, guess[0]) or ""
+    if user.connection and org_id != user.connection.org_id:
+        raise HTTPException(404, NOT_FOUND_ORG)
+    membership = await store.memberships.get(org_id, user.uid)
+    if membership is None:
+        raise HTTPException(404, NOT_FOUND_ORG)
+    org = await store.orgs.get(org_id)
+    # A membership whose organization is gone is treated as no access rather than a server error.
+    if org is None:
+        raise HTTPException(404, NOT_FOUND_ORG)
+    return OrgAccess(org=org, membership=membership, connection=user.connection)
+
+
+async def load_project(
+    project_id: str, request: Request, user: User = Depends(current_user), store: Store = Depends(get_store)
+) -> Project:
+    """The project in the path, if the caller is a member of its organization; otherwise 404.
+
+    Returns the project itself, whose `scope` is what repositories take. Use `load_project_access` when the
+    handler also needs the caller's role.
+    """
+    access = await load_project_access(project_id, user, store)
+    await bind_project(request, store, access.scope)
+    return access.project
+
+
+async def load_project_access(
+    project_id: str, user: User = Depends(current_user), store: Store = Depends(get_store)
+) -> ProjectAccess:
+    """The project in the path with the caller's membership of its organization; otherwise 404."""
+    # The one unscoped read in the app: the project's organization has to be known before membership can be
+    # checked. The project is returned to the handler only after the check below passes.
+    if guess := parse_sid(project_id, SidKind.project):
+        project_id = await store.sids.locate(SidKind.project, guess[0]) or ""
+    project = await store.projects.locate(project_id)
+    if project is None:
+        raise HTTPException(404, NOT_FOUND_PROJECT)
+    # The approver's membership in other workspaces does not extend a connection's reach.
+    if user.connection and (
+        project.org_id != user.connection.org_id or user.connection.project_id not in (None, project.id)
+    ):
+        raise HTTPException(404, NOT_FOUND_PROJECT)
+    membership = await store.memberships.get(project.org_id, user.uid)
+    if membership is None:
+        raise HTTPException(404, NOT_FOUND_PROJECT)
+    return ProjectAccess(project=project, membership=membership)
