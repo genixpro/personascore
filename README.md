@@ -76,7 +76,7 @@ claude mcp add --transport http personascore https://app.personascore.app/api/mc
 codex mcp add personascore --url https://app.personascore.app/api/mcp
 ```
 
-ChatGPT and Claude connect to the same endpoint. See [agent connections](docs/design/agent-connections.md), the [public API](docs/design/public-api.md) and the [OpenAPI schema](docs/api/v1/openapi.json).
+ChatGPT and Claude connect to the same endpoint. To have a coding agent connect itself, install the CLI and link both to your account, give it the [agent setup guide](docs/operations/agent-setup.md). See [agent connections](docs/design/agent-connections.md), the [public API](docs/design/public-api.md) and the [OpenAPI schema](docs/api/v1/openapi.json).
 
 ## Quick start
 

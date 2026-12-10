@@ -29,6 +29,12 @@ these are available through apt, on Fedora through dnf (curl-minimal also suppor
 through pacman. macOS provides BSD tar and shasum. The installer downloads a private copy of uv if
 needed. See [uv platform support](https://docs.astral.sh/uv/reference/platforms/).
 
+The same card offers a prompt for a coding agent. The prompt names the outcome and points the agent to the
+[agent setup guide](../operations/agent-setup.md), which the website redirects from `/setup.md`. The guide
+connects the person's agents and this CLI to their hosted account, and sets up a local copy of the app only
+when they ask. Keep the steps in the guide, so they change with the app while the published prompt stays
+the same. The pinned source revision must support every command the guide tells an agent to run.
+
 Local web setup and browser-based scoring have additional dependencies. Playwright lists Debian and
 Ubuntu among its supported Linux distributions. On Fedora and Arch, use the project's capture
 container when you need a supported browser environment.

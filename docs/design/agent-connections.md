@@ -4,6 +4,10 @@ A founder connects their coding agent or chat client to Persona Score, chooses a
 parts of a release candidate need work. An owner can separately authorize edits, spending on jobs,
 or creating projects across the workspace. Workspace navigation places Agent connections beside API keys.
 
+A person can also paste the website's setup prompt into a coding agent. The agent follows the
+[agent setup guide](../operations/agent-setup.md) to add this server to each agent on the machine, and
+the person approves each connection in the browser.
+
 Acceptance checks cover signing in from each client, reading the selected project without knowing its ID,
 creating a project with workspace permission, researching a persona, scoring a URL, and retrieving evidence.
 A retry with the same request ID must produce one reservation and one job. Revocation and loss of owner
