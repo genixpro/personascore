@@ -36,6 +36,7 @@ header or at the foot of its form. Then assemble the screen from the frame above
 | Things the founder manages and acts on (keys, members, invitations, connections) | `ItemList` of `Item`s: title, `StatusMark`, a line of details, the row's actions | A `Panel` per item holding lines of `Text` |
 | Records to compare across columns | `Table` on a flush card (`Section card="flush"` or `Panel padding="none"`) | A table on the page with no frame |
 | Things to open (personas, scorecards) | A `Grid` of `Panel lift` cards or tile links | Rows of links |
+| The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid or the rows; the `Empty` state's action when there is nothing listed | A "New …" button in the header |
 | The one figure the screen is about | `Stat`, as the view's one `featured` surface | A heading with a number in it |
 | Labels and their values | `Facts` in a card | "Label: value" sentences |
 | Anything else: explanation, a code to copy, a few actions | `Section card` | `Text` and buttons on the page |

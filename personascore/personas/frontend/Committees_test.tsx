@@ -48,7 +48,7 @@ function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
 }
 
 describe("the committees on the Personas screen", () => {
-  it("lists each committee with its members' weights in the group, and links to a new one", async () => {
+  it("lists each committee with its members' weights in the group, beside the way to add one", async () => {
     fakeApi({ ...PERSONAS, [`GET ${COMMITTEES}`]: () => json([committee()]) });
     const { user } = await renderScreens(personasScreens, "/p/proj_1/personas");
     await screen.findByRole("link", { name: /^Procurement/ });
@@ -58,8 +58,9 @@ describe("the committees on the Personas screen", () => {
       "/p/proj_1/personas/committees/com_1",
     );
     expect(within(list).getByText("Weight 4")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "New committee" }).getAttribute("href")).toBe(
-      "/p/proj_1/personas/committees/new",
+    // A new committee starts where a new persona does: the wizard's first step asks which (NewPersonaWizard.tsx).
+    expect(within(list).getByRole("link", { name: "Add persona or committee" }).getAttribute("href")).toBe(
+      "/p/proj_1/personas/new",
     );
     localStorage.removeItem("personascore-personas-view");
   });

@@ -2,7 +2,8 @@
 // @module-tag component
 // @module-tag dom
 /**
- * The persona creation wizard through its routes (`/p/:project/personas/new/:step`): walking the five steps to a
+ * The persona creation wizard through its routes (`/p/:project/personas/new/:step`): the first step's choice of a
+ * persona or a committee, walking the persona's steps to a
  * persona being created and researched at a quoted price, what each step refuses to go on without, a draft surviving a reload,
  * starting from a suggestion or from the directory, and the server's refusal shown on Review. The API is a fake
  * that records what was sent (api_testing.ts).
@@ -28,9 +29,14 @@ const QUOTE = "POST /api/projects/proj_1/billing/quote";
 /** The server's price for the research: six scores, all affordable. */
 const QUOTED = () => json({ id: "quote_1", maximum: 6, shortfall: 0, org_id: "org_1" });
 
-/** Open the wizard at `step` (its start by default) and wait for its step strip. */
-async function open(step = "") {
-  const rendered = await renderScreens(personasScreens, `/p/proj_1/personas/new${step ? `/${step}` : ""}`);
+/**
+ * Open the wizard at `step` and wait for its step strip. By default that is Start, with a persona already chosen on
+ * the first step; give `"kind"` for a first visit, where nothing is chosen yet.
+ */
+async function open(step = "start") {
+  if (step !== "kind" && !sessionStorage.getItem(draftKey("proj_1")))
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona" }));
+  const rendered = await renderScreens(personasScreens, `/p/proj_1/personas/new${step === "kind" ? "" : `/${step}`}`);
   await screen.findByRole("navigation", { name: "New persona steps" });
   return rendered;
 }
@@ -48,6 +54,32 @@ const next = () => screen.getByRole("button", { name: "Next" });
 afterEach(() => sessionStorage.clear());
 
 describe("NewPersonaWizard", () => {
+  it("asks first whether to add a persona or a committee, and a persona carries on to Start", async () => {
+    fakeApi({});
+    const { user, address } = await open("kind");
+    expect(screen.getByRole("heading", { level: 1, name: "New persona or committee" })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "What do you want to add?" })).toBeTruthy();
+    expect(next().hasAttribute("disabled") || next().getAttribute("aria-disabled") === "true").toBe(true);
+    await user.click(screen.getByRole("radio", { name: "A persona" }));
+    await user.click(next());
+    expect(address()).toBe("/p/proj_1/personas/new/start");
+    expect(screen.getByRole("heading", { level: 1, name: "New persona" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Start from scratch" })).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    expect(address()).toBe("/p/proj_1/personas/new/kind");
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "A persona" }).checked, "the answer is kept").toBe(true);
+  });
+
+  it("opens the committee form when a committee is chosen on the first step", async () => {
+    fakeApi({ "GET /api/projects/proj_1/personas": () => json([persona()]), [DIRECTORY]: () => json({ entries: [] }) });
+    const { user, address } = await open("kind");
+    await user.click(screen.getByRole("radio", { name: "A committee" }));
+    const strip = screen.getByRole("navigation", { name: "New persona steps" });
+    expect(within(strip).queryByText("Who they are"), "a persona's steps are not promised to a committee").toBeNull();
+    await user.click(next());
+    expect(address()).toBe("/p/proj_1/personas/committees/new");
+  });
+
   it("walks from a blank start to a persona created with the chosen sections and opens its page", async () => {
     const api = fakeApi({ [QUOTE]: QUOTED, [WIZARD]: () => json(persona({ id: "per_new" }), 201) });
     const { user, address } = await open();
@@ -109,7 +141,7 @@ describe("NewPersonaWizard", () => {
 
   it("will not go on without a job title or with no section besides the role", async () => {
     fakeApi({});
-    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ start: "scratch" }));
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona", start: "scratch" }));
     const { user } = await open("who");
     expect(next().getAttribute("aria-disabled") === "true" || next().hasAttribute("disabled")).toBe(true);
     await user.type(screen.getByRole("textbox", { name: /Job title/ }), "CFO");
@@ -136,11 +168,22 @@ describe("NewPersonaWizard", () => {
     sessionStorage.clear();
     const early = await open("review");
     expect(early.address()).toBe("/p/proj_1/personas/new/start");
+    early.unmount();
+    sessionStorage.clear();
+    const unchosen = await renderScreens(personasScreens, "/p/proj_1/personas/new/who");
+    await screen.findByRole("navigation", { name: "New persona steps" });
+    expect(unchosen.address(), "persona or committee comes before everything else").toBe("/p/proj_1/personas/new/kind");
   });
 
   it("opens each project's own draft when switching between wizards", async () => {
-    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ start: "scratch", name: "Head of Sales" }));
-    sessionStorage.setItem(draftKey("proj_2"), JSON.stringify({ start: "scratch", name: "Security lead" }));
+    sessionStorage.setItem(
+      draftKey("proj_1"),
+      JSON.stringify({ kind: "persona", start: "scratch", name: "Head of Sales" }),
+    );
+    sessionStorage.setItem(
+      draftKey("proj_2"),
+      JSON.stringify({ kind: "persona", start: "scratch", name: "Security lead" }),
+    );
     const { user } = renderWithProviders(
       <>
         <NewPersonaWizard />
@@ -243,7 +286,7 @@ describe("NewPersonaWizard", () => {
       [QUOTE]: QUOTED,
       [WIZARD]: () => failure(409, "This project already has 12 personas, the most it can hold."),
     });
-    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ start: "scratch", name: "CFO" }));
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona", start: "scratch", name: "CFO" }));
     const { user } = await open("review");
     await user.click(screen.getByRole("button", { name: "Create and research" }));
     await user.click(await screen.findByRole("button", { name: "Confirm · 6 scores" }));
@@ -253,7 +296,7 @@ describe("NewPersonaWizard", () => {
 
   it("goes back to a step from its Edit link on Review", async () => {
     fakeApi({});
-    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ start: "scratch", name: "CFO" }));
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona", start: "scratch", name: "CFO" }));
     const { user, address } = await open("review");
     await user.click(screen.getAllByRole("link", { name: "Edit" })[0]);
     expect(address()).toBe("/p/proj_1/personas/new/who");

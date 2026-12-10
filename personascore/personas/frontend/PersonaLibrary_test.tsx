@@ -34,6 +34,7 @@ it("shows the three entry types in one alphabetical collection in either view", 
   const expectOneCollection = () => {
     const items = within(screen.getByRole("list", { name: "Personas" }));
     expect(items.getAllByRole("link")).toEqual([
+      items.getByRole("link", { name: "Add persona or committee" }),
       items.getByRole("link", { name: /^Acquisition committee/ }),
       items.getByRole("link", { name: /^Head of Product/ }),
       items.getByRole("link", { name: /^Purchasing agent/ }),
@@ -64,6 +65,19 @@ function listing(overrides: Partial<DirectoryEntry> = {}): DirectoryEntry {
 /** All entry links inside the collection, in order. */
 const collection = () => screen.findByRole("list", { name: "Personas" });
 
+/** The collection's personas and committees: every item after the dashed one that adds to it. */
+const entries = async () =>
+  within(await collection())
+    .getAllByRole("listitem")
+    .slice(1);
+
+/** The link of the one entry left by a filter. */
+async function onlyEntry() {
+  const left = await entries();
+  expect(left, "one entry matches").toHaveLength(1);
+  return within(left[0]).getByRole("link");
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem("personascore-personas-view");
@@ -86,7 +100,7 @@ describe("the unified Personas view", () => {
     expect(other.getAttribute("href"), "a row opens the listing for this project").toBe(
       "/directory/listing_two?project=proj_1",
     );
-    expect(within(await collection()).getAllByRole("listitem")).toHaveLength(4);
+    expect(await entries(), "after the item that adds to the collection").toHaveLength(4);
     const buyer = screen.getByRole("link", { name: /^Buyer\b/ }).closest("li")!;
     expect(within(buyer).getByText("Jim · Project persona")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Browse directory" }), "no separate directory link").toBeNull();
@@ -105,14 +119,14 @@ describe("the unified Personas view", () => {
     expect(await screen.findByRole("link", { name: "Review listings" })).toBeTruthy();
     const search = screen.getByRole("searchbox", { name: "Search personas and committees" });
     await user.type(search, "product");
-    expect(within(await collection()).getAllByRole("listitem")).toHaveLength(3);
+    expect(await entries()).toHaveLength(3);
 
     await user.click(screen.getByRole("radio", { name: "Committees" }));
-    expect(within(await collection()).getByRole("link")).toBe(screen.getByRole("link", { name: /^Buying panel/ }));
+    expect(await onlyEntry()).toBe(screen.getByRole("link", { name: /^Buying panel/ }));
     await user.click(screen.getByRole("radio", { name: "Shared" }));
-    expect(within(await collection()).getByRole("link")).toBe(screen.getByRole("link", { name: /^Product analyst/ }));
+    expect(await onlyEntry()).toBe(screen.getByRole("link", { name: /^Product analyst/ }));
     await user.click(screen.getByRole("radio", { name: "Project personas" }));
-    expect(within(await collection()).getByRole("link").textContent).toContain("Head of Product");
+    expect((await onlyEntry()).textContent).toContain("Head of Product");
 
     await user.clear(search);
     await user.type(search, "no such entry");
@@ -127,7 +141,7 @@ describe("the unified Personas view", () => {
     });
     await renderScreens(personasScreens, "/p/proj_1/personas");
     expect(await screen.findByText("Shared personas could not be loaded")).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Personas" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(await entries()).toHaveLength(1);
   });
 
   it("sends an old directory link that names a project to that project's Personas", async () => {
@@ -177,5 +191,5 @@ it("includes a committee in a buying-role filter when any of its members has tha
   await user.click(screen.getByRole("radio", { name: "Committees" }));
   await user.click(screen.getByRole("button", { name: /Buying role/ }));
   await user.click(await screen.findByRole("option", { name: "Budget owner" }));
-  expect(within(await collection()).getByRole("link")).toBe(screen.getByRole("link", { name: /^Budget review/ }));
+  expect(await onlyEntry()).toBe(screen.getByRole("link", { name: /^Budget review/ }));
 });

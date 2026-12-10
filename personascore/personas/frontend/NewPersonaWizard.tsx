@@ -1,12 +1,15 @@
 /**
- * The persona creation wizard (`/p/:project/personas/new/:step`, docs/design/persona-wizard.md): five steps that
- * take a founder from "who is this for?" to a persona being researched.
+ * The persona creation wizard (`/p/:project/personas/new/:step`): six steps that take a founder from "who is this
+ * for?" to a persona being researched.
  *
- * 1. Start: from scratch, from a persona the model suggests for the product, or from a directory listing.
- * 2. Who they are: job title, where they work, description.
- * 3. Their part in buying: buying role and weight.
- * 4. What to research: the sections, with the role always on and at least one more.
- * 5. Review and create: everything chosen, with Edit links, and one button that creates and researches.
+ * 1. Persona or committee: which of the two to add. The Personas screen has one way to add (its dashed first
+ *    item), so the choice is made here instead of by separate buttons (user decision, 2026-12-10). A committee
+ *    leaves the wizard for its own form (Committees.tsx); a persona carries on.
+ * 2. Start: from scratch, from a persona the model suggests for the product, or from a directory listing.
+ * 3. Who they are: job title, where they work, description.
+ * 4. Their part in buying: buying role and weight.
+ * 5. What to research: the sections, with the role always on and at least one more.
+ * 6. Review and create: everything chosen, with Edit links, and one button that creates and researches.
  *
  * A directory listing brings its own frozen research, so choosing one skips straight to Review, where the button
  * copies it instead. The draft lives in session storage under the project, with the request id the server uses
@@ -39,7 +42,7 @@ import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { StepStrip } from "@/general/frontend/ui/screen/StepStrip";
 import { useStepFocus } from "@/general/frontend/ui/screen/useStepFocus";
 import { RESEARCH_SECTIONS, ROLES, roleLabel, WEIGHTS, weightLabel } from "./format";
-import { newPersonaHref, personaHref, personasHref } from "./links";
+import { newCommitteeHref, newPersonaHref, personaHref, personasHref } from "./links";
 import { ResearchModules } from "./ResearchModules";
 
 // The add-persona limits the API enforces (PersonaCreate), repeated so a field stops at them as it is typed.
@@ -50,6 +53,7 @@ const DESCRIPTION_MAX = 3000;
 const LISTINGS_SHOWN = 8;
 
 export const STEPS = [
+  { id: "kind", label: "Persona or committee" },
   { id: "start", label: "Start" },
   { id: "who", label: "Who they are" },
   { id: "buying", label: "Their part in buying" },
@@ -57,6 +61,9 @@ export const STEPS = [
   { id: "review", label: "Review" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
+
+/** What the wizard is adding. Only a persona has further steps here; a committee has its own form. */
+type Kind = "persona" | "committee";
 
 type StartKind = "scratch" | "suggest" | "directory";
 
@@ -72,6 +79,8 @@ export interface Listing {
 export interface Draft {
   // Fixes the new persona's id on the server, so a repeated submission finds the persona it already made.
   request_id: string;
+  // The first step's answer: a persona, a committee, or not chosen yet.
+  kind: Kind | null;
   // The Start step's answers: how the user began, and the suggestion or listing chosen there.
   start: StartKind | null;
   candidate: string | null;
@@ -89,6 +98,7 @@ export interface Draft {
 export function freshDraft(): Draft {
   return {
     request_id: crypto.randomUUID(),
+    kind: null,
     start: null,
     candidate: null,
     listing: null,
@@ -120,7 +130,7 @@ function loadDraft(storageKey: string): Draft {
  * Open Review on a directory listing, using a separate draft from the project's Add persona flow.
  */
 export function draftFromListing(projectId: string, listing: Listing) {
-  const draft: Draft = { ...freshDraft(), start: "directory", listing };
+  const draft: Draft = { ...freshDraft(), kind: "persona", start: "directory", listing };
   try {
     sessionStorage.setItem(draftKey(projectId, true), JSON.stringify(draft));
   } catch {
@@ -139,6 +149,9 @@ function forgetDraft(storageKey: string) {
 /** Whether a step's answers are complete enough to go on. Review is the end and is never "complete". */
 function complete(step: StepId, draft: Draft): boolean {
   switch (step) {
+    case "kind":
+      // A committee is made on its own form, so only a persona opens the steps that follow.
+      return draft.kind === "persona";
     case "start":
       return (
         draft.start === "scratch" ||
@@ -156,14 +169,18 @@ function complete(step: StepId, draft: Draft): boolean {
   }
 }
 
-/** The steps this draft goes through: a directory copy skips from Start to Review, since its research is frozen. */
+/**
+ * The steps this draft goes through. A committee has only the first, since its own form follows; a directory copy
+ * skips from Start to Review, since its research is frozen.
+ */
 function route(draft: Draft): readonly StepId[] {
-  return draft.start === "directory" ? ["start", "review"] : STEPS.map((s) => s.id);
+  if (draft.kind === "committee") return ["kind"];
+  return draft.start === "directory" ? ["kind", "start", "review"] : STEPS.map((s) => s.id);
 }
 
 /** The wizard's screen: the step strip, the current step, and Back and Next. */
 export function NewPersonaWizard() {
-  const { project: projectId = "", step: param = "start" } = useAddressParams();
+  const { project: projectId = "", step: param = "kind" } = useAddressParams();
   const [params] = useSearchParams();
   const copyDraft = params.has("copy");
   const storageKey = draftKey(projectId, copyDraft);
@@ -228,14 +245,19 @@ function ProjectPersonaWizard({
     <Page>
       <ScreenHeader
         trail={[{ label: "Personas", href: personasHref(projectId) }]}
-        title="New persona"
-        explain="A few questions about who this is for. At the end, the persona is created and research starts."
+        title={step === "kind" ? "New persona or committee" : "New persona"}
+        explain={
+          step === "kind"
+            ? "A persona is one person your product is for. A committee is a group of them who judge a page together."
+            : "A few questions about who this is for. At the end, the persona is created and research starts."
+        }
       />
       <StepStrip label="New persona steps" steps={strip} current={step} done={done} />
       <Panel padding="lg">
         <Stack gap="lg">
           {/* The step's own content, apart from Back and Next, so useStepFocus can tell where focus is. */}
           <div ref={stepArea}>
+            {step === "kind" && <KindStep draft={draft} update={update} />}
             {step === "start" && <StartStep projectId={projectId} draft={draft} update={update} />}
             {step === "who" && <WhoStep draft={draft} update={update} />}
             {step === "buying" && <BuyingStep draft={draft} update={update} />}
@@ -246,7 +268,11 @@ function ProjectPersonaWizard({
           </div>
           <Inline justify="between">
             {back ? <Link href={href(back)}>Back</Link> : <Link href={personasHref(projectId)}>Cancel</Link>}
-            {next && <NextButton href={href(next)} enabled={complete(step, draft)} />}
+            {step === "kind" && draft.kind === "committee" ? (
+              <NextButton href={newCommitteeHref(projectId)} enabled />
+            ) : (
+              next && <NextButton href={href(next)} enabled={complete(step, draft)} />
+            )}
           </Inline>
         </Stack>
       </Panel>
@@ -268,7 +294,35 @@ interface StepProps {
   update: (change: Partial<Draft>) => void;
 }
 
-// ---------------------------------------------------------------------------- 1. Start
+// ---------------------------------------------------------------------------- 1. Persona or committee
+
+const KINDS = [
+  {
+    value: "persona",
+    label: "A persona",
+    description: "One person your product is for, researched from what people in their role say.",
+  },
+  {
+    value: "committee",
+    label: "A committee",
+    description: "A group of personas who judge a page together, each with a weight.",
+  },
+];
+
+/** The choice the Personas screen's two header buttons used to make. Next opens the committee form for a committee. */
+function KindStep({ draft, update }: StepProps) {
+  return (
+    <RadioCards
+      label="What do you want to add?"
+      options={KINDS}
+      value={draft.kind}
+      onChange={(kind) => update({ kind: kind as Kind })}
+      isRequired
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------- 2. Start
 
 const STARTS = [
   { value: "scratch", label: "Start from scratch", description: "Describe the person yourself." },
@@ -421,7 +475,7 @@ function Listings({ draft, update }: StepProps) {
   );
 }
 
-// ---------------------------------------------------------------------------- 2. Who they are
+// ---------------------------------------------------------------------------- 3. Who they are
 
 function WhoStep({ draft, update }: StepProps) {
   return (
@@ -456,7 +510,7 @@ function WhoStep({ draft, update }: StepProps) {
   );
 }
 
-// ---------------------------------------------------------------------------- 3. Their part in buying
+// ---------------------------------------------------------------------------- 4. Their part in buying
 
 // format.ts words each meaning as a fragment to follow a label ("Evaluator · compares the options"); standing alone
 // on a card it reads as a sentence, so it starts with a capital.
@@ -493,7 +547,7 @@ function BuyingStep({ draft, update }: StepProps) {
   );
 }
 
-// ---------------------------------------------------------------------------- 4. What to research
+// ---------------------------------------------------------------------------- 5. What to research
 
 /** The module selection the creation flow will send to the researcher. */
 function ResearchStep({ draft, update }: StepProps) {
@@ -507,7 +561,7 @@ function ResearchStep({ draft, update }: StepProps) {
   );
 }
 
-// ---------------------------------------------------------------------------- 5. Review and create
+// ---------------------------------------------------------------------------- 6. Review and create
 
 function ReviewStep({
   projectId,

@@ -32,11 +32,14 @@ const fakeApi = (answers: Parameters<typeof fakeServer>[0]) =>
 /** Open the personas of `proj_1`. */
 const renderPersonas = () => renderScreens(personasScreens, "/p/proj_1/personas");
 
+/** The collection's personas and committees: every item after the dashed one that adds to it. */
+const entriesOf = (roster: HTMLElement) => within(roster).getAllByRole("listitem").slice(1);
+
 /** Visible research feedback in roster order. */
 function researchOf(roster: HTMLElement) {
-  return within(roster)
-    .getAllByRole("listitem")
-    .map((card) => within(card).getByText(/^(Not researched|Researching…|Researched |Research failed)/).textContent);
+  return entriesOf(roster).map(
+    (card) => within(card).getByText(/^(Not researched|Researching…|Researched |Research failed)/).textContent,
+  );
 }
 
 afterEach(() => {
@@ -57,7 +60,7 @@ describe("PersonasScreen", () => {
     });
     await renderPersonas();
     const table = await screen.findByRole("list", { name: "Personas" });
-    const [second, first] = within(table).getAllByRole("listitem");
+    const [second, first] = entriesOf(table);
     expect(within(first).getByRole("link", { name: "Head of Product" })).toBeTruthy();
     expect(within(first).getByRole("presentation").getAttribute("src")).toBe("data:image/webp;base64,V0VCUA==");
     expect(within(first).getByText("20 to 80 person B2B software companies")).toBeTruthy();
@@ -118,7 +121,8 @@ describe("PersonasScreen", () => {
     });
     const { user, address } = await renderPersonas();
     const roster = await screen.findByRole("list", { name: "Personas" });
-    const first = () => within(roster).getAllByRole("link")[0]?.textContent;
+    // The first link is the dashed item's, which adds to the collection; the personas follow it.
+    const first = () => within(roster).getAllByRole("link")[1]?.textContent;
     expect(first()).toContain("Architect");
 
     const heart = within(roster).getByRole("button", { name: "Favorite Jim the CFO", pressed: false });
@@ -186,7 +190,10 @@ describe("PersonasScreen", () => {
     await renderPersonas();
     expect(await screen.findByText("No personas or committees yet"), "the empty state is shown").toBeTruthy();
     expect(screen.queryByRole("list", { name: "Personas" }), "no empty table beside it").toBeNull();
-    expect(screen.getByRole("button", { name: "Add persona" }), "adding one is still offered").toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Add persona or committee" }).getAttribute("href"),
+      "adding one is still offered",
+    ).toBe("/p/proj_1/personas/new");
   });
 
   it("shows why the list could not be loaded, and loads it on retry", async () => {
@@ -237,7 +244,7 @@ describe("PersonasScreen", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
       "its row is gone and the other persona stays",
-    ).toEqual([expect.stringContaining("Head of Product")]);
+    ).toEqual(["Add persona or committee", expect.stringContaining("Head of Product")]);
   });
 
   it("removes nothing when the confirmation is cancelled", async () => {
@@ -266,12 +273,28 @@ describe("PersonasScreen", () => {
     );
   });
 
-  it("opens the creation wizard from Add persona, the one way to add a persona", async () => {
+  it("adds a persona or committee from the dashed item that leads the grid and the list", async () => {
     const api = fakeApi({ [LIST]: () => json([persona()]) });
     const { user, address } = await renderPersonas();
-    await screen.findByRole("list", { name: "Personas" });
+    /** The first item of the collection, ahead of the personas themselves. */
+    const expectAddFirst = async (view: string) => {
+      const roster = await screen.findByRole("list", { name: "Personas" });
+      expect(roster.dataset.view).toBe(view);
+      const add = within(roster).getAllByRole("listitem")[0];
+      expect(
+        within(add).getByRole("link", { name: "Add persona or committee" }).getAttribute("href"),
+        `${view}: it opens the wizard`,
+      ).toBe("/p/proj_1/personas/new");
+    };
+    await expectAddFirst("grid");
+    expect(screen.getByRole("list", { name: "Personas" }).dataset.min, "the smaller cards").toBe("xs");
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    await expectAddFirst("list");
+    expect(screen.queryByRole("button", { name: "Add persona" }), "no button in the header").toBeNull();
+    expect(screen.queryByRole("link", { name: "New committee" }), "nor a separate one for a committee").toBeNull();
     expect(screen.queryByRole("link", { name: "Browse directory" }), "no separate way into a directory").toBeNull();
-    await user.click(screen.getByRole("button", { name: "Add persona" }));
+
+    await user.click(screen.getByRole("link", { name: "Add persona or committee" }));
     expect(address(), "the wizard's first step").toBe("/p/proj_1/personas/new");
     expect(screen.queryByRole("textbox", { name: /Job title/ }), "no inline form opens").toBeNull();
     expect(api.sent("POST", PERSONAS), "nothing is created from the list itself").toHaveLength(0);
@@ -283,14 +306,14 @@ describe("PersonasScreen views", () => {
     fakeApi({ [LIST]: () => json([persona({ description: "Owns the roadmap." })]) });
     const { user } = await renderPersonas();
     const roster = await screen.findByRole("list", { name: "Personas" });
-    const card = within(roster).getByRole("listitem");
+    const card = entriesOf(roster)[0];
     expect(within(card).getByRole("heading", { name: "Head of Product" })).toBeTruthy();
     expect(within(card).getByText("Jim · Project persona")).toBeTruthy();
     expect(within(card).queryByText(/Weight|Not researched|Owns the roadmap/)).toBeNull();
     expect(within(card).queryByRole("button", { name: /Remove/ })).toBeNull();
 
     await user.click(screen.getByRole("radio", { name: "List" }));
-    const row = within(screen.getByRole("list", { name: "Personas" })).getByRole("listitem");
+    const row = entriesOf(screen.getByRole("list", { name: "Personas" }))[0];
     expect(within(row).getByText(/Weight/)).toBeTruthy();
     expect(within(row).getByRole("button", { name: /Remove/ })).toBeTruthy();
   });
@@ -350,7 +373,7 @@ describe("PersonasScreen views", () => {
         ]),
     });
     await renderPersonas();
-    const card = within(await screen.findByRole("list", { name: "Personas" })).getByRole("listitem");
+    const card = entriesOf(await screen.findByRole("list", { name: "Personas" }))[0];
     expect(within(card).getByText("PA"), "the initials stand in for the portrait").toBeTruthy();
     expect(within(card).queryByText("Drawing portrait…")).toBeNull();
   });
@@ -368,7 +391,7 @@ describe("PersonasScreen views", () => {
         ]),
     });
     await renderPersonas();
-    const card = within(await screen.findByRole("list", { name: "Personas" })).getByRole("listitem");
+    const card = entriesOf(await screen.findByRole("list", { name: "Personas" }))[0];
     expect(within(card).getByText("SR")).toBeTruthy();
     expect(within(card).queryByText("The portrait is unavailable.")).toBeNull();
     expect(within(card).queryByRole("button", { name: /illustration|character/i })).toBeNull();

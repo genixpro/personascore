@@ -6,7 +6,7 @@
 .persona-card-head { display: block; color: var(--ps-ink); text-decoration: none; }
 .persona-card-head:hover h2 { text-decoration: underline; }
 .persona-card-head:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
-.persona-card-title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ps-space-2xs); padding: var(--ps-space-md); }
+.persona-card-title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ps-space-2xs); padding: var(--ps-space-sm); }
 
 /* A face: the portrait, or the role's initials on the persona's colour until it is drawn. */
 .persona-face { display: block; box-sizing: border-box; object-fit: cover; background: var(--ps-inset); color: var(--ps-text-muted); }

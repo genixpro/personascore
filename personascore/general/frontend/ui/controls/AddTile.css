@@ -1,0 +1,29 @@
+/* The dashed "add" item that leads a collection (AddTile.tsx): an outline without a card's fill or shadow, so it
+   reads as a place still to be filled rather than as one more item. */
+.add-tile { display: flex; min-width: 0; list-style: none; }
+.add-tile-link { display: flex; flex: 1; align-items: center; gap: var(--ps-space-sm); min-width: 0; border: 2px dashed var(--ps-control-border); border-radius: var(--ps-radius-card); color: var(--ps-text-muted); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; transition: border-color var(--ps-duration-quick) var(--ps-ease-out), color var(--ps-duration-quick) var(--ps-ease-out), background-color var(--ps-duration-quick) var(--ps-ease-out); }
+@media (prefers-reduced-motion: reduce) { .add-tile-link { transition: none; } }
+.add-tile-link[data-hovered], .add-tile-link[data-pressed] { border-color: var(--ps-ink); background: var(--ps-inset); color: var(--ps-ink); }
+.add-tile-link[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }
+/* The plus sits in a disc, as an item's picture would. */
+.add-tile-mark { display: grid; flex: none; place-items: center; border-radius: var(--ps-radius-dot); background: var(--ps-inset); color: var(--ps-ink); }
+.add-tile-link[data-hovered] .add-tile-mark, .add-tile-link[data-pressed] .add-tile-mark { background: var(--ps-raised); }
+
+/* Grid: as tall as the cards in its row, with the plus over the label. Alone in a row it keeps a card's height. */
+.add-tile[data-view="grid"] { align-self: stretch; }
+.add-tile[data-view="grid"] .add-tile-link { flex-direction: column; justify-content: center; min-block-size: calc(var(--ps-space-12) * 2); padding: var(--ps-space-md); text-align: center; }
+.add-tile[data-view="grid"] .add-tile-mark { inline-size: var(--ps-space-6); block-size: var(--ps-space-6); }
+.add-tile[data-view="grid"] .add-tile-mark .icon { inline-size: var(--ps-space-3); block-size: var(--ps-space-3); }
+
+/* A phone shows one card across, where a card-tall outline would push the first item off the screen: there it is a
+   short bar, the plus beside the label. */
+@container main (max-width: 640px) {
+  .add-tile[data-view="grid"] .add-tile-link { flex-direction: row; min-block-size: 0; }
+  .add-tile[data-view="grid"] .add-tile-mark { inline-size: var(--ps-space-4); block-size: var(--ps-space-4); }
+  .add-tile[data-view="grid"] .add-tile-mark .icon { inline-size: var(--ps-space-2); block-size: var(--ps-space-2); }
+}
+
+/* List: the outline sits just outside the row's text column, so the plus stands where a row's thumbnail does and
+   the label lines up with the names beneath it. */
+.add-tile[data-view="list"] .add-tile-link { gap: var(--ps-space-md); margin-inline: calc(-1 * var(--ps-space-xs) - 2px); padding: var(--ps-space-xs); }
+.add-tile[data-view="list"] .add-tile-mark { inline-size: var(--ps-space-4); block-size: var(--ps-space-4); margin-inline: var(--ps-space-xs); }

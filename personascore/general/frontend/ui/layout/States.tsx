@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { errorMessage, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { Button } from "@/general/frontend/ui/controls/Button";
-import { Grid, Stack } from "./Layout";
+import { Grid, Stack, type GridProps } from "./Layout";
 import { Panel } from "./Panel";
 import "./States.css";
 
@@ -24,31 +24,38 @@ export function Loading({
   compact,
   layout,
   cover,
+  min,
 }: {
   label?: string;
   compact?: boolean;
+  /** With `layout="grid"`: the cell width of the grid it stands in for (Grid's `min`), so the cards do not resize. */
+  min?: GridProps["min"];
   /** Reserve the artwork at the top of a media card. Use "square" when it keeps its aspect ratio on phones. */
   cover?: boolean | "square";
   layout?: "list" | "grid" | "detail";
 }) {
   if (layout) {
-    const Container = layout === "grid" ? Grid : Stack;
+    const skeletons = (layout === "detail" ? ["header", "body"] : ["first", "second", "third"]).map((part) => (
+      <Panel key={part} padding={cover && layout === "grid" ? "none" : layout === "list" ? "sm" : "lg"}>
+        {cover && layout === "grid" && <div className="state-cover" data-square={cover === "square" || undefined} />}
+        <div className="state-skeleton">
+          <span className="state-skeleton-line" />
+          {layout !== "list" && <span className="state-skeleton-line" />}
+        </div>
+      </Panel>
+    ));
     return (
       <div role="status" className="state-region">
         <span className="state-region-label">{label}…</span>
-        <Container aria-hidden="true" data-skeleton-layout={layout} gap={layout === "list" ? "xs" : "md"}>
-          {(layout === "detail" ? ["header", "body"] : ["first", "second", "third"]).map((part) => (
-            <Panel key={part} padding={cover && layout === "grid" ? "none" : layout === "list" ? "sm" : "lg"}>
-              {cover && layout === "grid" && (
-                <div className="state-cover" data-square={cover === "square" || undefined} />
-              )}
-              <div className="state-skeleton">
-                <span className="state-skeleton-line" />
-                {layout !== "list" && <span className="state-skeleton-line" />}
-              </div>
-            </Panel>
-          ))}
-        </Container>
+        {layout === "grid" ? (
+          <Grid aria-hidden="true" data-skeleton-layout={layout} min={min}>
+            {skeletons}
+          </Grid>
+        ) : (
+          <Stack aria-hidden="true" data-skeleton-layout={layout} gap={layout === "list" ? "xs" : "md"}>
+            {skeletons}
+          </Stack>
+        )}
       </div>
     );
   }

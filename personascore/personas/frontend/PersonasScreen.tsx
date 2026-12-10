@@ -1,14 +1,20 @@
-/** The project's Personas screen, with one collection for project personas, committees and shared personas. */
+/**
+ * The project's Personas screen, with one collection for project personas, committees and shared personas.
+ *
+ * Adding starts from the dashed item that leads the collection (the kit's AddTile), not from header buttons, and
+ * one item serves both kinds: the wizard's first step asks whether it is a persona or a committee (user decision,
+ * 2026-12-10). The cards use the grid's narrow cell, about a third smaller than before, by the same decision.
+ */
 import { useAddressSegment, useAddressParams } from "@/general/frontend/navigation/addresses";
 import { characterLabel } from "@/general/frontend/ui/display/Chips";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
 import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import type { CommitteeOut, DirectoryEntry, PersonaOut } from "@/general/frontend/backend_api/types";
 import { Grid, Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Rows } from "@/general/frontend/ui/layout/Panel";
+import { AddTile } from "@/general/frontend/ui/controls/AddTile";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { useStoredView, ViewSwitch, type CollectionView } from "@/general/frontend/ui/controls/ViewSwitch";
@@ -23,14 +29,7 @@ import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { publisherLine, researchStatus, roleLabel, weightLabel } from "./format";
 import { PersonaCharacterRequest } from "./PersonaCharacterRequest";
-import {
-  committeeHref,
-  directoryHref,
-  directoryReviewHref,
-  newCommitteeHref,
-  newPersonaHref,
-  personaHref,
-} from "./links";
+import { committeeHref, directoryHref, directoryReviewHref, newPersonaHref, personaHref } from "./links";
 import { PersonaFace } from "./PersonaFace";
 import {
   isFiltering,
@@ -45,6 +44,9 @@ import "./PersonasScreen.css";
 
 /** Where the browser remembers Grid or List for this screen; unchanged, so a founder's earlier choice still holds. */
 const VIEW_KEY = "personascore-personas-view";
+
+/** The one way to add to the collection; the wizard it opens asks which of the two it is. */
+const ADD_LABEL = "Add persona or committee";
 
 /** A single collection keyed by item type, since each type has its own destination and actions. */
 type Entry =
@@ -81,7 +83,6 @@ export function PersonasScreen() {
   const [view, setView] = useStoredView(VIEW_KEY);
   const [removing, setRemoving] = useState<PersonaOut | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
-  const navigate = useNavigate();
 
   // Load project personas even on the other filters, for committee roles and shared copies.
   const showProject = filters.show === "all" || filters.show === "project";
@@ -138,22 +139,13 @@ export function PersonasScreen() {
         context={project.data?.name}
         view={<ViewSwitch view={view} onChange={setView} />}
         secondary={
-          <>
-            <Link button="sec" href={newCommitteeHref(projectId)}>
-              New committee
+          // Only a directory reviewer has the queue, and only while shared personas are in view.
+          showShared &&
+          listings?.reviewer && (
+            <Link button="sec" href={directoryReviewHref(projectId)}>
+              Review listings
             </Link>
-            {/* Only a directory reviewer has the queue, and only while shared personas are in view. */}
-            {showShared && listings?.reviewer && (
-              <Link button="sec" href={directoryReviewHref(projectId)}>
-                Review listings
-              </Link>
-            )}
-          </>
-        }
-        primary={
-          <Button variant="pri" onPress={() => void navigate(newPersonaHref(projectId))}>
-            Add persona
-          </Button>
+          )
         }
       />
 
@@ -166,12 +158,18 @@ export function PersonasScreen() {
       )}
 
       {entries.length > 0 && (
-        <LibraryCollection view={view}>{entries.map((entry) => renderEntry(entry))}</LibraryCollection>
+        <LibraryCollection view={view}>
+          <AddTile view={view} href={newPersonaHref(projectId)}>
+            {ADD_LABEL}
+          </AddTile>
+          {entries.map((entry) => renderEntry(entry))}
+        </LibraryCollection>
       )}
       {pending && (
         <Loading
           label="Loading the collection"
           cover
+          min="xs"
           layout={entries.length ? undefined : view}
           compact={entries.length > 0}
         />
@@ -190,7 +188,17 @@ export function PersonasScreen() {
         />
       ))}
       {!entries.length && !pending && !errors.length && (
-        <Empty title={isFiltering(filters) ? "No matches" : emptyTitle(filters.show)} />
+        <Empty
+          title={isFiltering(filters) ? "No matches" : emptyTitle(filters.show)}
+          // With nothing listed there is no collection for the dashed item to lead, so the empty state offers it.
+          action={
+            !isFiltering(filters) && (
+              <Link button="pri" href={newPersonaHref(projectId)}>
+                {ADD_LABEL}
+              </Link>
+            )
+          }
+        />
       )}
 
       {/* Mounted per question, so each dialog starts without the last one's error. */}
@@ -340,7 +348,7 @@ function emptyTitle(show: LibraryFilters["show"]): string {
 /** A single semantic list across every entry type in either layout. */
 function LibraryCollection({ view, children }: { view: CollectionView; children: ReactNode }) {
   return view === "grid" ? (
-    <Grid as="ul" aria-label="Personas" data-view={view} className="persona-grid">
+    <Grid as="ul" min="xs" aria-label="Personas" data-view={view} className="persona-grid">
       {children}
     </Grid>
   ) : (
@@ -392,7 +400,7 @@ function LibraryItem({ view, label, href, title, visual, children, foot, action 
       <Link href={href} className="persona-card-head">
         {visual}
         <span className="persona-card-title">
-          <Heading level={2} size="lg">
+          <Heading level={2} size="md">
             {title}
           </Heading>
           {type}

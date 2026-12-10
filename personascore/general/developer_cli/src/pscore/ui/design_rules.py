@@ -43,10 +43,10 @@ MAX_SECONDARY_ACTIONS = 3
 # screen, so it is left out; so is anything hidden, such as a closed menu's contents.
 #
 # Bare content is visible text, or a visible control without text, in the page column that has no home: a home is a
-# surface (card, sheet, table, dialog), or a part of the screen frame the spec places on the page itself (the screen
-# header, section headings and their notes and actions, section tabs and step strips, the filter row, loading, empty
-# and error states, status messages, and the action row of a form spanning several cards). A link straight on the
-# page has no home: the way back is the header's trail.
+# surface (card, sheet, table, dialog, or the dashed item that adds to a collection), or a part of the screen frame
+# the spec places on the page itself (the screen header, section headings and their notes and actions, section tabs
+# and step strips, the filter row, loading, empty and error states, status messages, and the action row of a form
+# spanning several cards). A link straight on the page has no home: the way back is the header's trail.
 #
 # Header controls are the links and buttons in the header's action row, each with the slot it sits in
 # (ScreenHeader.tsx) and how it is drawn.
@@ -55,10 +55,10 @@ COUNT_SCRIPT = (
   const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const outsideDialogs = (el) => !el.closest('[role=dialog], [role=alertdialog]');
   const homes = [
-    '.l-panel', '.l-tile', '.p-sheet', '.table-wrap', 'table', '[role=grid]', '[role=dialog]', '[role=alertdialog]',
-    '.screen-head', 'h1', 'h2', 'h3', 'h4', '.l-section-head', '.l-section-note', '.section-tabs', '.step-strip',
-    '.page-outline', '[role=toolbar]', '.l-filters', '.state', '.state-region', '[data-skeleton-layout]',
-    '.l-form-actions', '[role=status]', '[role=alert]', '.visually-hidden',
+    '.l-panel', '.l-tile', '.add-tile', '.p-sheet', '.table-wrap', 'table', '[role=grid]', '[role=dialog]',
+    '[role=alertdialog]', '.screen-head', 'h1', 'h2', 'h3', 'h4', '.l-section-head', '.l-section-note',
+    '.section-tabs', '.step-strip', '.page-outline', '[role=toolbar]', '.l-filters', '.state', '.state-region',
+    '[data-skeleton-layout]', '.l-form-actions', '[role=status]', '[role=alert]', '.visually-hidden',
   ].join(', ');
   const page = document.querySelector('.page');
   const bare = [];
