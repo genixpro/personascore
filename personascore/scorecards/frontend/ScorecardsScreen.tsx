@@ -3,6 +3,10 @@
  * a list of rows, each with its avatar and latest score. Opening a card is where it is used: its questions, scoring
  * a page with it and its history (ScorecardScreen). **New scorecard** opens the wizard.
  *
+ * A new scorecard starts from the dashed item that leads the cards (the kit's AddTile), as on Personas, not from a
+ * header button, and the cards use the grid's narrow cell, about a third smaller than before (user decision,
+ * 2026-12-10).
+ *
  * The page lists the cards alone. The project's scoring runs were listed beneath them until the user removed the
  * list as not relevant here (2026-12-10); a card's runs are on its Score and History tabs.
  *
@@ -20,6 +24,7 @@ import { useSearchParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import type { CardListing } from "@/general/frontend/backend_api/types";
+import { AddTile } from "@/general/frontend/ui/controls/AddTile";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Checkbox } from "@/general/frontend/ui/forms/fields";
 import { Link } from "@/general/frontend/ui/controls/Link";
@@ -47,7 +52,7 @@ function cardFacts(questions: number, version: number): string {
   return `${questions} ${questions === 1 ? "question" : "questions"} · version ${version}`;
 }
 
-/** The scorecards, the Grid · List switch and the way to make a new card. */
+/** The scorecards behind the dashed item that makes a new one, and the Grid · List switch. */
 export function ScorecardsScreen() {
   const { project = "" } = useAddressParams();
   const projectSegment = useAddressSegment("project", project);
@@ -74,12 +79,11 @@ export function ScorecardsScreen() {
   const context = { url: params.get("url"), loop: params.get("loop") };
   const scoreHref = (card: CardListing) =>
     scorecardTabHref(projectSegment, card.url_segment ?? card.id, "score", context);
-  // The header's is the screen's one primary action; the empty state repeats it as a secondary beside its
-  // explanation, so the two never compete (docs/design/visual-system.md).
-  const create = (variant: "pri" | "sec") => (
-    <Link button={variant} href={scorecardWizardHref(project)}>
+  // The dashed item that leads the cards, in the shape of whichever view is showing.
+  const add = (
+    <AddTile view={view} href={scorecardWizardHref(project)}>
       New scorecard
-    </Link>
+    </AddTile>
   );
   return (
     <Page>
@@ -89,27 +93,22 @@ export function ScorecardsScreen() {
         context={info.data?.name}
         view={<ViewSwitch view={view} onChange={setView} />}
         secondary={
-          <>
-            {(available?.length ?? 0) >= 2 && (
-              <Button
-                onPress={() => {
-                  // Keep a selection in the location so a checkout return can restore it.
-                  const next = new URLSearchParams(params);
-                  if (panel) {
-                    next.delete("panel");
-                    next.delete("card");
-                  } else next.set("panel", "1");
-                  setParams(next);
-                }}
-              >
-                {panel ? "Close panel setup" : "Run a panel"}
-              </Button>
-            )}
-            {/* Starting the run becomes the primary action when panel setup is open, so New scorecard steps down. */}
-            {panel && create("sec")}
-          </>
+          (available?.length ?? 0) >= 2 && (
+            <Button
+              onPress={() => {
+                // Keep a selection in the location so a checkout return can restore it.
+                const next = new URLSearchParams(params);
+                if (panel) {
+                  next.delete("panel");
+                  next.delete("card");
+                } else next.set("panel", "1");
+                setParams(next);
+              }}
+            >
+              {panel ? "Close panel setup" : "Run a panel"}
+            </Button>
+          )
         }
-        primary={!panel && create("pri")}
       />
       {panel && available && available.length >= 2 && (
         <ScorePageForm
@@ -146,16 +145,25 @@ export function ScorecardsScreen() {
       )}
       {available && <RefreshNotice query={cards} />}
       {cards.isPending ? (
-        <Loading layout={view} label="Loading scorecards" cover="square" />
+        <Loading layout={view} min="xs" label="Loading scorecards" cover="square" />
       ) : !available ? (
         <ErrorState title="Scorecards could not be loaded" error={cards.error} onRetry={() => void cards.refetch()} />
       ) : available.length === 0 ? (
-        <Empty title="No scorecards yet" action={create("sec")}>
+        // With no cards there is nothing for the dashed item to lead, so the empty state offers the wizard itself.
+        <Empty
+          title="No scorecards yet"
+          action={
+            <Link button="pri" href={scorecardWizardHref(project)}>
+              New scorecard
+            </Link>
+          }
+        >
           Create a scorecard with or without a persona or committee as its source.
         </Empty>
       ) : view === "list" ? (
         <Panel padding="none">
           <Rows as="ul" aria-label="Scorecards" data-view="list">
+            {add}
             {available.map((card) => (
               <li key={card.lineage} className="scorecard-row">
                 <ScorecardAvatar card={card} size="thumb" />
@@ -177,7 +185,8 @@ export function ScorecardsScreen() {
           </Rows>
         </Panel>
       ) : (
-        <Grid as="ul" aria-label="Scorecards" data-view="grid" className="scorecard-grid">
+        <Grid as="ul" min="xs" aria-label="Scorecards" data-view="grid" className="scorecard-grid">
+          {add}
           {available.map((card) => (
             <ScorecardTile
               key={card.lineage}
@@ -205,7 +214,7 @@ function ScorecardTile({ card, href }: { card: CardListing; href: string }) {
       <Link href={href} className="scorecard-card-link" aria-describedby={descriptionId}>
         <ScorecardAvatar card={card} size="cover" />
         <div className="scorecard-card-body">
-          <Heading level={2} size="lg">
+          <Heading level={2} size="md">
             {card.name}
           </Heading>
           <span className="scorecard-gauge" aria-hidden="true" data-empty={score === null || undefined}>

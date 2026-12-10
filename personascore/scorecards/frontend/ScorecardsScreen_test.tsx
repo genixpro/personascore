@@ -3,7 +3,7 @@
 // @module-tag dom
 /**
  * Scoring's landing page through its route (`/p/:project/scorecards`): the project's scorecards as a grid or a list,
- * with a direct way to open each card; a new scorecard from the header and when there are none;
+ * with a direct way to open each card; a new scorecard from the dashed item that leads them and when there are none;
  * and a page and loop sent here riding along to the chosen card. Runs are not listed here. Also the
  * old `/scores` address, which redirects here. The API is a fake (api_testing.ts).
  */
@@ -68,7 +68,7 @@ describe("ScorecardsScreen", () => {
     expect(card.getAttribute("href")).toBe(path + "/card_2");
     expect(within(card).getByRole("heading", { name: "Buying committee" })).toBeTruthy();
     expect(card.querySelector(".scorecard-avatar"), "the artwork sits inside the card link").toBeTruthy();
-    expect(within(grid).getAllByRole("link"), "each card has a single destination").toHaveLength(2);
+    expect(within(grid).getAllByRole("link"), "the add item, then a single destination per card").toHaveLength(3);
     expect(within(grid).queryByText("How a first-time visitor reads the pricing page.")).toBeNull();
     expect(within(grid).queryByText("1 question · version 2")).toBeNull();
     expect(within(grid).queryByText("Finance lead")).toBeNull();
@@ -94,7 +94,7 @@ describe("ScorecardsScreen", () => {
     await user.click(screen.getByRole("radio", { name: "List" }));
     const list = await screen.findByRole("list", { name: "Scorecards" });
     expect(list.dataset.view).toBe("list");
-    const [first, second] = within(list).getAllByRole("listitem");
+    const [, first, second] = within(list).getAllByRole("listitem");
     const link = within(first).getByRole("link", { name: "Last score of Pricing page: 72 (66–75)" });
     expect(link.getAttribute("href")).toBe("/p/proj_1/scores/run_7");
     expect(within(first).getByText(/9 Mar 2026/)).toBeTruthy();
@@ -109,7 +109,7 @@ describe("ScorecardsScreen", () => {
     const expectFaces = async (view: string) => {
       const list = await screen.findByRole("list", { name: "Scorecards" });
       expect(list.dataset.view).toBe(view);
-      const [drawn, waiting] = within(list).getAllByRole("listitem");
+      const [, drawn, waiting] = within(list).getAllByRole("listitem");
       const picture = drawn.querySelector("img.scorecard-avatar");
       expect(picture?.getAttribute("src"), `${view}: the card's own avatar`).toBe(AVATAR);
       expect(picture?.getAttribute("alt"), `${view}: decoration, since the name beside it says what it is`).toBe("");
@@ -166,15 +166,37 @@ describe("ScorecardsScreen", () => {
     expect((await screen.findByRole("list", { name: "Scorecards" })).dataset.view, "still rows").toBe("list");
   });
 
-  it("offers a new scorecard in the header and when there are none, and says every score uses one", async () => {
+  it("offers a new scorecard as the first item of the grid and of the list, and not in the header", async () => {
+    fakeServer();
+    const { user } = await renderScreens(scorecardsScreens, path);
+    /** The dashed item that leads the collection, ahead of the cards themselves. */
+    const expectAddFirst = async (view: string) => {
+      const list = await screen.findByRole("list", { name: "Scorecards" });
+      expect(list.dataset.view).toBe(view);
+      const items = within(list).getAllByRole("listitem");
+      expect(items, `${view}: the add item and the two cards`).toHaveLength(3);
+      expect(
+        within(items[0]).getByRole("link", { name: "New scorecard" }).getAttribute("href"),
+        `${view}: it opens the wizard`,
+      ).toBe(path + "/new/start");
+    };
+    await expectAddFirst("grid");
+    expect(screen.getByRole("list", { name: "Scorecards" }).dataset.min, "the smaller cards").toBe("xs");
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    await expectAddFirst("list");
+    expect(screen.getAllByRole("link", { name: "New scorecard" }), "the collection's is the only one").toHaveLength(1);
+    expect(document.querySelectorAll(".screen-head .btn-pri"), "the header has no primary action").toHaveLength(0);
+  });
+
+  it("offers a new scorecard when there are none, and says every score uses one", async () => {
     fakeServer({ [CARDS]: () => json([]) });
     await renderScreens(scorecardsScreens, path);
     expect(await screen.findByText(/Create a scorecard with or without/)).toBeTruthy();
     expect(
       screen.getAllByRole("link", { name: "New scorecard" }).map((link) => link.getAttribute("href")),
-      "both open the wizard",
-    ).toEqual([path + "/new/start", path + "/new/start"]);
-    expect(document.querySelectorAll(".btn-pri"), "the header's is the screen's one primary action").toHaveLength(1);
+      "the empty state's opens the wizard",
+    ).toEqual([path + "/new/start"]);
+    expect(document.querySelectorAll(".btn-pri"), "it is the screen's one primary action").toHaveLength(1);
   });
 
   it("keeps the selected scorecards usable through a temporary refresh failure and retry", async () => {
