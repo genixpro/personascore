@@ -10,6 +10,8 @@ from pscore.remote_catalog import OPERATIONS
 _PRODUCT_GROUPS = {
     "workspace": "List hosted workspaces or initialize a portable directory.",
     "project": "Create and inspect projects.",
+    "account": "Create and reset local accounts.",
+    "doctor": "Inspect operator settings and model capabilities.",
     "persona": "Generate and save project personas.",
     "committee": "Create and inspect persona committees.",
     "scorecard": "Create and save scorecards.",

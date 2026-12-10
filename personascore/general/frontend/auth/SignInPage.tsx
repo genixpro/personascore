@@ -71,10 +71,12 @@ export function SignInPage({ providers, onSignIn, busy, error, emailBusy = false
             {error}
           </p>
         )}
-        <p className="signin-secure">
-          <LockGlyph />
-          Sign-in is secured by Firebase.
-        </p>
+        {providers.length > 0 && (
+          <p className="signin-secure">
+            <LockGlyph />
+            Sign-in is secured by Firebase.
+          </p>
+        )}
       </Panel>
     </main>
   );

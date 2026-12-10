@@ -31,14 +31,16 @@ from personascore.general.backend.api.routes import router as general_router
 from personascore.general.backend.api.terminal_resources import router as terminal_resources
 from personascore.general.backend.billing.judge_routes import router as judges_router
 from personascore.general.backend.billing.routes import router as billing_router
-from personascore.general.backend.config import get_settings
+from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.events.hub import EventHub
 from personascore.general.backend.store import Store, close_clients
 from personascore.general.backend.store.teams import TeamError
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.tenancy.agent_access import BROWSER_COOKIE
 from personascore.general.backend.tenancy.api_keys import router as api_keys_router
+from personascore.general.backend.tenancy.auth import HUMAN_COOKIE
 from personascore.general.backend.tenancy.cli_login import router as cli_login_router
+from personascore.general.backend.tenancy.installation_auth import router as installation_auth_router
 from personascore.optimizer.backend.routes import router as optimizer_router
 from personascore.personas.backend.committee_routes import router as committees_router
 from personascore.personas.backend.directory import router as directory_router
@@ -95,6 +97,38 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     await close_clients()
 
 
+def _browser_refusal(request: Request, settings: Settings) -> Response | None:
+    """Protect shared identities and session cookies before routing the request."""
+    shared = settings.selected_auth_mode == "disabled" and (settings.auth_mode or settings.deployment_preset)
+    if shared and not settings.auth_allow_private_network:
+        loopback = {"127.0.0.1", "::1", "localhost"}
+        if not request.client or request.client.host not in loopback or request.url.hostname not in loopback:
+            return JSONResponse({"detail": "Shared local access requires loopback."}, status_code=403)
+    if (shared or request.cookies.get(HUMAN_COOKIE) or request.url.path.startswith("/api/auth/")) and request.method not in {
+        "GET",
+        "HEAD",
+        "OPTIONS",
+    }:
+        origin = request.headers.get("origin")
+        if origin and origin not in {str(request.base_url).rstrip("/"), settings.agent_origin}:
+            return JSONResponse({"detail": "Cross-origin browser request refused."}, status_code=403)
+    return None
+
+
+def _browser_sessions(app: FastAPI, settings: Settings) -> None:
+    """Apply browser session restrictions ahead of the route dependencies."""
+
+    @app.middleware("http")
+    async def no_browser_cache(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Do not let cached delegated responses survive the session that authorized them."""
+        if refusal := _browser_refusal(request, settings):
+            return refusal
+        response = await call_next(request)
+        if request.cookies.get(BROWSER_COOKIE, "").startswith("psb.") or request.cookies.get(HUMAN_COOKIE):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+
 def create_app() -> FastAPI:
     """Build the FastAPI app: middleware, the event hub, the API routers and, if a build exists, the web app."""
     # The interactive docs and the schema sit under /api so the web app's catch-all route below never shadows them.
@@ -115,13 +149,7 @@ def create_app() -> FastAPI:
         )
     app.state.hub = EventHub(lambda: Store().events, mode=settings.events_mode)
 
-    @app.middleware("http")
-    async def no_browser_cache(request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Do not let cached delegated responses survive the session that authorized them."""
-        response = await call_next(request)
-        if request.cookies.get(BROWSER_COOKIE, "").startswith("psb."):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    _browser_sessions(app, settings)
 
     @app.exception_handler(TeamError)
     async def team_error(_request: Request, error: TeamError) -> JSONResponse:
@@ -140,6 +168,12 @@ def create_app() -> FastAPI:
     app.include_router(api_keys_router)
     app.include_router(billing_router)
     app.include_router(judges_router)
+
+    if settings.selected_auth_mode == "oidc":
+        from personascore.general.backend.tenancy.oidc import configure_oidc  # noqa: PLC0415 -- optional sign-in
+
+        configure_oidc(app, settings)
+    app.include_router(installation_auth_router)
     app.include_router(general_router)
     # Browser resources retain their Firebase identity boundary.
     app.include_router(events_router)

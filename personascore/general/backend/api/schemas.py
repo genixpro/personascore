@@ -62,6 +62,17 @@ class ConfigOut(Out):
 
     model_config = ConfigDict(json_schema_extra=optional_response_fields)
 
+    auth_mode: str = Field(
+        default="firebase", description="Human sign-in method.", json_schema_extra={"x-response-optional": True}
+    )
+    billing_mode: str = Field(
+        default="prepaid", description="Workspace credit policy.", json_schema_extra={"x-response-optional": True}
+    )
+    features: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Model tasks enabled by the installation.",
+        json_schema_extra={"x-response-optional": True},
+    )
     firebase: FirebaseConfig = Field(description="Firebase web config to sign in with.")
     document_scoring: bool = Field(
         default=False, description="Native document intake is configured.", json_schema_extra={"x-response-optional": True}

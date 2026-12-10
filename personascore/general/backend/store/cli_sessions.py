@@ -25,6 +25,7 @@ class TerminalIdentity(SessionInfo):
     """Original human identity and sign-in time used for account revocation checks."""
 
     uid: str = Field(description="The account that approved this terminal.")
+    browser_digest: str | None = Field(default=None, description="Approving installation session digest.")
     auth_time: float = Field(description="Original verified sign-in timestamp.")
 
 
@@ -51,7 +52,9 @@ class CliSessions:
         await self.collection.create_index("expires_at", expireAfterSeconds=0)
         await self.collection.create_index("uid")
 
-    async def approve(self, *, uid: str, challenge: str, origin: str, auth_time: float) -> str:
+    async def approve(
+        self, *, uid: str, challenge: str, origin: str, auth_time: float, browser_digest: str | None = None
+    ) -> str:
         """Bind a short-lived browser approval to the original login and terminal."""
         session = secrets.token_urlsafe(18)
         code = f"psc.{session}.{secrets.token_urlsafe(32)}"
@@ -63,6 +66,7 @@ class CliSessions:
                 "uid": uid,
                 "origin": origin,
                 "auth_time": auth_time,
+                "browser_digest": browser_digest,
                 "code": _digest(code),
                 "challenge": challenge,
                 "created_at": created,

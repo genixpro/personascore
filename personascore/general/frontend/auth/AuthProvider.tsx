@@ -6,10 +6,11 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, configureAuth, errorMessage, keys } from "@/general/frontend/backend_api/client";
+import { ApiError, api, configureAuth, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type { ConfigOut } from "@/general/frontend/backend_api/types";
 import { PRODUCT_NAME } from "@/general/frontend/product";
 import { ErrorState, Loading } from "@/general/frontend/ui/layout/States";
+import { InstallationSignIn } from "./InstallationSignIn";
 import { AddPassword } from "./AddPassword";
 import { PasswordSignIn } from "./PasswordSignIn";
 import { VerifyPasswordEmail } from "./VerifyPasswordEmail";
@@ -19,7 +20,7 @@ import { PROVIDER_NAME, SignInPage, type SignInProvider } from "./SignInPage";
 /** The signed-in user as the app sees it. */
 interface Session {
   /** "dev": the backend runs with a fixed local user and no token is sent. */
-  mode: "dev" | "firebase" | "agent";
+  mode: "dev" | "firebase" | "agent" | "installation";
   uid: string;
   /** What to call the user in the app frame: their email, else their display name. */
   email: string;
@@ -102,7 +103,11 @@ function signInErrorText(err: unknown, provider: SignInProvider): string | null 
  * a User or null.
  */
 function useFirebase(config: ConfigOut | undefined) {
-  const enabled = !!config && !config.auth_dev_user && !config.agent_session;
+  const enabled =
+    !!config &&
+    (!config.auth_mode || config.auth_mode === "firebase") &&
+    !config.auth_dev_user &&
+    !config.agent_session;
   const [auth, setAuth] = useState<FirebaseAuth | null>(null);
   const [user, setUser] = useState<FirebaseUser | null | undefined>(); // undefined: not known yet
   const [initError, setInitError] = useState<string | null>(null);
@@ -163,7 +168,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The config never changes while the page is open (it is the server's deployment settings), so it is never stale.
   const configQuery = useQuery({ queryKey: keys.config, queryFn: api.config, staleTime: Infinity });
   const config = configQuery.data;
-  const agent = useQuery({ queryKey: keys.me, queryFn: api.me, enabled: config?.agent_session === true, retry: false });
+  const installation = config?.auth_mode === "local" || config?.auth_mode === "oidc";
+  const agent = useQuery({
+    queryKey: keys.me,
+    queryFn: api.me,
+    enabled: installation || config?.agent_session === true,
+    retry: false,
+  });
   const [agentExpired, setAgentExpired] = useState(false);
   const { enabled: needsFirebase, auth, user, initError } = useFirebase(config);
   // Which provider's pop-up is open, so only that button shows it is waiting.
@@ -180,6 +191,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Re-check the installation cookie on the first rejected request after a password reset or expiry.
+    if (installation && !config?.agent_session && agent.data) {
+      configureAuth(
+        () => Promise.resolve(null),
+        () => window.location.reload(),
+      );
+      return () => configureAuth(() => Promise.resolve(null));
+    }
     if (!config?.agent_session) return;
     // Surface a revoked session immediately and clear data cached while it was active.
     configureAuth(
@@ -190,7 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     );
     return () => configureAuth(() => Promise.resolve(null));
-  }, [config?.agent_session, queryClient]);
+  }, [config?.agent_session, installation, agent.data, queryClient]);
 
   // Never show one account's cached data to another.
   // Only a change away from a known user clears the cache: the first sign-in after load has nothing to clear.
@@ -286,6 +305,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyEmail: null,
       };
     }
+    // Installation cookies and delegated browser sessions have different scopes and logout routes.
+    if (installation && !config.agent_session && agent.data) {
+      return {
+        mode: "installation",
+        uid: agent.data.uid,
+        email: agent.data.email ?? "Signed in",
+        verifyEmail: null,
+        signOut: async () => {
+          const response = await fetch("/api/auth/logout", { method: "POST" });
+          if (!response.ok) throw new Error("Could not sign out.");
+          window.location.reload();
+        },
+      };
+    }
     if (config.auth_dev_user && !config.agent_session) {
       return {
         mode: "dev",
@@ -312,7 +345,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openEmailVerification: user.email && !emailVerified ? () => setVerificationUser(user) : undefined,
       addPassword: linkProvider ? () => setPasswordSetup({ user, provider: linkProvider }) : undefined,
     };
-  }, [agent.data, config, user, signOut, linkProvider, emailVerified]);
+  }, [agent.data, config, user, signOut, linkProvider, emailVerified, installation]);
 
   if (configQuery.isPending) {
     return (
@@ -361,6 +394,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   if (config?.agent_session && agent.isPending) return <Loading compact label="Checking the agent session" />;
   // Signed-out visitors can choose a provider or open the email form.
+  if (installation && !config?.agent_session && !session) {
+    if (agent.isPending) return <Loading compact label="Checking your session" />;
+    if (agent.isError && !(agent.error instanceof ApiError && agent.error.status === 401)) {
+      return <ErrorState title="Session unavailable" error={agent.error} onRetry={() => void agent.refetch()} />;
+    }
+    return <InstallationSignIn oidc={config?.auth_mode === "oidc"} />;
+  }
+  // Firebase supplies its own provider choices after its SDK has reported a signed-out user.
   if (!session) {
     return (
       <SignInPage

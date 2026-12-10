@@ -432,6 +432,12 @@ export interface CommitteeOut {
 
 /** GET /api/config: what the web app needs before sign-in. Needs no token. */
 export interface ConfigOut {
+  /** Human sign-in method. */
+  auth_mode?: string;
+  /** Workspace credit policy. */
+  billing_mode?: string;
+  /** Model tasks enabled by the installation. */
+  features?: Record<string, boolean>;
   /** Firebase web config to sign in with. */
   firebase: FirebaseConfig;
   /** Native document intake is configured. */
@@ -1038,6 +1044,14 @@ export interface LastScoreOut {
 
 /** Where a ready-made format's limits come from. */
 export type LimitSource = "platform" | "recommended" | "suggested" | "none";
+
+/** Local sign-in request. */
+export interface Login {
+  /** Operator-provisioned email address. */
+  email: string;
+  /** Account password. */
+  password: string;
+}
 
 /** The team's recorded judgment after reviewing a revised page. */
 export interface LoopDecision {

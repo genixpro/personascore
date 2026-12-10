@@ -4,15 +4,16 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import time
 from dataclasses import dataclass
 from functools import lru_cache
 from threading import Lock
-from typing import cast
+from typing import Annotated, cast
 
 import httpx
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 from google.auth import default as google_credentials  # pyright: ignore[reportUnknownVariableType]  # Google Auth factory is untyped
 from google.auth import jwt
 from google.auth.credentials import Credentials
@@ -31,6 +32,8 @@ from personascore.general.backend.tenancy.agent_access import (
     mcp_connection,
 )
 
+HUMAN_COOKIE = "pscore_human"
+
 
 @dataclass
 class User:
@@ -43,6 +46,7 @@ class User:
     connection: KeyInfo | None = None
     auth_time: float | None = None
     cli_session: str | None = None
+    browser_digest: str | None = None
 
 
 def require_verified_email(user: User) -> str:
@@ -162,23 +166,37 @@ async def current_user(
         return User(uid=connection.created_by, name=connection.name, connection=connection)
     # A terminal bearer must resolve its own live session, including on a development installation.
     if authorization and authorization.lower().startswith("bearer pscli."):
-        identity = await store.cli_sessions.identity(authorization.split(" ", 1)[1], settings.agent_origin)
-        if identity is None:
-            raise HTTPException(401, "Your terminal session has expired. Run pscore login.")
-        if settings.env == "local" and settings.auth_dev_user and identity.uid == f"dev:{settings.auth_dev_user}":
-            return User(identity.uid, settings.auth_dev_user, "Local developer", True, cli_session=identity.id)
-        # Recheck the human account and its session cutoff before using live membership permissions.
-        if not settings.gcp_project:
-            raise HTTPException(503, "Firebase authentication is unavailable.")
-        account = await _active_account(identity.uid, identity.auth_time, settings.gcp_project)
-        return User(account.uid, account.email, account.name, account.email_verified, cli_session=identity.id)
-    return await human_user(authorization, settings, store)
+        return await _terminal_user(authorization, settings, store)
+    return await human_user(authorization, settings, store, request.cookies.get(HUMAN_COOKIE))
+
+
+async def _terminal_user(authorization: str, settings: Settings, store: Store) -> User:
+    """Use the approving authority to verify the terminal's current account."""
+    identity = await store.cli_sessions.identity(authorization.split(" ", 1)[1], settings.agent_origin)
+    if identity is None:
+        raise HTTPException(401, "Your terminal session has expired. Run pscore login.")
+    if email := settings.shared_email:
+        if identity.uid == f"dev:{email}":
+            return User(identity.uid, email, "Local developer", True, cli_session=identity.id)
+        raise HTTPException(401, "Terminal account changed.")
+    # Installation terminals inherit the revocation and expiry of the browser that approved them.
+    if identity.browser_digest or settings.selected_auth_mode in ("local", "oidc"):
+        approved = await store.human_accounts.resolve_digest(identity.browser_digest or "", settings.human_authority)
+        if not approved or approved.uid != identity.uid or settings.selected_auth_mode not in ("oidc", "local"):
+            raise HTTPException(401, "Sign in and approve this terminal again.")
+        return User(approved.uid, approved.email, email_verified=approved.email_verified, cli_session=identity.id)
+    # Recheck the human account and its session cutoff before using live membership permissions.
+    if not settings.gcp_project:
+        raise HTTPException(503, "Firebase authentication is unavailable.")
+    account = await _active_account(identity.uid, identity.auth_time, settings.gcp_project)
+    return User(account.uid, account.email, account.name, account.email_verified, cli_session=identity.id)
 
 
 async def human_user(
     authorization: str | None = Header(default=None),
     settings: Settings = Depends(get_settings),
     store: Store = Depends(get_store),
+    session: Annotated[str | None, Cookie(alias=HUMAN_COOKIE)] = None,
 ) -> User:
     """The FastAPI dependency that authenticates a request and records the user as seen.
 
@@ -188,14 +206,26 @@ async def human_user(
     # can never switch sign-in off in the cloud. The `dev:` prefix keeps the uid apart from real Firebase uids.
     if authorization and authorization.lower().startswith(("bearer psk.", "bearer psr.", "bearer pscli.")):
         raise HTTPException(401, "Use your human account for this operation.")
-    if settings.auth_dev_user and settings.env == "local":
+    if email := settings.shared_email:
+        return User(uid=f"dev:{email}", email=email, name="Local developer", email_verified=True, auth_time=time.time())
+    # Operator-managed sessions are resolved only by their original identity authority.
+    if settings.selected_auth_mode in ("local", "oidc"):
+        identity = await store.human_accounts.resolve(session, settings.human_authority) if session else None
+        if identity is None:
+            raise HTTPException(401, "Sign in to continue.")
+        await store.users.record_seen(UserRecord(id=identity.uid, email=identity.email))
         return User(
-            uid=f"dev:{settings.auth_dev_user}",
-            email=settings.auth_dev_user,
-            name="Local developer",
-            email_verified=True,
+            uid=identity.uid,
+            email=identity.email,
+            email_verified=identity.email_verified,
             auth_time=time.time(),
+            browser_digest=hashlib.sha256((session or "").encode()).hexdigest(),
         )
+    return await _firebase_user(authorization, settings, store)
+
+
+async def _firebase_user(authorization: str | None, settings: Settings, store: Store) -> User:
+    """Verify Firebase identity and password-session revocation against its configured project."""
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Sign in to continue.")
     token = authorization.split(" ", 1)[1].strip()

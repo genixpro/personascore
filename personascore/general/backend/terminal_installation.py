@@ -55,7 +55,7 @@ class Installation:
     async def open(cls) -> Installation:
         """Open configured storage only for an explicitly configured local identity."""
         settings = get_settings()
-        if settings.env != "local" or not settings.auth_dev_user:
+        if settings.env != "local" or not settings.shared_email:
             raise ValueError("Set ENV=local and AUTH_DEV_USER to use installation data from the CLI.")
         store = Store()
         await store.ensure_indexes()

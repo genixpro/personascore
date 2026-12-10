@@ -618,3 +618,45 @@ describe("AuthProvider", () => {
     );
   });
 });
+
+it("shows the operator's password sign-in without starting Firebase", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Sign in" }, { status: 401 })));
+  renderGate({ ...config(null), auth_mode: "local" });
+  expect(await screen.findByLabelText("Password")).toBeTruthy();
+  expect(fb.initialized).not.toHaveBeenCalled();
+});
+
+it("reports a local session lookup outage before asking for a password", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Offline" }, { status: 503 })));
+  renderGate({ ...config(null), auth_mode: "local" });
+  expect(await screen.findByText("Session unavailable")).toBeTruthy();
+});
+
+it("clears a rejected local password and lets the operator retry", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(() => Promise.resolve(Response.json({}, { status: 401 })));
+  vi.stubGlobal("fetch", fetch);
+  const { user } = renderGate({ ...config(null), auth_mode: "local" });
+  const password = await screen.findByLabelText("Password");
+  await user.type(screen.getByLabelText("Email"), "user@example.test");
+  await user.type(password, "example passphrase");
+  await user.click(screen.getByRole("button", { name: /^Sign in$/ }));
+  expect(await screen.findByText("Email or password is incorrect.")).toBeTruthy();
+  expect((password as HTMLInputElement).value).toBe("");
+  expect(fetch).toHaveBeenCalledWith("/api/auth/login", expect.objectContaining({ method: "POST" }));
+});
+
+it("offers the installation identity provider on the OIDC sign-in page", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 401 })));
+  renderGate({ ...config(null), auth_mode: "oidc" });
+  expect(await screen.findByRole("button", { name: "Sign in with your identity provider" })).toBeTruthy();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
+it("opens the workspace for an existing installation session", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uid: "local:test", email: "user@example.test" })));
+  renderGate({ ...config(null), auth_mode: "local" });
+  expect((await screen.findByLabelText("Signed in as")).textContent).toBe("installation:user@example.test");
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+});

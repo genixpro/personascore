@@ -87,3 +87,5 @@ and opens an isolated Playwright context without passing bearer tokens to the mo
 To investigate a release, correlate `mcp_tool` outcome and status logs with `agent_action`, the
 public API request ID, job state and wallet history. The tool logs record the connection and
 registered tool name, and test runs never need valid production credentials.
+
+Human password entry and OIDC redirects are browser handoffs. Agents continue using workspace-scoped credentials and explicit consent on self-hosted installations.

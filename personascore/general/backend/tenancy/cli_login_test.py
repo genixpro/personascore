@@ -94,3 +94,31 @@ async def test_disconnect_with_refresh_secret_consumes_whole_session(store: Stor
             ended = await client.post("/api/cli/disconnect", json={"refresh_token": pair.refresh_token})
             assert ended.status_code == 204
     assert await store.cli_sessions.identity(pair.access_token, settings.agent_origin) is None
+
+
+async def test_local_browser_approval_and_password_reset_apply_to_the_terminal(store, monkeypatch):
+    from personascore.general.backend.tenancy.installation_auth import set_password
+
+    settings = Settings(auth_mode="local")
+    monkeypatch.setattr(app_module, "get_settings", lambda: settings)
+    app = app_module.create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_store] = lambda: store
+    email = "operator@example.test"
+    await set_password(store, email, "offline passphrase", reset=False)
+    verifier = "v" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=settings.agent_origin) as client:
+        assert (
+            await client.post("/api/auth/login", json={"email": email, "password": "offline passphrase"})
+        ).status_code == 204
+        approval = await client.post(
+            "/api/cli/approve", headers={"Origin": settings.agent_origin}, json={"challenge": challenge}
+        )
+        assert approval.status_code == 201
+        pair = (await client.post("/api/cli/exchange", json={"code": approval.json()["code"], "verifier": verifier})).json()
+        client.cookies.clear()
+        headers = {"Authorization": f"Bearer {pair['access_token']}"}
+        assert (await client.get("/api/me", headers=headers)).json()["email"] == email
+        await set_password(store, email, "new offline passphrase", reset=True)
+        assert (await client.get("/api/me", headers=headers)).status_code == 401

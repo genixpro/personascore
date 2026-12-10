@@ -108,12 +108,17 @@ def _has(args: list[str], flag: str) -> bool:
 def local(group: str, args: list[str]) -> bool:
     """An explicit folder or foreground-only invocation retains the original runtime."""
     command = (group, args[0] if args else "")
-    if _has(args, "--workspace") or command in {
-        ("workspace", "init"),
-        ("score", "submit"),
-        ("content-format", "template"),
-        ("scorecard", "template"),
-    }:
+    if (
+        group in {"doctor", "account"}
+        or _has(args, "--workspace")
+        or command
+        in {
+            ("workspace", "init"),
+            ("score", "submit"),
+            ("content-format", "template"),
+            ("scorecard", "template"),
+        }
+    ):
         return True
     if _has(args, "--project"):
         return False

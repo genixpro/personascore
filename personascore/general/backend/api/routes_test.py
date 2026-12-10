@@ -39,6 +39,9 @@ async def test_config_carries_what_the_web_app_needs_to_sign_in(monkeypatch: pyt
     response = await _get(monkeypatch, "/api/config", settings)
     assert response.status_code == 200
     assert response.json() == {
+        "auth_mode": "firebase",
+        "billing_mode": "prepaid",
+        "features": dict.fromkeys(("scoring", "research", "artwork", "calibration"), True),
         "agent_session": False,
         "document_scoring": False,
         "firebase": {"api_key": "key", "auth_domain": "pscore.example", "project_id": "pscore-proj", "app_id": "app-1"},
@@ -55,3 +58,13 @@ async def test_the_dev_user_is_announced_only_by_a_local_process(monkeypatch: py
         monkeypatch, "/api/config", Settings(mcp_origin="https://app.example", env="cloud", auth_dev_user="dev@example.com")
     )
     assert cloud.json()["auth_dev_user"] is None
+
+
+async def test_local_config_discloses_capability_and_billing_without_operator_secrets(monkeypatch):
+    config = Settings.model_validate(
+        {"deployment_preset": "local", "openai_api_key": "offline-private-key", "auth_allow_private_network": True}
+    )
+    response = await _get(monkeypatch, "/api/config", config)
+    assert response.json()["billing_mode"] == "unmetered"
+    assert response.json()["features"]["scoring"] is True
+    assert "offline-private-key" not in response.text

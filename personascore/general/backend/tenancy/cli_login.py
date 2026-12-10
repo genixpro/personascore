@@ -57,7 +57,11 @@ async def approve(
     response.headers["Cache-Control"] = "no-store"
     return Code(
         code=await store.cli_sessions.approve(
-            uid=user.uid, challenge=body.challenge, origin=settings.agent_origin, auth_time=user.auth_time
+            uid=user.uid,
+            challenge=body.challenge,
+            origin=settings.agent_origin,
+            auth_time=user.auth_time,
+            browser_digest=user.browser_digest,
         )
     )
 

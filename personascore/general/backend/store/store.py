@@ -25,6 +25,7 @@ from personascore.general.backend.store.directory import DirectoryRepository
 from personascore.general.backend.store.document_database import DocumentDatabase
 from personascore.general.backend.store.evaluations import EvaluationRepository
 from personascore.general.backend.store.formats import FormatRepository
+from personascore.general.backend.store.human_accounts import HumanAccounts
 from personascore.general.backend.store.jobs import JobRepository
 from personascore.general.backend.store.judges import JudgeRepository
 from personascore.general.backend.store.llm_calls import LlmCallLog
@@ -114,7 +115,9 @@ class Store:
         self.api_requests = ApiRequests(self.db)
         self.teams = Teams(self.db)
         self.sids = SidRepository(self.db)
+        self.human_accounts = HumanAccounts(self.db)
         self.deliveries = Deliveries(self.db)
+        # Human sessions and worker deliveries are installation-scoped. Project records stay scoped below.
         self.users = UserRepository(self.db)
         self.orgs = OrgRepository(self.db)
         self.memberships = MembershipRepository(self.db)
@@ -179,6 +182,7 @@ class Store:
         await self.cli_sessions.ensure_indexes()
         await self.api_keys.ensure_indexes()
         await self.api_requests.ensure_indexes()
+        await self.human_accounts.ensure_indexes()
         await self.wallet.ensure_indexes()
         await self.quotes.ensure_indexes()
         await self.sids.ensure_indexes()

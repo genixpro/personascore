@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from personascore.general.backend.api.schemas import ConfigOut, FirebaseConfig
 from personascore.general.backend.config import Settings, get_settings
+from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.store.store import database_ready
 from personascore.general.backend.tenancy.agent_access import BROWSER_COOKIE
 
@@ -34,6 +35,9 @@ async def config(request: Request, response: Response, settings: Settings = Depe
     if agent_session:
         response.headers["Cache-Control"] = "no-store"
     return ConfigOut(
+        auth_mode=settings.selected_auth_mode,
+        billing_mode=settings.billing_mode,
+        features={name: issue is None for name, issue in feature_issues(settings).items()},
         document_scoring=bool(settings.document_origin or (settings.env == "local" and settings.local_document_port)),
         agent_session=agent_session,
         firebase=FirebaseConfig(
@@ -44,6 +48,6 @@ async def config(request: Request, response: Response, settings: Settings = Depe
             app_id=settings.firebase_app_id,
         ),
         # Only ever sent from a local process: the same two conditions `current_user` requires to honour it.
-        auth_dev_user=settings.auth_dev_user if settings.env == "local" else None,
+        auth_dev_user=settings.shared_email,
         events_origin=settings.events_origin,
     )

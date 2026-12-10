@@ -775,3 +775,17 @@ def test_installed_native_cli_records_scanned_original_and_cover(installation_pr
         root = f"/api/projects/{project}"
         assert client.get(f"{root}/score-runs/{run['id']}/cover").content == b"cover"
         assert client.get(f"{root}/documents/{run['capture']['id']}/original").content == draft.read_bytes()
+
+
+def test_doctor_describes_missing_operator_credentials_without_loading_a_model(monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_PRESET", "local")
+    from personascore.general.backend.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        result = runner.invoke(app, ["doctor"])
+        assert result.exit_code == 0
+        assert "OPENAI_API_KEY" in result.output
+        assert "unmetered" in result.output
+    finally:
+        get_settings.cache_clear()

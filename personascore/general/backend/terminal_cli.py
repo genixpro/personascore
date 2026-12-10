@@ -88,6 +88,48 @@ register_views(persona_app, "research", PersonaResearch, list_name="research-lis
 register_views(committee_app, "committees", Committee)
 
 
+@app.command()
+def doctor() -> None:
+    """Show installation settings and feature requirements without contacting providers."""
+    from personascore.general.backend.llm.features import feature_issues  # noqa: PLC0415
+
+    settings = get_settings()
+    typer.echo(f"Deployment: {settings.deployment_preset or 'existing settings'}")
+    typer.echo(f"Billing: {settings.billing_mode}")
+    typer.echo(f"Records: {settings.selected_data_backend}; files: {settings.files_backend}; work: {settings.work_backend}")
+    typer.echo(f"Authentication: {settings.selected_auth_mode}")
+    typer.echo(f"Capture: {'private service' if settings.capture_private_origin else 'installation settings'}")
+    # Report only role identifiers. Endpoint URLs and secret values can contain credentials.
+    typer.echo(f"Analysis: {settings.model_analysis}; extraction: {settings.model_extract}")
+    typer.echo(f"Artwork: {settings.model_portrait}; embeddings: {settings.model_embedding or 'preset default'}")
+    typer.echo(f"Standard grading: {settings.standard_model}")
+    for name, issue in feature_issues(settings).items():
+        typer.echo(f"{name}: configure {issue}" if issue else f"{name}: enabled")
+
+
+account_app = typer.Typer(help="Manage operator-provisioned local accounts.")
+app.add_typer(account_app, name="account")
+
+
+def _password_command(email: str, *, reset: bool) -> None:
+    from personascore.general.backend.tenancy.account_cli import change_password  # noqa: PLC0415
+
+    password = typer.prompt("Password", hide_input=True, confirmation_prompt=True)
+    run_foreground(change_password(email, password, reset=reset))
+
+
+@account_app.command("create")
+def create_account(email: str) -> None:
+    """Create an operator-verified account using a hidden password prompt."""
+    _password_command(email, reset=False)
+
+
+@account_app.command("reset")
+def reset_account(email: str) -> None:
+    """Replace a password and revoke every existing session for the account."""
+    _password_command(email, reset=True)
+
+
 def _new_persona(scope: ProjectScope, seed: PersonaCreate) -> Persona:
     """Apply workspace ownership to a portable persona definition."""
     return Persona.model_validate({"id": new_id("per"), "created_by": "local", **scope_fields(scope), **seed.model_dump()})

@@ -45,6 +45,10 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         ("post", "/api/orgs/{org_id}/judges/preview"),
         ("post", "/api/orgs/{org_id}/judges"),
         ("put", "/api/orgs/{org_id}/judges/{judge_id}"),
+        ("post", "/api/auth/login"),  # Human login and logout always belong to the browser.
+        ("post", "/api/auth/logout"),
+        ("get", "/api/auth/oidc/start"),
+        ("get", "/api/auth/oidc/callback"),
         ("get", "/api/config"),  # Browser bootstrap.
         ("get", "/api/orgs/{org_id}/address"),  # Browser address normalization.
         ("get", "/api/projects/{project_id}/address"),
