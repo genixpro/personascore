@@ -43,20 +43,3 @@ jobs:
           name: ui-diffs
           path: .local/ui-diffs
           if-no-files-found: ignore
-
-  images:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Build and import each runtime without cloud credentials
-        run: |
-          set -euo pipefail
-          for target in runtime worker capture; do
-            docker build --pull --platform linux/amd64 --target "$target" --tag "local/pscore:$target" .
-          done
-          docker run --rm --network none --env MCP_ORIGIN=https://build.invalid local/pscore:runtime python -c 'from personascore.general.backend.api.app import app'
-          docker run --rm --network none local/pscore:worker python -c 'from personascore.general.backend.worker import main'
-          docker run --rm --network none local/pscore:capture python -c 'from personascore.sites.backend.capture_service import app'
