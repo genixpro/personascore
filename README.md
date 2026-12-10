@@ -20,7 +20,7 @@ Installation downloads Python dependencies, the web toolchain and the Playwright
 Use MongoDB with replica-set support for transactions. For a local Docker setup:
 
 ```sh
-docker run -d --name personascore-mongo -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+docker run -d --name personascore-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
 docker exec personascore-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
 ./pscore dev
 ```
