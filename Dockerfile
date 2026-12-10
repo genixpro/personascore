@@ -8,7 +8,7 @@ COPY personascore ./personascore
 RUN pnpm run build
 
 FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
-FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS base
+FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS base
 WORKDIR /app
 ENV ENV=cloud PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1
 
