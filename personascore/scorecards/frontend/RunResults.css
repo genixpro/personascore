@@ -10,7 +10,7 @@
 .run-finding-ruler { max-width: 28rem; }
 
 /* What the reviewer saw and what to change, side by side in the margin; one above the other on a phone. */
-.run-finding-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--ps-space-sm) var(--ps-space-lg); }
+.run-finding-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--ps-space-sm) var(--ps-space-lg); }
 
 @media print {
   .verdict-findings li { break-inside: avoid; }

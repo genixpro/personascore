@@ -68,7 +68,10 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
   const [params] = useSearchParams();
   const loop = useAddressSelection("loop", params.get("loop"));
   const { job, cards, capture, evaluations } = run;
-  const scored = cards.filter((card) => card.score !== null).length;
+  // Run results can display a persisted evaluation before the matching card summary catches up.
+  const scored = cards.filter(
+    (card) => card.score !== null || evaluations.some((item) => item.card_id === card.card_id && item.total !== null),
+  ).length;
   const single = cards.length === 1 ? cards[0] : undefined;
   const canImprove = Boolean(single && single.score !== null && job.state === "done");
   // Only a capture that worked has a PDF; the opener is given no capture otherwise, and no button is drawn.

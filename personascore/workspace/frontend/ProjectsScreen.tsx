@@ -22,6 +22,11 @@ import { projectHref } from "./links";
 export function ProjectsScreen() {
   // The route always has `:org`; the default only satisfies the type, and an empty id would be refused by the API.
   const { org = "" } = useAddressParams();
+  return <ProjectList key={org} org={org} />;
+}
+
+/** The creation draft belongs to the workspace for which it was opened. */
+function ProjectList({ org }: { org: string }) {
   const query = useQuery({ queryKey: keys.projects(org), queryFn: () => api.projects(org) });
   const [formOpen, setFormOpen] = useState(false);
   const newProjectRef = useRef<HTMLButtonElement>(null);

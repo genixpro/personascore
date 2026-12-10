@@ -56,7 +56,7 @@ export function ContentView({ fields, content, lead = false }: Props) {
             <Text size="xs" tone="muted">
               {f.label}
             </Text>
-            {Array.isArray(value) ? (
+            {Array.isArray(value) && value.length > 0 ? (
               <ol className="content-list">
                 {(value as unknown[]).map((v, i) => (
                   // oxlint-disable-next-line react/no-array-index-key -- answers have no identity but their position

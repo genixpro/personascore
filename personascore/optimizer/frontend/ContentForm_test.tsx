@@ -44,6 +44,21 @@ describe("ContentForm", () => {
     expect(shown.getByText("Empty"), "an empty answer is said, not left as a gap").toBeTruthy();
   });
 
+  it("counts emoji and collapses repeated spaces for a single-line field", () => {
+    renderWithProviders(<ContentForm fields={HERO_FIELDS} value={{ headline: "🌱   grow" }} onChange={() => {}} />);
+    expect(screen.getByText("Up to 60 characters. 6 of 60 used.")).toBeTruthy();
+  });
+
+  it("starts an optional repeat empty and lets the last answer be removed", async () => {
+    const fields: FormatField[] = [{ key: "tags", label: "Tag", kind: "text", repeat: { at_least: 0, at_most: 2 } }];
+    const { user } = renderWithProviders(<Harness fields={fields} />);
+    expect(held()).toEqual({ tags: [] });
+    expect(screen.queryByRole("textbox", { name: "Tag 1" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add another Tag" }));
+    await user.click(screen.getByRole("button", { name: "Remove Tag 1" }));
+    expect(held()).toEqual({ tags: [] });
+  });
+
   it("gives each kind its control inside a group, and adds and removes whole answers within the field's bounds", async () => {
     const { user } = renderWithProviders(<Harness fields={PRICING_FIELDS} />);
     // Two plans at least, so both start out there and neither can be removed.

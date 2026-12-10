@@ -2,7 +2,7 @@
    one fixed gutter beside the side navigation and fills the width: no max-width and no centring, so the left edge
    never moves between screens or window sizes. Text that needs a reading measure
    caps its own line length, as `.page-head` does below, rather than the page capping everything. */
-.page { padding: var(--ps-space-xl) var(--ps-space-lg) var(--ps-space-3xl); display: grid; gap: var(--ps-space-lg); align-content: start; }
+.page { padding: var(--ps-space-xl) var(--ps-space-lg) var(--ps-space-3xl); display: grid; gap: var(--ps-space-lg); align-content: start; overflow-wrap: anywhere; }
 .page > * { min-width: 0; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ps-space-lg); flex-wrap: wrap; }
 .page-head > div:first-child { display: grid; gap: var(--ps-space-xs); max-width: 70ch; }

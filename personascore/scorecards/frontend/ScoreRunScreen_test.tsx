@@ -73,6 +73,13 @@ describe("ScoreRunScreen while the run works", () => {
     expect(screen.getByRole("progressbar")).toBeTruthy();
   });
 
+  it("counts a visible score before its run summary arrives", async () => {
+    await renderRun(running({ evaluations: [evaluation({ total: 65 })] }));
+    expect(screen.getByRole("button", { name: /Pricing page.*65/ })).toBeTruthy();
+    expect(screen.queryByText("0 of 1 scorecard scored")).toBeNull();
+    expect(screen.getByText("1 of 1 scorecard scored")).toBeTruthy();
+  });
+
   it("follows the project's event stream for its progress", async () => {
     const { api } = await renderRun(running());
     await waitFor(() =>

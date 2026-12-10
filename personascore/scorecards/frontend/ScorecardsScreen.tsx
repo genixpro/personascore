@@ -116,7 +116,7 @@ export function ScorecardsScreen() {
           scorecardIds={selection}
           minimum={2}
           returnTo={scoringHref(project) + "?" + params.toString()}
-          website={context.url ?? info.data?.product.url ?? null}
+          website={info.data?.product.url ?? null}
         >
           <Stack role="group" aria-labelledby="panel-cards-label">
             <Text id="panel-cards-label" weight="semibold">

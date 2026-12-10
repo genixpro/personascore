@@ -179,6 +179,19 @@ describe("ScorecardScoreTab", () => {
     ).toEqual([{ url: null, scorecard_ids: ["card_1"], tier: "standard", quote_id: "quote_1" }]);
   });
 
+  it("preserves the project website fallback through checkout when a linked page is cleared", async () => {
+    fakeServer({
+      [QUOTE]: () =>
+        json({ id: "quote_1", org_id: "org_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 3 }),
+    });
+    const { user } = await renderScreens(scorecardsScreens, path + "&url=https%3A%2F%2Facme.example%2Fpricing");
+    await screen.findByRole("link", { name: "Buy scores" });
+    await user.clear(await addressField());
+    const href = (await screen.findByRole("link", { name: "Buy scores" })).getAttribute("href")!;
+    const cart = new URL(href, "https://app.example");
+    expect(cart.searchParams.get("return")).toBe(path + "&tier=standard");
+  });
+
   it("shows the server's reason when a run cannot start, and stays on the tab", async () => {
     fakeServer({ [START]: () => failure(409, "A scoring run is already under way for this project.") });
     const { user, address } = await renderScreens(scorecardsScreens, path);

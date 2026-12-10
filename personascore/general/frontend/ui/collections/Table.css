@@ -3,7 +3,8 @@
 /* A wide table scrolls inside its frame rather than widening the page. The frame is positioned so that it also
    clips what is absolutely positioned inside it: screen-reader-only text (.visually-hidden) in a column scrolled
    out of view would otherwise sit outside the frame and make the whole page scroll sideways on a phone. */
-.table-wrap { position: relative; overflow-x: auto; background: var(--ps-raised); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); }
+/* Keep word widths when sizing columns so narrow tables scroll instead of breaking text into fragments. */
+.table-wrap { position: relative; overflow-x: auto; overflow-wrap: break-word; background: var(--ps-raised); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); }
 /* Inside a card the table is part of it, not a second card. */
 .l-panel .table-wrap, .card .table-wrap { box-shadow: none; }
 /* On a paper sheet the table is printed on the stock, with no white card behind it. */

@@ -8,12 +8,14 @@
  * that records what was sent (api_testing.ts).
  */
 import { screen, waitFor, within } from "@testing-library/react";
+import { Link } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { keys } from "@/general/frontend/backend_api/client";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import type { DirectoryEntry, PersonaSuggestionsOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
-import { draftKey } from "./NewPersonaWizard";
+import { renderWithProviders } from "@/general/frontend/ui/testing";
+import { draftKey, NewPersonaWizard } from "./NewPersonaWizard";
 import { persona, researchJob } from "./personas_testing";
 import { personasScreens } from "./screens";
 
@@ -134,6 +136,23 @@ describe("NewPersonaWizard", () => {
     sessionStorage.clear();
     const early = await open("review");
     expect(early.address()).toBe("/p/proj_1/personas/new/start");
+  });
+
+  it("opens each project's own draft when switching between wizards", async () => {
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ start: "scratch", name: "Head of Sales" }));
+    sessionStorage.setItem(draftKey("proj_2"), JSON.stringify({ start: "scratch", name: "Security lead" }));
+    const { user } = renderWithProviders(
+      <>
+        <NewPersonaWizard />
+        <Link to="/p/proj_2/personas/new/who">Other project&apos;s draft</Link>
+      </>,
+      { path: "/p/proj_1/personas/new/who", route: "/p/:project/personas/new/:step?" },
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Job title/ }).value).toBe("Head of Sales");
+    await user.click(screen.getByRole("link", { name: "Other project's draft" }));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Job title/ }).value).toBe("Security lead");
+    expect(sessionStorage.getItem(draftKey("proj_1"))).toContain("Head of Sales");
+    expect(sessionStorage.getItem(draftKey("proj_2"))).toContain("Security lead");
   });
 
   it("shows live suggestion progress while an earlier suggestion stays available", async () => {

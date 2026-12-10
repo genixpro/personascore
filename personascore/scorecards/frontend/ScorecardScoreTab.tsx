@@ -57,7 +57,7 @@ export function ScorecardScoreTab({ project, card }: { project: string; card: Ca
           scorecardIds={[card.id]}
           minimum={1}
           returnTo={scorecardTabHref(project, card.id, "score", { url: params.get("url"), loop: params.get("loop") })}
-          website={params.get("url") ?? info.data?.product.url ?? null}
+          website={info.data?.product.url ?? null}
         />
       )}
       {runs.isError ? (
@@ -92,7 +92,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   // Null until the person edits the field, so a website that loads after the form is drawn still fills it in, and
   // one they have typed over is never replaced.
   const [typed, setTyped] = useState<string | null>(null);
-  const url = typed ?? website ?? "";
+  const url = typed ?? params.get("url") ?? website ?? "";
   // The single-card and panel forms reserve a quote for the same set they submit.
   const title = minimum === 1 ? "Score a page" : "Run a panel";
 
@@ -118,6 +118,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const checkoutReturn = new URL(returnTo, window.location.origin);
   checkoutReturn.searchParams.set("tier", tier);
   if (subject) checkoutReturn.searchParams.set("url", subject);
+  else checkoutReturn.searchParams.delete("url");
   const cart = new URLSearchParams({ cart: "scores", return: checkoutReturn.pathname + checkoutReturn.search });
 
   const start = useMutation({

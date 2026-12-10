@@ -9,8 +9,8 @@ export function personasHref(projectId: string): string {
 }
 
 /** The persona creation wizard, at one of its steps (NewPersonaWizard.tsx), or at its start. */
-export function newPersonaHref(projectId: string, step?: string): string {
-  return `${personasHref(projectId)}/new${step ? `/${encodeURIComponent(step)}` : ""}`;
+export function newPersonaHref(projectId: string, step?: string, copyDraft = false): string {
+  return `${personasHref(projectId)}/new${step ? `/${encodeURIComponent(step)}` : ""}${copyDraft ? "?copy" : ""}`;
 }
 
 /** One persona: who they are, and what research found about people in their role. */

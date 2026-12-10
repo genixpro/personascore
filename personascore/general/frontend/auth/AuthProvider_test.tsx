@@ -187,6 +187,20 @@ describe("AuthProvider", () => {
     expect(screen.getByRole("button", { name: "Continue with Microsoft" })).toBeTruthy();
   });
 
+  it("keeps keyboard focus in the email form when opening it or changing modes", async () => {
+    const { user } = renderGate(config(null));
+    await firebaseSays(null);
+    screen.getByRole("button", { name: "Sign in with email" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Email" }));
+    screen.getByRole("button", { name: "Forgot password" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Email" }));
+    screen.getByRole("button", { name: "Back to sign in" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Email" }));
+  });
+
   it("finishes a Microsoft link only after signing into the verified password account", async () => {
     const pat = fakeUser("u1", "pat@example.com");
     pat.providerData = [{ providerId: "password" }];

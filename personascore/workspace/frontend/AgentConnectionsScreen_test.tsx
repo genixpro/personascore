@@ -4,7 +4,7 @@
 /** An owner can find the hosted URL before connecting a client, and revokes a connected agent only after confirming. */
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { fakeApi, json } from "@/general/frontend/backend_api/api_testing";
+import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { workspaceScreens } from "./screens";
 
@@ -16,6 +16,9 @@ it("shows the hosted connection URL when the workspace has no connected agents",
   await renderScreens(workspaceScreens, "/o/org_1/settings/agent-connections");
   expect(await screen.findByText("https://canonical.example/api/mcp")).toBeTruthy();
   expect(screen.getByText("No agents connected yet.")).toBeTruthy();
+  const guide = screen.getByRole("link", { name: "Setup guide (opens in a new tab)" });
+  expect(guide.getAttribute("href")).toBe("/developers#agents");
+  expect(guide.getAttribute("target")).toBe("_blank");
 });
 
 it("asks before revoking an agent's access, and revokes only once confirmed", async () => {
@@ -40,4 +43,43 @@ it("asks before revoking an agent's access, and revokes only once confirmed", as
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   await user.click(within(dialog).getByRole("button", { name: "Revoke access" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+});
+
+it("shows expired access and keeps its project identifiable when the project list fails", async () => {
+  fakeApi({
+    "GET /api/orgs/org_1/agent-connections": () =>
+      json({
+        endpoint: "https://canonical.example/api/mcp",
+        connections: [
+          {
+            id: "key_expired",
+            project_id: "proj_one",
+            name: "Expired agent",
+            grants: ["read"],
+            expires_at: "2020-01-01T00:00:00Z",
+          },
+        ],
+      }),
+    "GET /api/orgs/org_1/projects": () => failure(403, "Could not load the list."),
+  });
+  await renderScreens(workspaceScreens, "/o/org_1/settings/agent-connections");
+  expect(await screen.findByText("Expired", { exact: true })).toBeTruthy();
+  expect(screen.getByText(/proj_one/)).toBeTruthy();
+});
+
+it("clears a failed revoke attempt on reopening confirmation", async () => {
+  const agent = { id: "key_agent", name: "Coding agent", grants: [], expires_at: "2099-01-01T00:00:00Z" };
+  fakeApi({
+    "GET /api/orgs/org_1/agent-connections": () =>
+      json({ endpoint: "https://canonical.example/api/mcp", connections: [agent] }),
+    "DELETE /api/orgs/org_1/agent-connections/key_agent": () => failure(503, "Could not revoke."),
+  });
+  const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/agent-connections");
+  await user.click(await screen.findByRole("button", { name: "Revoke access" }));
+  const dialog = within(screen.getByRole("alertdialog"));
+  await user.click(dialog.getByRole("button", { name: "Revoke access" }));
+  expect(await dialog.findByText("Could not revoke.")).toBeTruthy();
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Revoke access" }));
+  expect(within(screen.getByRole("alertdialog")).queryByText("Could not revoke.")).toBeNull();
 });

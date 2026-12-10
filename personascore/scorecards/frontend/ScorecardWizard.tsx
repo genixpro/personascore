@@ -107,14 +107,18 @@ export function draftKey(projectId: string, base?: string | null): string {
  */
 function loadDraft(projectId: string, persona: string | null, committee: string | null, base?: CardDetail): Draft {
   if (persona && !base) return freshDraft(persona);
-  if (committee)
+  if (committee) {
+    const saved = loadDraft(projectId, null, null, base);
     return {
-      ...loadDraft(projectId, null, null, base),
+      ...saved,
       kind: "committee",
       committee_id: committee,
       job: null,
-      criteria: null,
+      // Template questions are fixed. A calibrated proposal must use the new source.
+      criteria: saved.origin === "template" ? saved.criteria : null,
+      request_id: saved.origin === "described" ? crypto.randomUUID() : saved.request_id,
     };
+  }
   // Regeneration starts from the pinned revision and never loads the new-card draft.
   const initial = freshDraft();
   if (base) {
@@ -204,14 +208,16 @@ function WizardFlow({ base }: { base?: CardDetail }) {
   const initialCommittee = useAddressSelection("committee", search.get("committee"));
   const [draft, setDraft] = useState(() => loadDraft(projectId, initialPersona, initialCommittee, base));
   // A draft is valid only for the inputs that its job calibrated.
-  const update = (change: Partial<Draft>) =>
+  const update = (change: Partial<Draft>, requestId?: string) =>
     setDraft((current) => {
+      if (requestId !== undefined && requestId !== current.request_id) return current;
       const next = { ...current, ...change };
       if (
-        current.origin === "described" &&
-        (current.name !== next.name ||
-          current.description !== next.description ||
-          JSON.stringify(audienceOf(current)) !== JSON.stringify(audienceOf(next)))
+        current.origin !== next.origin ||
+        (current.origin === "described" &&
+          (current.name !== next.name ||
+            current.description !== next.description ||
+            JSON.stringify(audienceOf(current)) !== JSON.stringify(audienceOf(next))))
       ) {
         // A new input should not wait behind an active job for the old input.
         next.request_id = crypto.randomUUID();
@@ -298,7 +304,7 @@ function NextButton({ to, enabled }: { to: string; enabled: boolean }) {
 
 interface StepProps {
   draft: Draft;
-  update: (change: Partial<Draft>) => void;
+  update: (change: Partial<Draft>, requestId?: string) => void;
 }
 
 // ---------------------------------------------------------------------------- 1. How to start
@@ -473,7 +479,7 @@ function FromTemplate({ projectId, draft, update }: StepProps & { projectId: str
       <RadioCards
         label="Template"
         options={templates.map((t) => ({ value: t.template, label: t.name, description: t.visit }))}
-        value={draft.template}
+        value={draft.criteria ? draft.template : null}
         onChange={(chosen) => {
           const t = templates.find((x) => x.template === chosen);
           if (t) update({ template: t.template, criteria: t.criteria });
@@ -489,15 +495,15 @@ function FromTemplate({ projectId, draft, update }: StepProps & { projectId: str
 function Proposed({ projectId, draft, update }: StepProps & { projectId: string }) {
   const job = draft.job;
   const propose = useMutation({
-    mutationFn: () =>
+    mutationFn: (requestId: string) =>
       api.draftScorecard(projectId, {
-        request_id: draft.request_id,
+        request_id: requestId,
         name: draft.name.trim(),
         description: draft.description.trim(),
         source: audienceOf(draft),
         base_id: draft.baseId,
       }),
-    onSuccess: (started) => update({ job: started.id, criteria: null }),
+    onSuccess: (started, requestId) => update({ job: started.id, criteria: null }, requestId),
   });
   const query = useQuery({
     queryKey: keys.scorecardDraft(projectId, job ?? ""),
@@ -509,16 +515,16 @@ function Proposed({ projectId, draft, update }: StepProps & { projectId: string 
   const proposed = query.data?.criteria ?? null;
   // Keep the finished preview when navigating back to Review.
   useEffect(() => {
-    if (proposed && draft.criteria === null) update({ criteria: proposed });
+    if (proposed && draft.criteria === null) update({ criteria: proposed }, draft.request_id);
   });
   // With no proposal yet, one is started as the step opens; the button asks again after a failure.
   const { mutate, isIdle } = propose;
   useEffect(() => {
-    if (job === null && isIdle) mutate();
-  }, [job, isIdle, mutate]);
+    if (job === null && isIdle) mutate(draft.request_id);
+  }, [job, isIdle, mutate, draft.request_id]);
 
   const again = (
-    <Button onPress={() => propose.mutate()} isPending={propose.isPending}>
+    <Button onPress={() => propose.mutate(draft.request_id)} isPending={propose.isPending}>
       Generate again
     </Button>
   );

@@ -84,6 +84,8 @@ describe("DirectoryDetailScreen", () => {
 
   it("opens the wizard at Review on this listing for the chosen project, copying nothing itself", async () => {
     const { calls } = fakeServer();
+    const unfinished = { start: "scratch", name: "Director of Product" };
+    sessionStorage.setItem(draftKey("proj_2"), JSON.stringify(unfinished));
     const { user, address } = await renderScreens(personasScreens, "/directory/listing_one?project=proj_1");
     await user.click(await screen.findByRole("button", { name: "Make an editable copy" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Make an editable copy" }));
@@ -92,8 +94,12 @@ describe("DirectoryDetailScreen", () => {
     await user.click(destination);
     await user.click(await screen.findByRole("option", { name: "Team / Research" }));
     await user.click(dialog.getByRole("button", { name: "Continue to review" }));
-    await waitFor(() => expect(address(), "the chosen project's Review step").toBe("/p/proj_2/personas/new/review"));
-    expect(JSON.parse(sessionStorage.getItem(draftKey("proj_2")) ?? "{}"), "a draft in copy mode").toMatchObject({
+    expect(await screen.findByRole("button", { name: "Add this persona" })).toBeTruthy();
+    expect(JSON.parse(sessionStorage.getItem(draftKey("proj_2")) ?? "{}")).toEqual(unfinished);
+    await waitFor(() =>
+      expect(address(), "the chosen project's Review step").toBe("/p/proj_2/personas/new/review?copy"),
+    );
+    expect(JSON.parse(sessionStorage.getItem(draftKey("proj_2", true)) ?? "{}"), "a draft in copy mode").toMatchObject({
       start: "directory",
       listing: { key: "listing_one", version: "revision", name: "Purchasing agent", segment: "Procurement" },
     });

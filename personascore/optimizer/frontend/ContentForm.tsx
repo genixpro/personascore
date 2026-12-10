@@ -78,7 +78,9 @@ function Control({ field, label, value, onChange }: ControlProps) {
   }
   // How much of the limit is used, beside the limit itself, so a founder sees a headline run over as they type it.
   const most = field.max_length ?? null;
-  const used = most === null ? "" : ` ${text.trim().length} of ${most} used.`;
+  // Match the server's text cleanup and count Unicode code points instead of UTF-16 units.
+  const cleaned = field.long ? text.trim() : text.trim().replaceAll(/\s+/gu, " ");
+  const used = most === null ? "" : ` ${Array.from(cleaned).length} of ${most} used.`;
   const description = `${limitsOf(field)}${used}`.trim() || undefined;
   const Box = field.long ? TextArea : TextField;
   return <Box label={label} description={description} value={text} onChange={onChange} autoComplete="off" />;

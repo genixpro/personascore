@@ -4,6 +4,7 @@ import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, transientReadFailure } from "@/general/frontend/backend_api/client";
+import type { SharingState } from "@/general/frontend/backend_api/types";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
@@ -28,11 +29,19 @@ export function SharingScreen() {
     mutationFn: async (action: "revoke" | "link" | "submit") => {
       if (action === "revoke") {
         await api.revoke(project, persona);
-        return api.sharing(project, persona);
+        return null;
       }
       return api.share(project, persona, action, { publisher: publisher.trim(), version: query.data!.preview.version });
     },
-    onSuccess: (data) => cache.setQueryData(queryKey, data),
+    onSuccess: async (data) => {
+      await cache.cancelQueries({ queryKey, exact: true });
+      if (data) {
+        cache.setQueryData(queryKey, data);
+        return;
+      }
+      cache.setQueryData<SharingState>(queryKey, (current) => current && { ...current, link: null });
+      await cache.invalidateQueries({ queryKey, exact: true });
+    },
   });
   const s = query.data;
   const disabled = change.isPending || !publisher.trim();
@@ -40,7 +49,7 @@ export function SharingScreen() {
     <Page>
       {s && transientReadFailure(query.error) && <RefreshNotice query={query} />}
       {query.isError && (!s || !transientReadFailure(query.error)) ? (
-        <ErrorState error={query.error} />
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : !s ? (
         <Loading layout="detail" label="Loading persona details" />
       ) : (

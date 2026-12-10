@@ -166,6 +166,22 @@ describe("OptimizationScreen", () => {
     );
   });
 
+  it("preserves the existing optimization draft unless replacement is confirmed", async () => {
+    const saved = JSON.stringify({ source: "blank", name: "Unfinished pricing update" });
+    sessionStorage.setItem(draftKey("proj_1"), saved);
+    const { user, address } = await open(finished());
+    const again = () => screen.getByRole("button", { name: "Optimize again from this one" });
+    await user.click(again());
+    const dialog = within(screen.getByRole("alertdialog", { name: "Replace your optimization draft?" }));
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(address()).toBe(HERE);
+    expect(sessionStorage.getItem(draftKey("proj_1"))).toBe(saved);
+    await user.click(again());
+    await user.click(screen.getByRole("button", { name: "Replace draft" }));
+    await waitFor(() => expect(address()).toBe("/p/proj_1/improve/optimize/new/goal"));
+    expect(sessionStorage.getItem(draftKey("proj_1"))).toContain("Home page hero");
+  });
+
   it("says an optimization could not be found and leads back to the list", async () => {
     fakeApi({ [ONE]: () => failure(404, "That optimization was not found.") });
     await renderScreens(optimizerScreens, HERE);

@@ -15,7 +15,7 @@
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type {
   BuyingRole,
@@ -102,13 +102,13 @@ export function freshDraft(): Draft {
 }
 
 /** Where a project's draft is kept. It holds only what the user typed and a random id. */
-export function draftKey(projectId: string): string {
-  return `persona-wizard/${projectId}`;
+export function draftKey(projectId: string, copyDraft = false): string {
+  return `persona-wizard/${projectId}${copyDraft ? "/copy" : ""}`;
 }
 
-function loadDraft(projectId: string): Draft {
+function loadDraft(storageKey: string): Draft {
   try {
-    const saved = sessionStorage.getItem(draftKey(projectId));
+    const saved = sessionStorage.getItem(storageKey);
     if (saved) return { ...freshDraft(), ...(JSON.parse(saved) as Partial<Draft>) };
   } catch {
     // Storage blocked or a draft from an older build: start again.
@@ -117,21 +117,20 @@ function loadDraft(projectId: string): Draft {
 }
 
 /**
- * Open the wizard on a directory listing: a fresh draft in copy mode, saved where the wizard looks, so it opens at
- * Review with the listing chosen. For the directory's "Add to project" button.
+ * Open Review on a directory listing, using a separate draft from the project's Add persona flow.
  */
 export function draftFromListing(projectId: string, listing: Listing) {
   const draft: Draft = { ...freshDraft(), start: "directory", listing };
   try {
-    sessionStorage.setItem(draftKey(projectId), JSON.stringify(draft));
+    sessionStorage.setItem(draftKey(projectId, true), JSON.stringify(draft));
   } catch {
     // Without storage the wizard opens at its start, where the listing can be chosen again.
   }
 }
 
-function forgetDraft(projectId: string) {
+function forgetDraft(storageKey: string) {
   try {
-    sessionStorage.removeItem(draftKey(projectId));
+    sessionStorage.removeItem(storageKey);
   } catch {
     // The persona already exists; a draft left behind only means the next wizard starts prefilled.
   }
@@ -165,15 +164,43 @@ function route(draft: Draft): readonly StepId[] {
 /** The wizard's screen: the step strip, the current step, and Back and Next. */
 export function NewPersonaWizard() {
   const { project: projectId = "", step: param = "start" } = useAddressParams();
-  const [draft, setDraft] = useState(() => loadDraft(projectId));
+  const [params] = useSearchParams();
+  const copyDraft = params.has("copy");
+  const storageKey = draftKey(projectId, copyDraft);
+  return (
+    <ProjectPersonaWizard
+      key={storageKey}
+      storageKey={storageKey}
+      projectId={projectId}
+      param={param}
+      copyDraft={copyDraft}
+    />
+  );
+}
+
+/** Keep each draft alive between steps and reload it when the project or flow changes. */
+function ProjectPersonaWizard({
+  storageKey,
+  projectId,
+  param,
+  copyDraft,
+}: {
+  storageKey: string;
+  projectId: string;
+  param: string;
+  copyDraft: boolean;
+}) {
+  const [draft, setDraft] = useState(() => loadDraft(storageKey));
+  // Every step link keeps the user in the draft they started.
+  const href = (step: StepId) => newPersonaHref(projectId, step, copyDraft);
   const update = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
   useEffect(() => {
     try {
-      sessionStorage.setItem(draftKey(projectId), JSON.stringify(draft));
+      sessionStorage.setItem(storageKey, JSON.stringify(draft));
     } catch {
       // Without storage the draft still lives while this screen is open.
     }
-  }, [projectId, draft]);
+  }, [storageKey, draft]);
   // Back and Next leave focus behind when the step changes; this puts it in the new step (useStepFocus.ts).
   const stepArea = useStepFocus(param);
 
@@ -182,7 +209,7 @@ export function NewPersonaWizard() {
   // The first step not yet answered: later steps cannot be opened by address until it is.
   const firstOpen = path.find((s) => !complete(s, draft)) ?? "review";
   if (step === null || path.indexOf(step) > path.indexOf(firstOpen)) {
-    return <Navigate to={newPersonaHref(projectId, firstOpen)} replace />;
+    return <Navigate to={href(firstOpen)} replace />;
   }
   // The neighbouring steps of this draft's route, and the strip's links: every step, with those answered marked done.
   const at = path.indexOf(step);
@@ -191,7 +218,7 @@ export function NewPersonaWizard() {
   const strip = STEPS.filter((s) => path.includes(s.id)).map((s) => ({
     id: s.id,
     label: s.label,
-    href: newPersonaHref(projectId, s.id),
+    href: href(s.id),
   }));
   // Answered steps on either side of this one, up to the first unanswered: back from Review's Edit, the later steps
   // stay a click away. The strip never links the current step, and Review is never "answered".
@@ -213,15 +240,13 @@ export function NewPersonaWizard() {
             {step === "who" && <WhoStep draft={draft} update={update} />}
             {step === "buying" && <BuyingStep draft={draft} update={update} />}
             {step === "research" && <ResearchStep draft={draft} update={update} />}
-            {step === "review" && <ReviewStep projectId={projectId} draft={draft} />}
+            {step === "review" && (
+              <ReviewStep projectId={projectId} draft={draft} storageKey={storageKey} href={href} />
+            )}
           </div>
           <Inline justify="between">
-            {back ? (
-              <Link href={newPersonaHref(projectId, back)}>Back</Link>
-            ) : (
-              <Link href={personasHref(projectId)}>Cancel</Link>
-            )}
-            {next && <NextButton projectId={projectId} to={next} enabled={complete(step, draft)} />}
+            {back ? <Link href={href(back)}>Back</Link> : <Link href={personasHref(projectId)}>Cancel</Link>}
+            {next && <NextButton href={href(next)} enabled={complete(step, draft)} />}
           </Inline>
         </Stack>
       </Panel>
@@ -229,10 +254,10 @@ export function NewPersonaWizard() {
   );
 }
 
-function NextButton({ projectId, to, enabled }: { projectId: string; to: StepId; enabled: boolean }) {
+function NextButton({ href, enabled }: { href: string; enabled: boolean }) {
   const navigate = useNavigate();
   return (
-    <Button variant="pri" isDisabled={!enabled} onPress={() => void navigate(newPersonaHref(projectId, to))}>
+    <Button variant="pri" isDisabled={!enabled} onPress={() => void navigate(href)}>
       Next
     </Button>
   );
@@ -484,11 +509,22 @@ function ResearchStep({ draft, update }: StepProps) {
 
 // ---------------------------------------------------------------------------- 5. Review and create
 
-function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
+function ReviewStep({
+  projectId,
+  draft,
+  storageKey,
+  href,
+}: {
+  projectId: string;
+  draft: Draft;
+  storageKey: string;
+  href: (step: StepId) => string;
+}) {
   const navigate = useNavigate();
   const cache = useQueryClient();
+  // A successful copy clears the copy draft and leaves the project's manual draft available.
   const done = (p: PersonaOut) => {
-    forgetDraft(projectId);
+    forgetDraft(storageKey);
     void cache.invalidateQueries({ queryKey: keys.personas(projectId) });
     void navigate(personaHref(projectId, p.url_segment ?? p.id));
   };
@@ -513,7 +549,7 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
     mutationFn: (l: Listing) => api.importPersona(projectId, l.key, l.version, draft.request_id),
     onSuccess: done,
   });
-  const edit = (step: StepId) => <Link href={newPersonaHref(projectId, step)}>Edit</Link>;
+  const edit = (step: StepId) => <Link href={href(step)}>Edit</Link>;
 
   if (draft.start === "directory" && listing) {
     return (
