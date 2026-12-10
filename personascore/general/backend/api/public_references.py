@@ -15,12 +15,17 @@ from personascore.ontology.backend.sids import SidKind
 _PATTERN_KINDS = {f"^{prefix}_[A-Za-z0-9_-]+$": kind for prefix, kind in LEGACY_KINDS.items()}
 
 
-def _schema_options(schema: dict[str, Any], definitions: dict[str, Any]) -> list[dict[str, Any]]:
+def schema_kind(schema: dict[str, Any]) -> SidKind | None:
+    """Identify fields explicitly declared as resource IDs."""
+    return _PATTERN_KINDS.get(schema.get("pattern", ""))
+
+
+def schema_options(schema: dict[str, Any], definitions: dict[str, Any]) -> list[dict[str, Any]]:
     """Resolve nullable fields and Pydantic's local model definitions."""
     if ref := schema.get("$ref"):
-        return _schema_options(definitions[ref.rsplit("/", 1)[-1]], definitions)
-    if options := schema.get("anyOf"):
-        return [item for option in options for item in _schema_options(option, definitions)]
+        return schema_options(definitions[ref.rsplit("/", 1)[-1]], definitions)
+    if options := schema.get("anyOf") or schema.get("oneOf"):
+        return [item for option in options for item in schema_options(option, definitions)]
     return [schema]
 
 
@@ -35,8 +40,8 @@ async def present(
     names: dict[tuple[SidKind, str], str] = {}
 
     async def visit(spec: dict[str, Any], value: JsonValue) -> JsonValue:
-        for option in _schema_options(spec, definitions):
-            if isinstance(value, str) and (kind := _PATTERN_KINDS.get(option.get("pattern", ""))):
+        for option in schema_options(spec, definitions):
+            if isinstance(value, str) and (kind := schema_kind(option)):
                 if (kind, value) not in names:
                     names[kind, value] = await reference(store, scope, kind, value)
                 return names[kind, value]
@@ -73,20 +78,21 @@ def describe(spec: dict[str, Any]) -> None:
         describe_fields(definition)
 
 
-def describe_fields(value: JsonValue) -> None:
-    """Replace database-key constraints in the published schemas only."""
+def describe_fields(value: JsonValue, *, allow_legacy: bool = False) -> None:
+    """Describe resource references, optionally retaining the original ID format for input."""
     if isinstance(value, dict):
         pattern = value.get("pattern")
         if isinstance(pattern, str) and (kind := _PATTERN_KINDS.get(pattern)):
             slug = "[a-z0-9]+(?:-[a-z0-9]+)*"
             # A scorecard can identify its lineage or pin the exact revision used by an evaluation.
             if kind in {SidKind.workspace, SidKind.project}:
-                value["pattern"] = f"^{slug}$"
+                semantic = slug
             else:
                 version = r"(?:@[1-9][0-9]*)?" if kind == SidKind.scorecard else ""
-                value["pattern"] = f"^{kind}:{slug}{version}$"
+                semantic = f"{kind}:{slug}{version}"
+            value["pattern"] = f"^(?:{pattern[1:-1]}|{semantic})$" if allow_legacy else f"^{semantic}$"
         for item in value.values():
-            describe_fields(item)
+            describe_fields(item, allow_legacy=allow_legacy)
     elif isinstance(value, list):
         for item in value:
-            describe_fields(item)
+            describe_fields(item, allow_legacy=allow_legacy)

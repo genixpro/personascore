@@ -28,6 +28,9 @@ were revoked afterward. ChatGPT's **Refresh tools** control restored its tool li
 The connection response provides a workspace slug and, for a project-limited grant, the project slug.
 Pass project-scoped references such as `persona:head-of-product` to the tools. See
 [Semantic IDs](semantic-ids.md) for naming and revision rules.
+Use the IDs returned by the tools in follow-up requests. For example, pass a persona ID from
+`list_personas` when adding a committee member, a revision ID from `list_scorecards` to filter score
+history, and a run ID from `list_score_runs` as the baseline for an improvement loop.
 
 ## Task-based tool contracts
 
@@ -36,6 +39,9 @@ agent discovers its scope, then calls independently described MCP tools with fla
 submitting, and checking progress are different actions. An estimate creates no job or reservation.
 When the user asks to start work, one call prices and reserves it. A caller can pass an earlier quote
 to require its terms. A retry must return the original job without reserving credits again.
+Poll `get_job_status` with the returned job ID. For website scoring and content optimization, use
+`job.id`. For combined persona creation and research, use `research_job.id`. After a job completes,
+use the corresponding read tool. A failed job includes its reason in `error`.
 Tool definitions describe their inputs, outputs, prerequisites, and effects without using HTTP terms
 as the product vocabulary. The public REST API retains its separate contract.
 

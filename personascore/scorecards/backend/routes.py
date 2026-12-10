@@ -38,9 +38,10 @@ from personascore.scorecards.backend.schemas import (
 )
 from personascore.sites.backend.schemas import capture_out
 
-router = APIRouter(prefix="/api/projects/{project_id}", tags=["scorecards"])
+router = APIRouter(tags=["scorecards"])
 router.include_router(cards_router)
 router.include_router(loops_router)
+_RUNS = "/api/projects/{project_id}/score-runs"
 
 NOT_FOUND_RUN = "That scoring run was not found."
 NOT_FOUND_CARD = "That scorecard was not found."
@@ -83,7 +84,7 @@ async def run_out(store: Store, scope: ProjectScope, run: ScoreRun, job: Job) ->
     return await addressed(store, scope, SidKind.run, out)
 
 
-@router.get("/score-runs", response_model=list[ScorecardRunOut])
+@router.get(_RUNS, response_model=list[ScorecardRunOut])
 async def list_runs(
     project: Project = Depends(load_project),
     store: Store = Depends(get_store),
@@ -106,7 +107,7 @@ async def list_runs(
     return [await run_out(store, scope, run, job) for run in runs if (job := jobs.get(run.job_id)) is not None]
 
 
-@router.post("/score-runs", response_model=ScorecardRunOut, status_code=201)
+@router.post(_RUNS, response_model=ScorecardRunOut, status_code=201)
 async def post_run(
     body: ScorecardRunCreate,
     project: Project = Depends(load_project),
@@ -143,7 +144,7 @@ async def start(
     return await run_out(store, project.scope, run, job)
 
 
-@router.get("/score-runs/{run_id}", response_model=ScorecardRunDetailOut)
+@router.get(_RUNS + "/{run_id}", response_model=ScorecardRunDetailOut)
 async def get_run(
     run_id: str, project: Project = Depends(load_project), store: Store = Depends(get_store)
 ) -> ScorecardRunDetailOut:

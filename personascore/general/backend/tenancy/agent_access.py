@@ -151,14 +151,7 @@ def authorize_action(request: Request, key: KeyInfo, channel: str) -> None:
     """Use the same default-deny action policy for a browser and an in-process agent call."""
     route_entry = request.scope.get("route")
     route = route_entry.path if isinstance(route_entry, APIRoute) else ""
-    right = _ACCESS.get((request.method, route))
-    # Identity and canonical addresses let an agent enter the UI even with only a workspace administration grant.
-    bootstrap = request.method == "GET" and route in _BOOTSTRAP
-    if not bootstrap and (right is None or right not in key.grants):
-        raise HTTPException(403, "This agent connection does not allow this action.")
-    # The wizard both writes a persona and starts a paid run.
-    if route == _P + "/personas/wizard" and "write" not in key.grants:
-        raise HTTPException(403, "Creating and researching a persona requires write and run permissions.")
+    require_action(request.method, route, key)
     log.info(
         "agent_action channel=%s connection=%s approver=%s method=%s route=%s",
         channel,
@@ -167,3 +160,15 @@ def authorize_action(request: Request, key: KeyInfo, channel: str) -> None:
         request.method,
         route,
     )
+
+
+def require_action(method: str, route: str, key: KeyInfo) -> None:
+    """Check the grant for a registered route before reading its scoped inputs."""
+    right = _ACCESS.get((method, route))
+    # Identity and canonical addresses let an agent enter the UI even with only a workspace administration grant.
+    bootstrap = method == "GET" and route in _BOOTSTRAP
+    if not bootstrap and (right is None or right not in key.grants):
+        raise HTTPException(403, "This agent connection does not allow this action.")
+    # The wizard both writes a persona and starts a paid run.
+    if route == _P + "/personas/wizard" and "write" not in key.grants:
+        raise HTTPException(403, "Creating and researching a persona requires write and run permissions.")

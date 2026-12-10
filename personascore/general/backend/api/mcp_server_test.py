@@ -22,7 +22,7 @@ async def test_unconnected_agent_discovers_the_authorization_server(store, monke
 
 
 @asynccontextmanager
-async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, **reach):
+async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, settings=None, files=None, **reach):
     """Connect a registered client to the real ASGI stack using the owner's explicit grant."""
     import base64
     import hashlib
@@ -36,13 +36,25 @@ async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, **r
     from mcp.client.streamable_http import streamable_http_client
 
     from personascore.general.backend.api import app as wiring
+    from personascore.general.backend.api import mcp_server
     from personascore.general.backend.api.client_testing import TEST_USER
     from personascore.general.backend.config import Settings
     from personascore.general.backend.store import store as storage
+    from personascore.general.backend.store.files import get_files
     from personascore.general.backend.tenancy.auth import current_user, get_store
 
     # Keep the production Store constructor, including its optional driver argument, in the dispatch path.
     monkeypatch.setattr(storage, "get_db", lambda: store.db)
+    if settings:
+        monkeypatch.setattr(wiring, "get_settings", lambda: settings)
+    if files:
+
+        class TestAgentTools(mcp_server.AgentTools):
+            def __init__(self, agent_settings):
+                super().__init__(agent_settings)
+                self.api.dependency_overrides[get_files] = lambda: files
+
+        monkeypatch.setattr(mcp_server, "AgentTools", TestAgentTools)
     app = wiring.create_app()
     app.dependency_overrides[get_store] = lambda: store
 
@@ -117,8 +129,9 @@ async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, **r
             await session.initialize()
             yield session, client, path, auth
         # Every client must lose access immediately after disconnecting.
-        connection = (await client.get(path)).json()["connections"][0]["id"]
-        assert (await client.delete(path + "/" + connection)).status_code == 204
+        connection = (await client.get(path)).json()["connections"][0]
+        if connection["revoked_at"] is None:
+            assert (await client.delete(path + "/" + connection["id"])).status_code == 204
         assert (await client.post("/api/mcp", headers=auth, json={})).status_code == 401
 
 
@@ -194,6 +207,8 @@ async def test_browser_handoff_is_single_use_and_preserves_project_permissions(s
         assert [workspace["id"] for workspace in identity.json()["orgs"]] == [project.org_id]
         assert identity.json()["orgs"][0]["manage_api_keys"] is False
         assert (await client.get(f"/api/projects/{project.id}")).status_code == 200
+        assert (await client.get(f"/api/projects/{project.id}/scorecards")).status_code == 200
+        assert (await client.get(f"/api/projects/{project.id}/loops")).status_code == 200
         assert (await client.get(f"/api/projects/{sibling.json()['id']}")).status_code == 404
         listing = await client.get(f"/api/orgs/{project.org_id}/projects")
         assert [row["id"] for row in listing.json()] == [project.id]
@@ -226,6 +241,17 @@ async def test_staged_api_key_is_delivered_privately_and_revoked_with_parent(sto
         assert (await client.post(path, headers=mcp_auth, json=staged.structured_content)).status_code == 404
         key_headers = {"Authorization": "Bearer " + delivered.json()["secret"]}
         assert (await client.get(f"/api/v1/projects/{project.id}", headers=key_headers)).status_code == 200
+        listing = (await call(session, "list_api_keys", org_id=project.org_id))["value"]
+        key = listing[0]["id"]
+        rotation = await call(session, "prepare_api_key_rotation", org_id=project.org_id, key_id=key)
+        replacement = await client.post(path, headers=mcp_auth, json=rotation)
+        assert replacement.status_code == 201, replacement.text
+        await call(session, "revoke_api_key", org_id=project.org_id, key_id=key)
+        assert (await client.get(f"/api/v1/projects/{project.id}", headers=key_headers)).status_code == 401
+        key_headers = {"Authorization": "Bearer " + replacement.json()["secret"]}
+        assert (await client.get(f"/api/v1/projects/{project.id}", headers=key_headers)).status_code == 200
+        connections = (await call(session, "list_agent_connections", org_id=project.org_id))["connections"]
+        await call(session, "revoke_agent_connection", org_id=project.org_id, connection=connections[0]["id"])
     async with api_client(store, monkeypatch) as client:
         assert (await client.get(f"/api/v1/projects/{project.id}", headers=key_headers)).status_code == 401
 
@@ -243,6 +269,9 @@ async def test_agent_can_create_a_researched_persona_in_one_call(store, project,
             "name": "Head of product",
             "sections": ["role", "pains"],
         }
+        quote = await call(session, "quote_new_persona_research", project_id=project.id, request_id=args["request_id"])
+        assert not queue.tasks
+        args["quote_id"] = quote["id"]
         started = await session.call_tool("create_researched_persona", args)
         assert not started.is_error, started.content
         assert started.structured_content["research_job"]["state"] == "queued"
@@ -279,6 +308,15 @@ async def test_concurrent_direct_optimization_starts_share_one_reservation(store
             "format": {"name": "Headline", "fields": [{"kind": "text", "label": "Headline"}]},
             "size": "quick",
         }
+        quote = await call(
+            session,
+            "quote_content_optimization",
+            project_id=project.id,
+            scorecard_ids=args["scorecard_ids"],
+            size=args["size"],
+        )
+        assert quote["shortfall"] == 0
+        assert not queue.named(TASK)
         calls = await gather(*(session.call_tool("start_content_optimization", args) for _ in range(2)))
         successes = [result.structured_content for result in calls if not result.is_error]
         assert successes, [result.content for result in calls]
@@ -286,12 +324,27 @@ async def test_concurrent_direct_optimization_starts_share_one_reservation(store
         assert all(result["id"] == replay.structured_content["id"] for result in successes)
         assert len(queue.named(TASK)) == 1
         assert len([entry for entry in await store.wallet.history(project.scope.org) if entry.kind == "reserve"]) == 1
+        listing = await call(session, "list_content_optimizations", project_id=project.id)
+        assert len(listing["value"]) == 1
+        optimization = await call(
+            session,
+            "get_content_optimization",
+            project_id=project.id,
+            optimization_id=replay.structured_content["id"],
+        )
+        assert optimization["candidates"] == []
+        status = await call(session, "get_job_status", project_id=project.id, job_id=optimization["job"]["id"])
+        assert status["state"] == "queued"
 
 
 async def test_agent_can_research_then_score_with_one_reservation_per_submission(store, org, queue, files, monkeypatch):
     """Follow the founder's workflow with real MCP calls and deterministic website and model doubles."""
+    from base64 import b64decode
     from uuid import uuid4
 
+    from mcp.types import BlobResourceContents, EmbeddedResource
+
+    from personascore.general.backend.api.client_testing import TEST_USER
     from personascore.general.backend.config import Settings
     from personascore.general.backend.llm.llm_testing import replying
     from personascore.general.backend.store.references import target
@@ -304,10 +357,18 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
     from personascore.scorecards.backend import runs
     from personascore.scorecards.backend.grading import Finding, Grade
     from personascore.scorecards.backend.templates import template_criteria
-    from personascore.sites.backend.capture_testing import FakeCapturer
+    from personascore.sites.backend.capture_testing import FAKE_PDF, FakeCapturer
 
-    grants = ["read", "write", "run", "create_projects"]
-    async with connected_agent(store, org.id, monkeypatch, workspace_wide=True, grants=grants) as (session, _, _, _):
+    grants = ["read", "write", "run", "create_projects", "team"]
+    settings = Settings(directory_reviewer_uids=[TEST_USER.uid])
+    async with connected_agent(
+        store, org.id, monkeypatch, settings=settings, files=files, workspace_wide=True, grants=grants
+    ) as (
+        session,
+        _,
+        _,
+        _,
+    ):
 
         async def call(tool_name, **fields):
             response = await session.call_tool(tool_name, fields)
@@ -328,6 +389,13 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
         assert internal_project is not None
         scope = ProjectScope(org.id, internal_project)
         persona = await call("create_persona", project_id=project, request_id=str(uuid4()), name="Head of product")
+        quote = await call(
+            "quote_persona_research",
+            project_id=project,
+            request_id=str(uuid4()),
+            persona_id=persona["id"],
+        )
+        assert quote["persona_id"] == persona["id"]
         job = await call(
             "start_persona_research",
             project_id=project,
@@ -341,6 +409,12 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
         await research.execute_research(research.Workbench(store, llm, Settings(), locate), scope, internal_job)
         researched = await call("get_persona", project_id=project, persona_id=persona["id"])
         assert pain in str(researched)
+        persona_key = {"project_id": project, "persona_id": persona["id"]}
+        preview = (await call("get_persona_sharing", **persona_key))["preview"]
+        await call("share_persona", **persona_key, action="submit", version=preview["version"], publisher="Fixture team")
+        pending = (await call("list_directory_reviews"))["value"][0]
+        await call("review_directory_persona", key=pending["id"], version=pending["version"], decision="approve")
+        assert (await call("list_directory_personas"))["entries"][0]["id"] == pending["id"]
         url = "https://example.com"
         for key in ("a", "b"):
             await store.scorecards.insert(
@@ -400,6 +474,13 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
         assert "Product screenshot." in str(detail["evaluations"])
         assert detail["evaluations"][0]["card_id"].startswith("scorecard:")
         assert detail["evaluations"][0]["card_id"].endswith("@1")
+        captured = await session.call_tool("get_capture_pdf", {"project_id": project, "capture_id": detail["capture"]["id"]})
+        assert not captured.is_error, captured.content
+        item = captured.content[0]
+        assert isinstance(item, EmbeddedResource)
+        assert isinstance(item.resource, BlobResourceContents)
+        assert item.resource.mime_type == "application/pdf"
+        assert b64decode(item.resource.blob) == FAKE_PDF
 
 
 async def test_owner_loss_and_access_expiry_end_transport_access(store, project, monkeypatch):
@@ -442,3 +523,315 @@ async def test_hosted_agent_can_initialize_through_the_configured_proxy_host(sto
             assert "get_connection" in {tool["name"] for tool in allowed.json()["result"]["tools"]}
     finally:
         get_settings.cache_clear()
+
+
+async def call(session, tool_name, *, error=None, **fields):
+    """Call a discovered tool and check its machine-readable result through the SDK."""
+    response = await session.call_tool(tool_name, fields)
+    assert response.is_error == (error is not None), (tool_name, response.content)
+    if error:
+        assert response.structured_content["code"] == error, (tool_name, response.content)
+    return response.structured_content
+
+
+async def test_workspace_invitation_can_be_sent_and_revoked_through_mcp(store, org, monkeypatch):
+    """The advertised invitation input reaches the team handler with the recipient email."""
+    from personascore.ontology.backend.enums import MemberRole
+    from personascore.workspace.backend import team
+
+    sent = []
+
+    async def send(_settings, record, _name):
+        sent.append(record.email)
+        return True
+
+    monkeypatch.setattr(team, "send_invitation", send)
+    await store.memberships.add(org.id, "mcp-member", MemberRole.member)
+    async with connected_agent(store, org.id, monkeypatch, workspace_wide=True, grants=["read", "team"]) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"org_id": (await call(session, "get_connection"))["org_id"]}
+        renamed = await call(session, "rename_workspace", **key, name="MCP fixture")
+        assert renamed["success"]
+        email = "mcp-recipient@example.com"
+        invitation = await call(session, "invite_workspace_member", **key, email=email)
+        assert invitation["delivery"] == "sent"
+        assert sent == [email]
+        team_view = await call(session, "get_workspace_team", **key)
+        assert team_view["name"] == "MCP fixture"
+        assert team_view["invitations"] == [invitation]
+        await call(session, "revoke_workspace_invitation", **key, token=invitation["token"])
+        assert not (await call(session, "get_workspace_team", **key))["invitations"]
+        await call(session, "set_workspace_member_role", **key, uid="mcp-member", role="owner")
+        roster = (await call(session, "get_workspace_team", **key))["members"]
+        assert next(member for member in roster if member["uid"] == "mcp-member")["role"] == "owner"
+        await call(session, "remove_workspace_member", **key, uid="mcp-member")
+        assert all(member["uid"] != "mcp-member" for member in (await call(session, "get_workspace_team", **key))["members"])
+
+
+async def test_missing_resource_slugs_do_not_route_to_other_tools(store, project, monkeypatch):
+    """A static route name supplied as a slug still means the requested resource is absent."""
+    async with connected_agent(store, project.org_id, monkeypatch, project_id=project.id) as (session, _, _, _):
+        key = {"project_id": (await call(session, "get_connection"))["project_id"]}
+        await call(session, "get_persona", **key, persona_id="suggestions", error="not_found")
+        await call(session, "get_scorecard", **key, card_id="templates", error="not_found")
+
+
+async def test_scorecard_history_accepts_the_revision_from_list_scorecards(store, project, monkeypatch):
+    """A revision listed for grading also identifies its scorecard's history."""
+    from personascore.general.backend.store.store_testing import scorecard
+
+    await store.scorecards.insert(project.scope, scorecard("card_1"))
+    async with connected_agent(store, project.org_id, monkeypatch, project_id=project.id) as (session, _, _, _):
+        key = {"project_id": (await call(session, "get_connection"))["project_id"]}
+        revision = (await call(session, "list_scorecards", **key))["scorecards"][0]["id"]
+        assert (await call(session, "list_scorecard_runs", **key, scorecard=revision))["value"] == []
+
+
+async def test_agent_can_use_score_run_references_to_open_and_decide_an_improvement_loop(store, project, monkeypatch):
+    """The improvement tools consume the run IDs returned by the project history."""
+    from datetime import UTC, datetime
+
+    from personascore.general.backend.store.store_testing import job, run_card, score_run
+
+    await store.jobs.insert(project.scope, job(state="done"))
+    for day, key in enumerate(["run_before", "run_after"], start=1):
+        await store.score_runs.insert(
+            project.scope,
+            score_run(key, created_at=datetime(2026, 1, day, tzinfo=UTC), cards=[run_card("card_1", score=62)]),
+        )
+    async with connected_agent(
+        store, project.org_id, monkeypatch, project_id=project.id, grants=["read", "run", "write"]
+    ) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"project_id": (await call(session, "get_connection"))["project_id"]}
+        after, before = (await call(session, "list_score_runs", **key))["items"]
+        assert (await call(session, "list_improvement_loops", **key))["value"] == []
+        loop = await call(session, "create_improvement_loop", **key, baseline=before["id"], goal="Clarify pricing")
+        await call(
+            session,
+            "decide_improvement_loop",
+            **key,
+            loop_id=loop["id"],
+            revision=before["id"],
+            decision="Keep the new pricing table",
+            error="conflict",
+        )
+        closed = await call(
+            session,
+            "decide_improvement_loop",
+            **key,
+            loop_id=loop["id"],
+            revision=after["id"],
+            decision="Keep the new pricing table",
+        )
+        assert closed["outcome"]["decision"] == "Keep the new pricing table"
+        assert (await call(session, "list_improvement_loops", **key))["value"] == [closed]
+
+
+async def test_agent_can_pass_a_persona_reference_to_committees_and_scorecards(store, project, monkeypatch):
+    """Project persona IDs work in nested committee members, scorecard sources and library filters."""
+    from uuid import uuid4
+
+    sibling = await store.projects.insert(
+        project.scope.org, project.model_copy(update={"id": "proj_sibling", "name": "Sibling project"})
+    )
+    async with connected_agent(
+        store, project.org_id, monkeypatch, project_id=project.id, grants=["read", "write", "run"]
+    ) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"project_id": (await call(session, "get_connection"))["project_id"]}
+        persona = await call(session, "create_persona", **key, request_id=str(uuid4()), name="Operations lead")
+        assert (await call(session, "list_personas", **key, limit=1))["items"][0]["id"] == persona["id"]
+        ref = {"kind": "project", "persona_id": persona["id"]}
+        member = {"persona_ref": ref, "weight": 3}
+        await call(session, "create_committee", project_id=sibling.id, name="Ops team", members=[member], error="not_found")
+        committee = await call(session, "create_committee", **key, name="Ops team", members=[member])
+        ckey = {**key, "committee_id": committee["id"]}
+        assert (await call(session, "get_committee", **ckey))["members"][0]["weight"] == 3
+        updated = await call(session, "update_committee", **ckey, members=[{**member, "weight": 2}])
+        assert (await call(session, "list_committees", **key))["value"] == [updated]
+        templates = (await call(session, "list_scorecard_templates", **key))["value"]
+        card = await call(
+            session,
+            "create_scorecard",
+            **key,
+            request_id=str(uuid4()),
+            name="Clarity",
+            origin="template",
+            template=templates[0]["template"],
+            source={"kind": "personas", "persona_refs": [ref]},
+        )
+        found = await call(session, "list_project_scorecards", **key, persona=persona["id"])
+        assert [item["id"] for item in found["value"]] == [card["id"]]
+        assert (await call(session, "get_scorecard", **key, card_id=card["id"]))["id"] == card["id"]
+        edited = await call(session, "publish_scorecard_revision", **key, card_id=card["id"], name="Clarity for buyers")
+        assert edited["name"] == "Clarity for buyers"
+        await call(session, "set_scorecard_archived", **key, card_id=edited["id"], archived=True)
+        assert (await call(session, "list_project_scorecards", **key, persona=persona["id"]))["value"] == []
+        await call(session, "set_scorecard_archived", **key, card_id=edited["id"], archived=False)
+        await call(session, "delete_committee", **ckey)
+        await call(session, "delete_persona", **key, persona_id=persona["id"])
+        await call(session, "get_persona", **key, persona_id=persona["id"], error="not_found")
+
+
+async def test_agent_can_prepare_product_and_follow_queued_jobs(store, project, monkeypatch):
+    """Product setup and draft tools return job IDs that can be polled through the same connection."""
+    from uuid import uuid4
+
+    from personascore.general.backend.store.jobs import JobPatch
+    from personascore.general.backend.store.references import target
+    from personascore.ontology.backend.enums import JobState
+    from personascore.ontology.backend.sids import SidKind
+
+    async with connected_agent(
+        store, project.org_id, monkeypatch, project_id=project.id, grants=["read", "run", "write"]
+    ) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"project_id": (await call(session, "get_connection"))["project_id"]}
+        brief = "Software that helps operators track shipments."
+        changed = await call(session, "replace_product_brief", **key, url="https://example.com", brief=brief)
+        assert changed["product"]["brief"] == brief
+        analyzed = await call(session, "start_product_analysis", **key, request_id=str(uuid4()))
+        product = await call(session, "get_product", **key)
+        assert product["analysis_job"]["id"] == analyzed["id"]
+        suggested = await call(session, "start_persona_suggestions", **key, request_id=str(uuid4()))
+        assert (await call(session, "get_persona_suggestions", **key))["job"]["id"] == suggested["id"]
+        draft = await call(
+            session,
+            "start_scorecard_draft",
+            **key,
+            request_id=str(uuid4()),
+            name="Shipping clarity",
+            description="Assess whether the page explains shipment visibility.",
+            source={"kind": "none"},
+        )
+        assert (await call(session, "get_scorecard_draft", **key, job_id=draft["id"]))["criteria"] is None
+        internal = await target(store, project.scope, SidKind.job, suggested["id"])
+        await store.jobs.update(project.scope, internal, JobPatch(state=JobState.failed, error="Model fixture unavailable."))
+        status = await call(session, "get_job_status", **key, job_id=suggested["id"])
+        assert (status["state"], status["error"]) == ("failed", "Model fixture unavailable.")
+
+
+async def test_agent_can_check_and_manage_content_formats(store, project, monkeypatch):
+    """Validate generated field keys and use the returned format ID for edits and deletion."""
+    async with connected_agent(store, project.org_id, monkeypatch, project_id=project.id, grants=["read", "write"]) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"project_id": project.id}
+        assert (await call(session, "list_content_format_templates", **key))["value"]
+        fields = [{"kind": "text", "label": "Product headline"}]
+        checked = await call(session, "check_content_format", **key, name="Homepage", fields=fields)
+        assert checked["fields"][0]["key"] == "product_headline"
+        saved = await call(session, "save_content_format", **key, name="Homepage", fields=fields)
+        assert (await call(session, "list_content_formats", **key))["value"] == [saved]
+        await call(session, "replace_content_format", **key, format_id=saved["id"], name="Pricing", fields=fields)
+        assert (await call(session, "list_content_formats", **key))["value"][0]["name"] == "Pricing"
+        await call(session, "delete_content_format", **key, format_id=saved["id"])
+        assert (await call(session, "list_content_formats", **key))["value"] == []
+
+
+async def test_agent_can_share_import_and_revoke_a_persona(store, project, monkeypatch):
+    """Copy the exact version from a share link and verify its revocation through MCP."""
+    from uuid import uuid4
+
+    from personascore.general.backend.store.store_testing import persona, scorecard
+
+    await store.personas.insert(project.scope, persona("per_legacy", character=None))
+    await store.scorecards.insert(project.scope, scorecard("card_legacy"))
+    async with connected_agent(
+        store, project.org_id, monkeypatch, project_id=project.id, grants=["read", "write", "run"]
+    ) as (
+        session,
+        _,
+        _,
+        _,
+    ):
+        key = {"project_id": project.id}
+        pkey = {**key, "persona_id": "per_legacy"}
+        cards = (await call(session, "list_scorecards", **key))["scorecards"]
+        for tool, args in (
+            ("start_persona_portrait", pkey),
+            ("start_scorecard_portrait", {**key, "card_id": cards[0]["id"]}),
+        ):
+            job = await call(session, tool, **args)
+            assert (await call(session, "get_job_status", **key, job_id=job["id"]))["state"] == "queued"
+        preview = (await call(session, "get_persona_sharing", **pkey))["preview"]
+        fields = {**pkey, "publisher": "Fixture team", "version": preview["version"]}
+        await call(session, "share_persona", **fields, action="submit", error="conflict")
+        shared = await call(session, "share_persona", **fields, action="link")
+        assert (await call(session, "list_directory_personas"))["entries"] == []
+        snapshot = await call(session, "get_directory_persona", key=shared["link"])
+        copied = await call(
+            session,
+            "import_directory_persona",
+            **key,
+            key=shared["link"],
+            version=snapshot["version"],
+            request_id=str(uuid4()),
+        )
+        assert copied["name"] == snapshot["name"]
+        await call(session, "list_directory_reviews", error="permission_denied")
+        await call(session, "revoke_persona_link", **pkey)
+        await call(session, "get_directory_persona", key=shared["link"], error="not_found")
+
+
+async def test_agent_billing_can_read_history_and_start_sandbox_checkout(store, org, monkeypatch):
+    """Use the published pack and history cursor with a local Stripe double."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from personascore.general.backend.billing import routes
+    from personascore.general.backend.config import Settings
+
+    async def create_async(*, params, options):
+        assert params["client_reference_id"] == options["idempotency_key"]
+        return SimpleNamespace(livemode=False, url="https://checkout.stripe.test/local", id="cs_mcp_fixture")
+
+    sessions = SimpleNamespace(create_async=create_async)
+    monkeypatch.setattr(
+        routes.stripe,
+        "StripeClient",
+        lambda _: SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=sessions))),
+    )
+    settings = Settings(stripe_secret_key="sk_test_local", stripe_webhook_secret="whsec_fixture")
+    async with connected_agent(
+        store,
+        org.id,
+        monkeypatch,
+        settings=settings,
+        workspace_wide=True,
+        grants=["read", "billing"],
+    ) as (session, _, _, _):
+        key = {"org_id": (await call(session, "get_connection"))["org_id"]}
+        wallet = await call(session, "get_workspace_billing", **key)
+        assert wallet["history"] and wallet["packs"]
+        previous = await call(session, "get_workspace_billing", **key, before=wallet["history"][-1]["sequence"])
+        assert previous["history"] == []
+        checkout = await call(
+            session,
+            "start_checkout",
+            **key,
+            pack=wallet["packs"][0]["id"],
+            request_id=str(uuid4()),
+        )
+        assert checkout["url"] == "https://checkout.stripe.test/local"
+        assert (await call(session, "get_workspace_billing", **key))["balance"] == wallet["balance"]

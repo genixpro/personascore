@@ -41,7 +41,7 @@ from personascore.scorecards.backend.schemas import (
 )
 from personascore.scorecards.backend.templates import NAMES, VISITS, template_calibration, template_criteria
 
-router = APIRouter(prefix="/scorecards")
+router = APIRouter(prefix="/api/projects/{project_id}/scorecards")
 NOT_FOUND = "This scorecard could not be found."
 STALE = "Someone saved a newer version. Compare it with your draft before editing again."
 

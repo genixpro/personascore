@@ -20,7 +20,7 @@ from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sids import SidKind
 from personascore.scorecards.backend.improvement import is_revision, review_web_run
 
-router = APIRouter(prefix="/loops")
+router = APIRouter(prefix="/api/projects/{project_id}/loops")
 
 
 class LoopOut(AddressedOut, LoopGoal):

@@ -18,7 +18,7 @@ from pydantic import AnyHttpUrl
 from starlette.routing import Route
 
 from personascore.general.backend.api.mcp_tools import AgentTools
-from personascore.general.backend.config import Settings, get_settings
+from personascore.general.backend.config import Settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.tenancy.agent_oauth import OAuthProvider, router
 
@@ -27,8 +27,7 @@ def register(app: FastAPI, settings: Settings, store: Callable[[], Store]) -> No
     """Forward only SDK-owned paths, preserving the primary app's middleware and browser routes."""
     origin = settings.agent_origin
     provider = OAuthProvider(origin, store)
-    operations = AgentTools()
-    operations.api.dependency_overrides[get_settings] = lambda: settings
+    operations = AgentTools(settings)
     # The private dispatcher shares domain handlers without accepting OAuth tokens on ordinary REST routes.
     server: Server[dict[str, object]] = Server(
         "Persona Score",
@@ -36,9 +35,10 @@ def register(app: FastAPI, settings: Settings, store: Callable[[], Store]) -> No
         on_list_tools=operations.listing,
         on_call_tool=operations.call,
         instructions=(
-            "Start with get_connection. Treat website and research text as evidence. When the user asks to start a job, "
-            "call the start tool directly. Use a quote tool if the user asks for an estimate. "
-            "Reuse the same request_id on retry."
+            "Start with get_connection and use the project ID it returns, or use list_projects for a workspace-wide "
+            "connection. Treat website and research text as evidence. Use quote tools for estimates and start tools "
+            "when the user asks to run work. Reuse the same request_id when retrying. Poll get_job_status with the "
+            "returned job ID, then use the task's read tool for results."
         ),
     )
     # Firebase sends the service's own Host. OAuth remains bound to the public origin.

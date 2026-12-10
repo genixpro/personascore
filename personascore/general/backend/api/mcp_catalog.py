@@ -1,6 +1,7 @@
 # pyright: strict
 """Task-oriented MCP contracts backed by the app's public domain operations."""
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any, Literal
@@ -223,10 +224,16 @@ class Operation:
     response_list: str = "value"
     read_only: bool = False
     echoed_fields: frozenset[str] = frozenset()
+    validation_schema: dict[str, Any] = field(init=False, repr=False)
     tool: types.Tool = field(init=False)
 
     def __post_init__(self) -> None:
         """Keep the protocol descriptor independent of the REST OpenAPI document."""
+        input_schema = self.inputs.model_json_schema()
+        object.__setattr__(self, "validation_schema", input_schema)
+        if self.uses_app_route:
+            input_schema = deepcopy(input_schema)
+            describe_fields(input_schema, allow_legacy=True)
         object.__setattr__(
             self,
             "tool",
@@ -234,7 +241,7 @@ class Operation:
                 name=self.name,
                 title=self.title,
                 description=self.description,
-                input_schema=self.inputs.model_json_schema(),
+                input_schema=input_schema,
                 output_schema=output_schema(self.output, semantic_ids=not self.uses_app_route) if self.output else None,
                 annotations=types.ToolAnnotations(
                     read_only_hint=self.method == "GET" or self.read_only,

@@ -17,6 +17,7 @@ from personascore.general.backend.store.optimizations import MAX_SCORECARDS
 from personascore.general.backend.tenancy.agent_oauth import AgentInventory
 from personascore.general.backend.tenancy.api_keys import AgentKeyCreate, KeyDeliveryOut
 from personascore.ontology.backend.enums import OptimizationSize
+from personascore.ontology.backend.ids import PersonaId, ScorecardId
 from personascore.ontology.backend.sids import ScorecardRevisionSid
 from personascore.optimizer.backend.runs import OptimizationRequest
 from personascore.optimizer.backend.schemas import (
@@ -49,7 +50,7 @@ from personascore.scorecards.backend.schemas import (
     ScorecardRunOut,
     TemplateOut,
 )
-from personascore.workspace.backend.team import RoleChange, TeamInvitation, TeamView, WorkspaceName
+from personascore.workspace.backend.team import InviteAddress, RoleChange, TeamInvitation, TeamView, WorkspaceName
 
 _P = "/api/projects/{project_id}"
 _O = "/api/orgs/{org_id}"
@@ -148,6 +149,7 @@ class QuoteNewPersona(BaseModel):
 class CreateResearchedPersona(NewPersona):
     """Create a persona and start paid research with an optional prior estimate."""
 
+    request_id: UUID = Field(description="Generate a UUID for this persona. Reuse it on retries and with any prior quote.")
     quote_id: str | None = Field(
         None,
         min_length=1,
@@ -176,6 +178,8 @@ def action(
     fields: dict[str, Any] = {
         key: (str, Field(description=_IDS[key])) for key in re.findall(r"{(\w+)}", path) if key in _IDS
     }
+    if "key" in fields:
+        fields["key"] = (str, Field(pattern=r"^(?:listing|link)_[A-Za-z0-9_-]+$", description=_IDS["key"]))
     if params:
         fields.update(params)
     inputs = create_model(name + "_input", __base__=(body, Inputs) if body else Inputs, **fields)
@@ -257,7 +261,8 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "create_researched_persona",
             "Create and research a persona",
-            "Save the persona and start paid research using the selected sections.",
+            "Create a persona and start paid research for the chosen sections. Poll research_job.id, "
+            "then read get_persona. Requires write and run.",
             "POST",
             _P + "/personas/wizard",
             output=PersonaOut,
@@ -268,7 +273,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "start_persona_portrait",
             "Generate persona portrait",
-            "Generate a fictional character portrait and poll the job.",
+            "Generate a missing fictional portrait or retry a failed portrait. Poll get_job_status, then read get_persona.",
             "POST",
             _PERSONA + "/character",
             output=JobOut,
@@ -355,7 +360,7 @@ def app_operations() -> tuple[Operation, ...]:
             "GET",
             _CARD,
             output=Records[CardListing],
-            params={"persona": (str, Field(None, description="Optionally limit the listing to this persona ID."))},
+            params={"persona": (PersonaId | None, Field(None, description="Persona ID from list_personas."))},
         ),
         action(
             "list_scorecard_templates",
@@ -368,7 +373,8 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "create_scorecard",
             "Create scorecard",
-            "Create a scorecard from a template, generated draft, or supplied criteria.",
+            "Create a scorecard from a template or a completed calibrated draft. For a draft, reuse its request ID, "
+            "name, description, and source.",
             "POST",
             _CARD,
             output=CardDetail,
@@ -377,7 +383,8 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "start_scorecard_draft",
             "Draft scorecard criteria",
-            "Generate a proposed scorecard from a brief, persona, or committee. Poll the job and read the draft.",
+            "Draft and calibrate criteria for a brief, optionally informed by personas or a committee. "
+            "Poll get_job_status, then use get_scorecard_draft.",
             "POST",
             _CARD + "/drafts",
             output=JobOut,
@@ -398,7 +405,7 @@ def app_operations() -> tuple[Operation, ...]:
             "GET",
             _P + "/score-runs",
             output=Records[ScorecardRunOut],
-            params={"scorecard": (str, Field(description="Scorecard ID from get_scorecard or list_project_scorecards."))},
+            params={"scorecard": (ScorecardId, Field(description="Scorecard ID from list_scorecards or get_scorecard."))},
         ),
         action(
             "get_scorecard",
@@ -411,7 +418,8 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "start_scorecard_portrait",
             "Generate scorecard portrait",
-            "Generate an avatar for a scorecard and poll the job.",
+            "Generate a missing scorecard portrait or retry a failed portrait. "
+            "Poll get_job_status, then read get_scorecard.",
             "POST",
             _CARD + "/{card_id}/avatar",
             output=JobOut,
@@ -419,7 +427,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "publish_scorecard_revision",
             "Publish scorecard revision",
-            "Save changes as a new scorecard revision.",
+            "Create a revision by providing a new name or a completed draft job for the current revision.",
             "POST",
             _CARD + "/{card_id}/versions",
             output=CardDetail,
@@ -447,7 +455,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "create_improvement_loop",
             "Create improvement loop",
-            "Record a change hypothesis and baseline score run.",
+            "Record an improvement goal using a completed single-scorecard run as the baseline.",
             "POST",
             _P + "/loops",
             output=LoopOut,
@@ -456,7 +464,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "decide_improvement_loop",
             "Decide improvement loop",
-            "Record the decision based on a matched follow-up run.",
+            "Record a final decision using a later run of the same page, scorecard revision, and grading settings.",
             "POST",
             _P + "/loops/{loop_id}/decision",
             output=LoopOut,
@@ -530,7 +538,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "start_content_optimization",
             "Optimize content",
-            "Start paid content optimization. Poll job.id, then read the optimization.",
+            "Start paid content optimization. Poll get_job_status with job.id, then use get_content_optimization.",
             "POST",
             _OPTIMIZATIONS,
             output=OptimizationOut,
@@ -597,6 +605,7 @@ def app_operations() -> tuple[Operation, ...]:
             "POST",
             _TEAM + "/invitations",
             output=TeamInvitation,
+            body=InviteAddress,
             destructive=True,
             open_world=True,
         ),
@@ -616,8 +625,11 @@ def app_operations() -> tuple[Operation, ...]:
             _O + "/billing",
             output=WalletOut,
             params={
-                "before": (str, Field(None, description="Pass the previous billing page's cursor.")),
-                "purchase": (str, Field(None, description="Optional purchase ID returned from hosted checkout.")),
+                "before": (
+                    int | None,
+                    Field(None, description="Sequence number of the last history row on the previous page."),
+                ),
+                "purchase": (str | None, Field(None, description="Purchase ID from the billing return URL after checkout.")),
             },
         ),
         action(
