@@ -17,6 +17,7 @@ from personascore.general.backend.store.agent_connections import AgentConnection
 from personascore.general.backend.store.api_keys import ApiKeys
 from personascore.general.backend.store.api_requests import ApiRequests
 from personascore.general.backend.store.captures import CaptureRepository
+from personascore.general.backend.store.cli_sessions import CliSessions
 from personascore.general.backend.store.committees import CommitteeRepository
 from personascore.general.backend.store.connection import document_database
 from personascore.general.backend.store.directory import DirectoryRepository
@@ -107,6 +108,7 @@ class Store:
         self.db = db if db is not None else get_db()
         # Who has signed in, and the tenants: organizations, who belongs to them, and their projects.
         self.agent_connections = AgentConnections(self.db)
+        self.cli_sessions = CliSessions(self.db)
         self.api_keys = ApiKeys(self.db)
         self.api_requests = ApiRequests(self.db)
         self.teams = Teams(self.db)
@@ -172,6 +174,7 @@ class Store:
     async def _ensure_indexes(self) -> None:
         """Apply the complete index set once, propagating any error to the startup policy."""
         await self.agent_connections.ensure_indexes()
+        await self.cli_sessions.ensure_indexes()
         await self.api_keys.ensure_indexes()
         await self.api_requests.ensure_indexes()
         await self.wallet.ensure_indexes()
