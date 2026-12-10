@@ -134,7 +134,11 @@ export function OptimizationScreen() {
           title="The optimization could not be loaded"
           error={query.error}
           onRetry={() => void query.refetch()}
-          action={<Link href={optimizeHref(projectId)}>All optimizations</Link>}
+          action={
+            <Link href={optimizeHref(projectId)} icon="back">
+              All optimizations
+            </Link>
+          }
         />
       </Page>
     );

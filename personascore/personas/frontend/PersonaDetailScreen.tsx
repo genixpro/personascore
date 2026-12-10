@@ -15,6 +15,7 @@ import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import type { PersonaDetailOut, ResearchSection } from "@/general/frontend/backend_api/types";
 import { QuotedAction } from "@/general/frontend/billing/QuotedAction";
+import { IconLink } from "@/general/frontend/ui/controls/IconButton";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
@@ -62,7 +63,11 @@ export function PersonaDetailScreen() {
           title="This persona could not be opened"
           error={query.error}
           onRetry={() => void query.refetch()}
-          action={<Link href={personasHref(projectId)}>All personas</Link>}
+          action={
+            <Link href={personasHref(projectId)} icon="back">
+              All personas
+            </Link>
+          }
         />
       </Page>
     );
@@ -108,9 +113,7 @@ function PersonaView({ projectId, persona }: { projectId: string; persona: Perso
             <Link button="sec" href={newScorecardHref(projectId, persona.id)}>
               New scorecard
             </Link>
-            <Link button="sec" href={sharingHref(projectId, persona.id)}>
-              Share
-            </Link>
+            <IconLink framed glyph="share" label="Share" href={sharingHref(projectId, persona.id)} />
           </>
         }
         primary={research.primary && research.button}

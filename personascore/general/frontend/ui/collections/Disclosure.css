@@ -15,9 +15,13 @@
 .disclosure[data-expanded] > .disclosure-trigger .disclosure-caret,
 .disclosure[data-expanded] > .disclosure-heading .disclosure-caret { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .disclosure-caret { transition: none; } }
-/* The inline toggle looks like a text link, matching .btn-link (Button.css). */
-.disclosure-link { background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; cursor: pointer; font-weight: 500; font-size: inherit; }
-.disclosure-link[data-hovered] { text-decoration-thickness: 2px; }
+/* The inline toggle looks like a text link, matching .btn-link (Button.css): no underline at rest, the coral one
+   under the pointer. Its chevron points down while closed and up while open, which is what marks it as a toggle. */
+.disclosure-link { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: none; cursor: pointer; font-weight: 500; font-size: inherit; text-align: left; }
+.disclosure-link[data-hovered], .disclosure-link[data-focus-visible] { text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.disclosure-link .icon { transition: transform var(--ps-duration-quick) var(--ps-ease-out); }
+.disclosure[data-expanded] > .disclosure-link .icon { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure-link .icon { transition: none; } }
 .disclosure-panel { min-width: 0; }
 
 /* Paper cannot be clicked, so a printed page shows every disclosure open. A closed panel keeps its content,
@@ -25,5 +29,5 @@
    The caret would point at a state the paper does not have, so it is left off. */
 @media print {
   .disclosure-panel[hidden] { display: block !important; content-visibility: visible !important; }
-  .disclosure-caret { display: none; }
+  .disclosure-caret, .disclosure-link .icon { display: none; }
 }

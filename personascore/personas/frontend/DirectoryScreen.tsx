@@ -109,7 +109,9 @@ function CopyAction({ profile, from }: { profile: DirectoryDetail; from: string 
         ) : (
           <>
             <Text>Create a project to copy this persona.</Text>
-            <Link href="/">Open workspaces</Link>
+            <Link href="/" iconEnd="forward">
+              Open workspaces
+            </Link>
           </>
         )}
       </ConfirmDialog>

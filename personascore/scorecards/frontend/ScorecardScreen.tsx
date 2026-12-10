@@ -140,7 +140,11 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
               </Text>
               {/* A historical version is a fact about this page, so the way to the current one sits beside it. */}
               {!current && (
-                <Link href={scorecardHref(project, card.current_id)} target={editing ? "_blank" : undefined}>
+                <Link
+                  href={scorecardHref(project, card.current_id)}
+                  target={editing ? "_blank" : undefined}
+                  iconEnd={editing ? "external" : "forward"}
+                >
                   Open current scorecard
                 </Link>
               )}

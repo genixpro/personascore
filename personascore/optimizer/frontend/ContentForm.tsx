@@ -8,6 +8,7 @@
  */
 import type { FormatField } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { Checkbox, Select, TextArea, TextField } from "@/general/frontend/ui/forms/fields";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Text } from "@/general/frontend/ui/layout/Text";
@@ -118,8 +119,9 @@ export function ContentForm({ fields, value, onChange, within }: Props) {
                     )
                   }
                 />
-                <Button
-                  size="sm"
+                <IconButton
+                  glyph="trash"
+                  label={`Remove ${name} ${i + 1}`}
                   isDisabled={answers.length <= at_least}
                   onPress={() =>
                     set(
@@ -127,10 +129,7 @@ export function ContentForm({ fields, value, onChange, within }: Props) {
                       answers.filter((_, j) => j !== i),
                     )
                   }
-                  aria-label={`Remove ${name} ${i + 1}`}
-                >
-                  Remove
-                </Button>
+                />
               </Inline>
             ))}
             {answers.length < at_most && (

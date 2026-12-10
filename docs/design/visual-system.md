@@ -49,6 +49,16 @@ header or at the foot of its form. Then assemble the screen from the frame above
 - **Row actions** are small buttons, at most two (secondary first, then quiet); more go in a `Menu`.
 - **Irreversible actions** (revoke, remove, delete) open a `ConfirmDialog` whose confirm button names the action.
   They never fire on one click or confirm inline.
+- **Links carry no underline at rest** (decided 2026-12-10: fewer words, more pictures). A link is marked by what
+  it is instead: the name of a row or a card, or words with a glyph (`Link icon` before the words for what it does:
+  `back`, `plus`; `Link iconEnd` after them for where it goes: `forward` to another screen, `external` out of the
+  app). The coral underline comes under the pointer and on keyboard focus. A link-styled button
+  (`Button variant="link"`) and an inline `Disclosure look="link"` follow the same rule, so each has a glyph.
+- **A familiar action is a glyph alone**: `IconButton` or `IconLink` for remove (bin), take off a list (cross),
+  edit (pencil), row details (chevron), close, back, share and the phone menu. Its `label` names the thing it acts
+  on ("Remove Dana", "Edit job title"); that label is the accessible name and the tooltip, so nothing is lost by
+  not drawing the word. Keep the word on an action with no settled picture (Approve, Resend, Revoke) and on Cancel
+  and the confirm of a form or dialog. `framed` puts it among framed buttons (a header, a wizard's Back).
 - **Names, not ids.** Show a project's or person's name. An id belongs on a faint second line, if anywhere.
 - **Dates** come from `formatDate` or `formatDateTime`, never `toLocaleString`.
 - **One featured surface and one primary action** per view, as above.

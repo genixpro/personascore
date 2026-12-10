@@ -407,7 +407,8 @@ describe("PersonasScreen views", () => {
     expect(within(roster).getByRole("link", { name: "Purchasing agent" })).toBeTruthy();
     const row = within(roster).getByRole("link", { name: "Head of Product" }).closest("li")!;
     expect(within(row).getByRole("link", { name: "Head of Product" }), "a row still opens the persona").toBeTruthy();
-    expect(within(row).getByRole("button", { name: "Remove Jim the Head of Product" })).toBeTruthy();
+    const remove = within(row).getByRole("button", { name: "Remove Jim the Head of Product" });
+    expect(remove.textContent, "drawn as a bin, not as the word").toBe("");
     first.unmount();
 
     await renderPersonas();

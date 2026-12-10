@@ -118,7 +118,7 @@ export function SourceRow({ source, n }: NumberedSource) {
         </Inline>
         {source.title && <Text>{source.title}</Text>}
         {source.url ? (
-          <Link href={source.url} target="_blank" rel="noreferrer noopener">
+          <Link href={source.url} target="_blank" rel="noreferrer noopener" iconEnd="external">
             {sourceAddress(source.url)}
             <span className="visually-hidden"> (opens in a new tab)</span>
           </Link>

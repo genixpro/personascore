@@ -78,7 +78,9 @@ export function SharingScreen() {
               <Inline>
                 {s.link ? (
                   <>
-                    <Link href={directoryHref(s.link)}>Open unlisted link</Link>
+                    <Link href={directoryHref(s.link)} iconEnd="forward">
+                      Open unlisted link
+                    </Link>
                     <Button onPress={() => change.mutate("revoke")} isDisabled={change.isPending}>
                       Revoke link
                     </Button>
@@ -94,7 +96,11 @@ export function SharingScreen() {
                 >
                   Submit to directory
                 </Button>
-                {s.listing && <Link href={directoryHref(s.listing)}>Open approved listing</Link>}
+                {s.listing && (
+                  <Link href={directoryHref(s.listing)} iconEnd="forward">
+                    Open approved listing
+                  </Link>
+                )}
               </Inline>
               {s.link && (
                 <TextField

@@ -76,7 +76,9 @@ export function AgentConsentScreen() {
           />
         ) : (
           <Empty title="A workspace owner must approve this connection.">
-            <Link href="/">Return to Persona Score</Link>
+            <Link href="/" icon="back">
+              Return to Persona Score
+            </Link>
           </Empty>
         )}
       </Section>

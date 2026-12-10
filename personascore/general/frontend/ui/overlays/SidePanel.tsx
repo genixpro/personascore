@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Dialog, Heading } from "react-aria-components";
-import { Button } from "@/general/frontend/ui/controls/Button";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import "./SidePanel.css";
 
 export interface SidePanelProps {
@@ -67,16 +67,15 @@ export function SidePanel({
               {title}
             </Heading>
           </div>
-          <Button
+          {/* No tooltip: this button takes focus as the panel opens, and its tip would take the Escape that closes it. */}
+          <IconButton
             ref={closeRef}
-            variant="sec"
-            size="sm"
+            glyph="close"
+            label={closeLabel}
+            tooltip={false}
             onPress={onClose}
-            aria-label={closeLabel}
             aria-keyshortcuts="Escape"
-          >
-            Close
-          </Button>
+          />
         </header>
         <div className="side-panel-body">{children}</div>
       </Dialog>

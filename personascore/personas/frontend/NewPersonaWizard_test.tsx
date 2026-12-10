@@ -298,7 +298,11 @@ describe("NewPersonaWizard", () => {
     fakeApi({});
     sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona", start: "scratch", name: "CFO" }));
     const { user, address } = await open("review");
-    await user.click(screen.getAllByRole("link", { name: "Edit" })[0]);
+    // Each pencil names the answer it edits, so three of them on one screen can be told apart without seeing them.
+    expect(screen.getByRole("link", { name: "Edit research" })).toBeTruthy();
+    const edit = screen.getByRole("link", { name: "Edit job title" });
+    expect(edit.textContent, "drawn as a pencil, not as the word").toBe("");
+    await user.click(edit);
     expect(address()).toBe("/p/proj_1/personas/new/who");
     const strip = screen.getByRole("navigation", { name: "New persona steps" });
     expect(

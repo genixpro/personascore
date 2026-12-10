@@ -12,6 +12,8 @@
  */
 import { useId, useState, type ReactNode } from "react";
 import { RadioButton, RadioField, RadioGroup } from "react-aria-components";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { cx } from "@/general/frontend/ui/classes";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Checkbox, SearchField } from "./fields";
@@ -146,16 +148,13 @@ export function Finder({
         <span className="finder-row-end">
           {item.note && <span className="finder-note">{item.note}</span>}
           {item.details && (
-            <Button
-              variant="link"
-              className="finder-more"
-              aria-label={`Details of ${item.label}`}
+            <IconButton
+              glyph="chevron-down"
+              label={`Details of ${item.label}`}
               aria-expanded={open === item.value}
               aria-controls={open === item.value ? detailsId(item) : undefined}
               onPress={() => setOpen(open === item.value ? null : item.value)}
-            >
-              Details
-            </Button>
+            />
           )}
         </span>
       )}
@@ -234,9 +233,7 @@ export function Finder({
             </span>
             <span className="finder-chosen-actions">
               {renderChosenControl?.(item)}
-              <Button variant="link" aria-label={`Remove ${item.label}`} onPress={() => toggle(item.value, false)}>
-                Remove
-              </Button>
+              <IconButton glyph="close" label={`Remove ${item.label}`} onPress={() => toggle(item.value, false)} />
             </span>
           </li>
         ))}
@@ -265,6 +262,7 @@ export function Finder({
           <span>{noMatches}</span>
           {narrowed && (
             <Button variant="link" onPress={clear}>
+              <UiGlyph name="close" />
               Clear filters
             </Button>
           )}

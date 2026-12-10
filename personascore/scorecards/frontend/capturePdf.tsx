@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, errorMessage } from "@/general/frontend/backend_api/client";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { Button } from "@/general/frontend/ui/controls/Button";
 
 /** What is said when the browser refuses the new tab. The download is not attempted: there is nowhere to show it. */
@@ -128,6 +129,8 @@ export function OpenCaptureButton({ pdf, page, variant = "sec", label = "Open ca
         onPress={() => pdf.open(page, id)}
       >
         {label}
+        {/* The capture opens in a new tab. A framed button says so by its place; the link look needs the glyph. */}
+        {variant === "link" && <UiGlyph name="external" />}
       </Button>
       {mine && pdf.error && (
         <p className="form-error" role="alert">

@@ -106,7 +106,9 @@ describe("Finder", () => {
 
   it("removes a chosen item from the chosen list or by unchecking its row", async () => {
     const { user } = renderWithProviders(<Pick initial={["p1", "p2"]} />);
-    await user.click(within(chosen()).getByRole("button", { name: "Remove Accountant" }));
+    const remove = within(chosen()).getByRole("button", { name: "Remove Accountant" });
+    expect(remove.textContent, "drawn as a cross, not as the word").toBe("");
+    await user.click(remove);
     expect(value()).toBe("p2");
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Accountant" }).checked).toBe(false);
     await user.click(screen.getByRole("checkbox", { name: "Buyer" }));
@@ -155,6 +157,7 @@ describe("Finder", () => {
     const items = ITEMS.map((item) => (item.value === "p2" ? { ...item, details: "Signs the purchase order." } : item));
     const { user } = renderWithProviders(<Pick items={items} />);
     const toggle = screen.getByRole("button", { name: "Details of Buyer" });
+    expect(toggle.textContent, "drawn as a chevron, not as the word").toBe("");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Signs the purchase order.")).toBeNull();
     await user.click(toggle);

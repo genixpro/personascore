@@ -31,10 +31,11 @@
 /* A single-glyph button (such as the calendar's month arrows): at least 28px wide so it is not a sliver,
    in the mono face, where every glyph has the same width. */
 .btn-icon { min-width: 28px; padding-inline: var(--ps-space-xs); font-family: var(--ps-font-mono); }
-/* An action that looks like a link (it does something on this page, it does not go anywhere), drawn like
-   the `a` rule in app.css. */
-.btn-link { background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; cursor: pointer; font-weight: 500; text-align: left; }
-.btn-link[data-hovered] { text-decoration-thickness: 2px; }
+/* An action that looks like a link (it does something on this page, it does not go anywhere), drawn like the
+   kit's text link (Link.css): a glyph and its words on one line, underlined in coral only under the pointer and on
+   keyboard focus. Give it a glyph, since at rest nothing else marks it as an action. */
+.btn-link { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); background: none; border: 0; padding: 0; color: var(--ps-link); text-decoration: none; cursor: pointer; font-weight: 500; text-align: left; }
+.btn-link[data-hovered], .btn-link[data-focus-visible] { text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .btn-link[data-disabled] { color: var(--ps-text-muted); cursor: not-allowed; }
 /* The "bare" variant: every button style removed, for a pressable region that brings its own look. */
 .btn-bare { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }

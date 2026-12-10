@@ -1,9 +1,9 @@
 /** The app frame around every signed-in screen: the sidebar (a drawer on narrow screens) and the main column. */
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { BrandMark } from "@/general/frontend/ui/display/BrandMark";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router";
 import { PRODUCT_NAME } from "@/general/frontend/product";
-import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Drawer } from "@/general/frontend/ui/overlays/Drawer";
 import { SideNav } from "./SideNav";
@@ -83,9 +83,7 @@ export function Shell({ nav }: { nav?: ReactNode }) {
       </a>
 
       <header className="app-topbar" ref={topbarRef}>
-        <Button variant="sec" size="sm" aria-expanded={navOpen} onPress={() => setNavOpen(true)}>
-          Menu
-        </Button>
+        <IconButton glyph="menu" label="Menu" aria-expanded={navOpen} onPress={() => setNavOpen(true)} />
         <Link href="/" className="brand" aria-label={`${PRODUCT_NAME}, home`}>
           <BrandMark height={32} />
           {PRODUCT_NAME}

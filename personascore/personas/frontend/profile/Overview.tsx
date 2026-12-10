@@ -82,7 +82,9 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
           <Stack gap="sm">
             <DemographicSummary research={research} />
             {demographics.length > 0 && (
-              <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`}>See demographics</Link>
+              <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`} iconEnd="forward">
+                See demographics
+              </Link>
             )}
           </Stack>
         ) : findings.length === 0 ? (
@@ -101,7 +103,7 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
             {/* Only when the card leaves some out. A relative link: it keeps the page, and ResearchTab scrolls to the
                 section the hash names. */}
             {findings.length > ON_CARD && (
-              <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`}>
+              <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`} iconEnd="forward">
                 See all {findings.length} {section.title.toLowerCase()}
               </Link>
             )}

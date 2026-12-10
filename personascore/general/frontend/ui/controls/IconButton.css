@@ -1,0 +1,14 @@
+/* Glyph-only controls (IconButton.tsx): a 32px round target with no frame until the pointer or the keyboard is on
+   it, like a quiet button. The glyph is muted at rest and ink when hovered; both meet 3:1 against every surface. */
+.icon-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--ps-space-4); height: var(--ps-space-4); padding: 0; border: 0; border-radius: var(--ps-radius-pill); background: none; color: var(--ps-text-muted); text-decoration: none; cursor: pointer; vertical-align: middle; transition: background-color var(--ps-duration-quick) var(--ps-ease-out), color var(--ps-duration-quick) var(--ps-ease-out); }
+.icon-btn[data-hovered]:not([data-disabled]), .icon-btn[data-pressed], .icon-btn[data-focus-visible] { background: var(--ps-inset); color: var(--ps-ink); }
+/* Faded rather than recoloured, as a disabled button is (Button.css). */
+.icon-btn[data-disabled] { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .icon-btn { transition: none; } }
+/* The chevron of a control that opens something turns to point up while it is open. */
+.icon-btn [data-glyph="chevron-down"] { transition: transform var(--ps-duration-quick) var(--ps-ease-out); }
+.icon-btn[aria-expanded="true"] [data-glyph="chevron-down"] { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .icon-btn [data-glyph="chevron-down"] { transition: none; } }
+/* Framed (a secondary button holding one glyph): a circle exactly as tall as the worded buttons beside it (their
+   line, padding and border), since a pill with one glyph in it would be a lozenge. */
+.icon-btn-framed { min-block-size: calc(1.5em + 2 * var(--ps-space-xs) + 2px); aspect-ratio: 1; padding: 0; }

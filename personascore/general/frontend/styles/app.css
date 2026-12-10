@@ -38,10 +38,10 @@ h2 { font-size: var(--ps-text-lg); line-height: var(--ps-leading-lg); }
 h3 { font-size: var(--ps-text-md); line-height: 1.5; }
 h4 { font-size: var(--ps-text-sm); }
 p { margin: 0; }
-/* Links are ink with a coral underline (link, link-underline in tokens.json), so no working screen has red words; hover thickens the underline rather than changing the colour,
-   the same as .btn-link (Button.css) and .disclosure-link (Disclosure.css). */
-a { color: var(--ps-link); text-decoration-color: var(--ps-link-underline); text-underline-offset: 2px; }
-a:hover { text-decoration-thickness: 2px; }
+/* Links are ink (link in tokens.json), so no working screen has red words, and carry no underline at rest: a link is
+   marked by its glyph or by its place as the name of a row or a card. The coral underline comes under the pointer
+   and on keyboard focus (Link.css), the same as .btn-link (Button.css) and .disclosure-link (Disclosure.css). */
+a { color: var(--ps-link); text-decoration: none; }
 /* An image never widens its container; block drops the gap an inline image leaves below it for descenders. */
 img { max-width: 100%; height: auto; display: block; }
 /* Form controls do not inherit the page's font by default in browsers; make them. */

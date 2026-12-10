@@ -8,6 +8,7 @@ import {
   type DisclosureProps as AriaDisclosureProps,
 } from "react-aria-components";
 import { cx, withClass } from "@/general/frontend/ui/classes";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import "./Disclosure.css";
 
 /** Coordinates disclosures that also open from a summary elsewhere on the screen. */
@@ -19,7 +20,7 @@ export interface DisclosureProps extends Omit<AriaDisclosureProps, "children"> {
   children: ReactNode;
   /** Wrap the trigger in a heading of this level, when the section is part of the page outline. */
   heading?: 2 | 3 | 4;
-  /** `section` is a full-width row with a caret; `link` is an inline text toggle. */
+  /** `section` is a full-width row with a caret; `link` is an inline toggle led by a chevron. */
   look?: "section" | "link";
   triggerClassName?: string;
   panelClassName?: string;
@@ -43,6 +44,7 @@ export function Disclosure({
       className={cx(look === "link" ? "disclosure-link" : "disclosure-trigger", triggerClassName)}
     >
       {look === "section" && <span className="disclosure-caret" aria-hidden="true" />}
+      {look === "link" && <UiGlyph name="chevron-down" />}
       {title}
     </AriaButton>
   );

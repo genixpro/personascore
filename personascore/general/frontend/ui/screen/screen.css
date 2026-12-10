@@ -9,6 +9,9 @@
 /* The breadcrumb trail over the title: small and muted, so the title stays the first thing read. Crumbs are
    separated by a slash drawn in CSS, so it is not read aloud as part of a screen's name. */
 .screen-trail ol { display: flex; flex-wrap: wrap; gap: var(--ps-space-2xs); margin: 0; padding: 0; list-style: none; font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); }
+/* A crumb is muted like the rest of the trail and turns ink, with the link's underline, under the pointer. */
+.screen-trail .link { color: inherit; font-weight: 400; }
+.screen-trail .link[data-hovered], .screen-trail .link[data-focus-visible] { color: var(--ps-ink); }
 .screen-trail li + li::before { content: "/"; margin-right: var(--ps-space-2xs); color: var(--ps-text-faint); }
 /* Filters wrap on narrow screens; aligned at the bottom so a labelled field and a plain button beside
    it line up along their lower edges. */

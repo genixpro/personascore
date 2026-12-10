@@ -28,6 +28,7 @@ import type {
   ResearchSection,
 } from "@/general/frontend/backend_api/types";
 import { QuotedAction } from "@/general/frontend/billing/QuotedAction";
+import { IconLink } from "@/general/frontend/ui/controls/IconButton";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { isActive, JobProgress } from "@/general/frontend/ui/display/JobProgress";
@@ -267,7 +268,13 @@ function ProjectPersonaWizard({
             )}
           </div>
           <Inline justify="between">
-            {back ? <Link href={href(back)}>Back</Link> : <Link href={personasHref(projectId)}>Cancel</Link>}
+            {back ? (
+              <IconLink framed glyph="back" label="Back" href={href(back)} />
+            ) : (
+              <Link button="quiet" href={personasHref(projectId)}>
+                Cancel
+              </Link>
+            )}
             {step === "kind" && draft.kind === "committee" ? (
               <NextButton href={newCommitteeHref(projectId)} enabled />
             ) : (
@@ -603,7 +610,8 @@ function ReviewStep({
     mutationFn: (l: Listing) => api.importPersona(projectId, l.key, l.version, draft.request_id),
     onSuccess: done,
   });
-  const edit = (step: StepId) => <Link href={href(step)}>Edit</Link>;
+  // A pencil beside each answer, named by the answer it reopens: several sit on this one screen.
+  const edit = (step: StepId, what: string) => <IconLink glyph="edit" label={`Edit ${what}`} href={href(step)} />;
 
   if (draft.start === "directory" && listing) {
     return (
@@ -612,7 +620,7 @@ function ReviewStep({
         <Facts>
           <Fact label="From the directory">
             {listing.name}
-            {listing.segment && ` · ${listing.segment}`} {edit("start")}
+            {listing.segment && ` · ${listing.segment}`} {edit("start", "the persona to copy")}
           </Fact>
         </Facts>
         <Text tone="muted">Its research comes with it, as it was published. No new research run starts.</Text>
@@ -632,15 +640,15 @@ function ReviewStep({
       <Heading level={2}>Review</Heading>
       <Facts>
         <Fact label="Job title">
-          {draft.name.trim()} {edit("who")}
+          {draft.name.trim()} {edit("who", "job title")}
         </Fact>
         <Fact label="Where they work">{draft.segment.trim() || "Not given"}</Fact>
         <Fact label="Description">{draft.description.trim() || "Not given"}</Fact>
         <Fact label="Part in buying">
-          {roleLabel(draft.buying_role)} · Weight {weightLabel(draft.weight)} {edit("buying")}
+          {roleLabel(draft.buying_role)} · Weight {weightLabel(draft.weight)} {edit("buying", "part in buying")}
         </Fact>
         <Fact label="Research">
-          {chosen.join(", ")} {edit("research")}
+          {chosen.join(", ")} {edit("research", "research")}
         </Fact>
       </Facts>
       {/* QuotedAction reports a refused quote or a refused create itself, and offers the price again. */}

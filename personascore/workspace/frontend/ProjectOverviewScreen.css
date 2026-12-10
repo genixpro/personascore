@@ -2,6 +2,3 @@
 
 /* The brief is prose a person typed: keep its line breaks, and break a pasted long address instead of scrolling. */
 .project-brief { white-space: pre-line; overflow-wrap: anywhere; }
-
-/* A next step's title is a link to where the step is done; it keeps the weight the steps' titles have. */
-.next-step-link { font-weight: 600; }

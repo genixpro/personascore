@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage } from "@/general/frontend/backend_api/client";
-import { Button } from "@/general/frontend/ui/controls/Button";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { FileDrop } from "@/general/frontend/ui/forms/DropZone";
 import { Text } from "@/general/frontend/ui/layout/Text";
 import { OpenCaptureButton, useCapturePdf } from "./capturePdf";
@@ -130,9 +130,7 @@ export function DocumentPicker({ project, initial, reservation, onReady }: Props
             </Text>
           )}
           {ready && <OpenCaptureButton label="Preview scored PDF" pdf={pdf} page={1} />}
-          <Button size="sm" onPress={reset}>
-            {ready || problem ? "Remove" : "Cancel"}
-          </Button>
+          <IconButton glyph="close" label={ready || problem ? "Remove" : "Cancel"} onPress={reset} />
         </div>
       )}
     </div>

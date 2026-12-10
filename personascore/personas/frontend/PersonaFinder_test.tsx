@@ -172,9 +172,10 @@ describe("PersonaFinder", () => {
     await user.click(await screen.findByRole("button", { name: "Details of Purchasing agent" }));
     expect(screen.getByText("Compares suppliers and writes the purchase order.")).toBeTruthy();
     expect(screen.getByText(/Community · Harbor Labs · Researched 2026-11-02/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open full profile in a new tab" }).getAttribute("href")).toBe(
-      "/directory/listing_buyer?project=proj_1",
-    );
+    const profile = screen.getByRole("link", { name: "Open full profile in a new tab" });
+    expect(profile.getAttribute("href")).toBe("/directory/listing_buyer?project=proj_1");
+    expect(profile.textContent, "the glyph says it opens elsewhere, so the words need not").toBe("Full profile");
+    expect(profile.querySelector("svg")).not.toBeNull();
   });
 
   it("chooses one persona or one saved committee when committees are offered", async () => {

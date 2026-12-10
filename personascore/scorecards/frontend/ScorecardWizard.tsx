@@ -26,6 +26,7 @@ import type {
   CardTemplate,
   Criterion,
 } from "@/general/frontend/backend_api/types";
+import { IconLink } from "@/general/frontend/ui/controls/IconButton";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { isActive, JobProgress } from "@/general/frontend/ui/display/JobProgress";
@@ -276,9 +277,12 @@ function WizardFlow({ base }: { base?: CardDetail }) {
           </div>
           <Inline justify="between">
             {back ? (
-              <Link href={href(back)}>Back</Link>
+              <IconLink framed glyph="back" label="Back" href={href(back)} />
             ) : (
-              <Link href={draft.baseId ? scorecardHref(projectId, draft.baseId) : scorecardsHref(projectId)}>
+              <Link
+                button="quiet"
+                href={draft.baseId ? scorecardHref(projectId, draft.baseId) : scorecardsHref(projectId)}
+              >
                 Cancel
               </Link>
             )}
@@ -389,7 +393,11 @@ function JudgesStep({ projectId, draft, update }: StepProps & { projectId: strin
           empty={
             <Empty
               title="No personas or committees yet"
-              action={<Link href={newPersonaHref(projectId)}>Add a persona</Link>}
+              action={
+                <Link href={newPersonaHref(projectId)} icon="plus">
+                  Add a persona
+                </Link>
+              }
             >
               Add a persona first, or choose No source for this scorecard.
             </Empty>
@@ -582,7 +590,10 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
       void navigate(scorecardHref(projectId, card.url_segment ?? card.id));
     },
   });
-  const edit = (step: StepId) => <Link href={wizardHref(projectId, step, draft)}>Edit</Link>;
+  // A pencil beside each answer, named by the answer it reopens: several sit on this one screen.
+  const edit = (step: StepId, what: string) => (
+    <IconLink glyph="edit" label={`Edit ${what}`} href={wizardHref(projectId, step, draft)} />
+  );
   // The chosen personas by name, in the order chosen; one no longer found is left out.
   const names = new Map(options.map((p) => [p.value, p.label]));
   const committee = committees.data?.find((c) => c.id === draft.committee_id);
@@ -603,14 +614,14 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
       <Facts>
         {!draft.baseId && (
           <Fact label="Started">
-            {start} {edit("start")}
+            {start} {edit("start", "how it started")}
           </Fact>
         )}
         <Fact label="Based on">
-          {sourceName} {edit("judges")}
+          {sourceName} {edit("judges", "what it is based on")}
         </Fact>
         <Fact label="Name">
-          {draft.name.trim()} {edit("describe")}
+          {draft.name.trim()} {edit("describe", "name")}
         </Fact>
         <Fact label="What it measures">{draft.description.trim() || "Not given"}</Fact>
         <Fact label="Criteria">
@@ -618,7 +629,9 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
             {questions.map((q) => (
               <span key={q.id}>{q.question.trim()}</span>
             ))}
-            <Link href={wizardHref(projectId, "questions", draft)}>Review anchors</Link>
+            <Link href={wizardHref(projectId, "questions", draft)} iconEnd="forward">
+              Review anchors
+            </Link>
           </Stack>
         </Fact>
       </Facts>

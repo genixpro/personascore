@@ -1,0 +1,11 @@
+/* Text links (Link.tsx). A link is ink at medium weight with no underline at rest: what marks it as a link is the
+   glyph beside it, or its place as the name of a row or a card. The coral underline, the brand's mark on a link
+   (link-underline in tokens.json), appears under the pointer and on keyboard focus. */
+.link { font-weight: 500; }
+.link[data-hovered], .link[data-focus-visible] { text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* A link with a glyph: the two sit on one line with the gap of a glyph and its word, and only the words are
+   underlined, so the line does not run under the glyph. */
+.link-glyph { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); max-width: 100%; vertical-align: bottom; }
+.link-glyph[data-hovered], .link-glyph[data-focus-visible] { text-decoration: none; }
+.link-glyph[data-hovered] .link-label, .link-glyph[data-focus-visible] .link-label { text-decoration: underline; text-decoration-color: var(--ps-link-underline); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.link-label { min-width: 0; overflow-wrap: anywhere; }

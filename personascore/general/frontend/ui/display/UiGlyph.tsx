@@ -3,6 +3,10 @@ import "./UiGlyph.css";
 
 const paths = {
   back: "M13 8H3m4-4L3 8l4 4",
+  forward: "M3 8h10M9 4l4 4-4 4",
+  external: "M9 3h4v4m0-4L7.5 8.5M6.5 4.5H3V13h8.5V9.5",
+  edit: "M2.5 13.5 3.3 10l7.2-7.2a1.4 1.4 0 0 1 2 0l.7.7a1.4 1.4 0 0 1 0 2L6 12.7ZM9.3 4l2.7 2.7",
+  trash: "M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 8.7h6.8l.6-8.7M6.7 7v3.7M9.3 7v3.7",
   briefcase: "M2 5h12v8H2zM6 5V3h4v2M2 8h12",
   overview: "M2 2h12v12H2zM2 6h12M7 6v8",
   search: "M10.5 10.5 14 14M12 7a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z",
@@ -26,6 +30,9 @@ const paths = {
   key: "M7.5 8.5a3 3 0 1 1-4-4 3 3 0 0 1 4 4Zm0 0L13 14m-2-2 1.5-1.5M9.5 10.5 11 9",
   more: "M3.5 8h0m4.5 0h0m4.5 0h0",
   "chevron-updown": "m5 6 3-3 3 3m-6 4 3 3 3-3",
+  "chevron-down": "m4 6 4 4 4-4",
+  menu: "M2 4h12M2 8h12M2 12h12",
+  share: "M8 10V2M5 5l3-3 3 3M3 8v5.5h10V8",
 } as const;
 
 export type UiGlyphName = keyof typeof paths;
@@ -33,7 +40,7 @@ export type UiGlyphName = keyof typeof paths;
 /** Draw a decorative glyph. The surrounding link, control or status supplies its meaning. */
 export function UiGlyph({ name }: { name: UiGlyphName }) {
   return (
-    <svg className="icon" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+    <svg className="icon" data-glyph={name} width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
       <path d={paths[name]} />
     </svg>
   );

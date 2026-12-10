@@ -113,7 +113,9 @@ describe("Shell", () => {
 
   it("opens the same sidebar as a menu from the top bar, for narrow screens", async () => {
     const { user } = renderShell();
-    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const opener = screen.getByRole("button", { name: "Menu" });
+    expect(opener.textContent, "drawn as the three bars, not as the word").toBe("");
+    await user.click(opener);
     const menu = within(await screen.findByRole("dialog", { name: "Menu" }));
     expect(menu.getByRole("link", { name: "Projects" }), "the menu holds the navigation").toBeTruthy();
     await user.click(menu.getByRole("button", { name: "Close menu" }));

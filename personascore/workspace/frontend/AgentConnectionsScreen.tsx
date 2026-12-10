@@ -69,6 +69,7 @@ export function AgentConnectionsScreen() {
             href="/developers#agents"
             target="_blank"
             rel="noopener"
+            iconEnd="external"
             aria-label="Setup guide (opens in a new tab)"
           >
             Setup guide

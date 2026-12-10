@@ -49,7 +49,6 @@
 .finder-radios { display: block; }
 .finder-row-end { display: flex; align-items: center; gap: var(--ps-space-md); }
 .finder-note { font-size: var(--ps-text-xs); color: var(--ps-text-muted); white-space: nowrap; }
-.finder-more { font-size: var(--ps-text-xs); }
 /* Details take the row's full width under it, in line with the row's words. */
 .finder-details {
   flex-basis: 100%; padding: 0 0 var(--ps-space-sm) var(--ps-space-md);

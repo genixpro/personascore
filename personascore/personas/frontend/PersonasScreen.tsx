@@ -6,6 +6,7 @@
  * 2026-12-10). The cards use the grid's narrow cell, about a third smaller than before, by the same decision.
  */
 import { useAddressSegment, useAddressParams } from "@/general/frontend/navigation/addresses";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { characterLabel } from "@/general/frontend/ui/display/Chips";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -301,13 +302,11 @@ export function PersonasScreen() {
           view === "list" && (
             <>
               <ResearchStatus persona={owned} />
-              <Button
-                variant="link"
-                aria-label={`Remove ${characterLabel(owned.name, owned.character)}`}
+              <IconButton
+                glyph="trash"
+                label={`Remove ${characterLabel(owned.name, owned.character)}`}
                 onPress={() => setRemoving(owned)}
-              >
-                Remove
-              </Button>
+              />
             </>
           )
         }

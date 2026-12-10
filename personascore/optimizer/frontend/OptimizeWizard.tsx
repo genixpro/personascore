@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type { FormatField, OptimizationSize } from "@/general/frontend/backend_api/types";
+import { IconLink } from "@/general/frontend/ui/controls/IconButton";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { plural } from "@/general/frontend/ui/display/format";
@@ -199,9 +200,11 @@ function ProjectOptimizeWizard({ projectId, param }: { projectId: string; param:
           </div>
           <Inline justify="between">
             {back ? (
-              <Link href={optimizeWizardHref(projectId, back)}>Back</Link>
+              <IconLink framed glyph="back" label="Back" href={optimizeWizardHref(projectId, back)} />
             ) : (
-              <Link href={optimizeHref(projectId)}>Cancel</Link>
+              <Link button="quiet" href={optimizeHref(projectId)}>
+                Cancel
+              </Link>
             )}
             {step === "fields" ? (
               <CheckedNext projectId={projectId} draft={draft} update={update} />
@@ -591,7 +594,9 @@ function PriceAndStart({
       {terms.shortfall ? (
         <Inline>
           <Text>{plural(terms.shortfall, "more score")} needed.</Text>
-          <Link href={`/o/${terms.org_id}/billing`}>View workspace balance</Link>
+          <Link href={`/o/${terms.org_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
+            Workspace balance
+          </Link>
           <Button onPress={() => quote.mutate()}>Refresh price</Button>
         </Inline>
       ) : (

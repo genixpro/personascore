@@ -141,7 +141,7 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
         <Section title="Improvement loops">
           <Inline>
             {related.map((goal) => (
-              <Link key={goal.id} href={loopHref(projectId, goal.url_segment ?? goal.id)}>
+              <Link key={goal.id} href={loopHref(projectId, goal.url_segment ?? goal.id)} icon="improve">
                 {goal.goal}
               </Link>
             ))}

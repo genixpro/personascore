@@ -71,7 +71,9 @@ describe("ProjectOverviewScreen", () => {
       await screen.findByRole("heading", { name: "Acme Analytics", level: 1 }),
       "the project's name is the page's heading",
     ).toBeTruthy();
-    const link = screen.getByRole("link", { name: "https://acme.example" });
+    // It leaves the app, so its name says so and a glyph shows it.
+    const link = screen.getByRole("link", { name: "https://acme.example, opens in a new tab" });
+    expect(link.querySelector("svg")).not.toBeNull();
     expect(link.getAttribute("href"), "the website links to the product").toBe("https://acme.example");
     expect(link.getAttribute("target"), "in a new tab, so the app stays open").toBe("_blank");
     expect(screen.getByText("Dashboards for shops."), "the brief is shown").toBeTruthy();

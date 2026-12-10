@@ -62,7 +62,9 @@ export function QuotedAction({ project, request, label, variant = "pri", confirm
           <Text>
             {terms.maximum} scores required · {terms.shortfall} more needed.
           </Text>
-          <Link href={`/o/${terms.org_id}/billing`}>View workspace balance</Link>
+          <Link href={`/o/${terms.org_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
+            Workspace balance
+          </Link>
           <Button onPress={() => quote.mutate()}>Refresh quote</Button>
         </>
       ) : (

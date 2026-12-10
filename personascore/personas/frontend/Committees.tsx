@@ -5,6 +5,7 @@ import { useState, type SyntheticEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type { CommitteeOut } from "@/general/frontend/backend_api/types";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Form, Select, TextArea, TextField, type Option } from "@/general/frontend/ui/forms/fields";
@@ -47,7 +48,11 @@ export function CommitteeScreen() {
         <ErrorState
           title="This committee could not be loaded"
           error={failed}
-          action={<Link href={personasHref(projectId)}>Back to personas</Link>}
+          action={
+            <Link href={personasHref(projectId)} icon="back">
+              Back to personas
+            </Link>
+          }
         />
       </Page>
     );
@@ -209,7 +214,14 @@ function CommitteeEditor({
                 />
               )}
               empty={
-                <Empty title="No personas available" action={<Link href={personasHref(projectId)}>Add a persona</Link>}>
+                <Empty
+                  title="No personas available"
+                  action={
+                    <Link href={personasHref(projectId)} icon="plus">
+                      Add a persona
+                    </Link>
+                  }
+                >
                   Choose project or shared personas for this committee.
                 </Empty>
               }
@@ -231,6 +243,7 @@ function CommitteeEditor({
             </Link>
             {committee && (
               <Button variant="link" onPress={() => setRemoving(true)}>
+                <UiGlyph name="trash" />
                 Remove committee
               </Button>
             )}

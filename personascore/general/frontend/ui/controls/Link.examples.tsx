@@ -8,7 +8,35 @@ export default {
   group: "controls",
   description: "Every link in the app. In-app paths route without reloading the page.",
   examples: [
-    { name: "In text", render: () => <Link href="/__ui">Open personas</Link> },
+    {
+      name: "As the name of a row",
+      note: "No underline at rest; the coral one comes under the pointer and on keyboard focus.",
+      render: () => (
+        <Link href="/__ui">
+          <Text weight="semibold">Dana the Store owner</Text>
+        </Link>
+      ),
+    },
+    {
+      name: "With a glyph",
+      note: "A link that is not a name carries a glyph: before the words for what it does, after them for where it goes.",
+      render: () => (
+        <Inline gap="lg">
+          <Link href="/__ui" icon="back">
+            All personas
+          </Link>
+          <Link href="/__ui" icon="plus">
+            Add a persona
+          </Link>
+          <Link href="/__ui" iconEnd="forward">
+            See all 12 pains
+          </Link>
+          <Link href="/__ui" iconEnd="external" target="_blank">
+            acme.example
+          </Link>
+        </Inline>
+      ),
+    },
     {
       name: "As a button",
       note: "For a link that is the action of an empty state or a panel.",

@@ -100,9 +100,9 @@ function Details({ about, facts, href }: { about: string; facts: string; href: s
         {facts}
       </Text>
       <Inline>
-        {/* A new tab, so the form being filled in keeps what was typed. */}
-        <Link href={href} target="_blank" rel="noopener">
-          Open full profile in a new tab
+        {/* A new tab, so the form being filled in keeps what was typed. The glyph shows that; the name says it. */}
+        <Link href={href} target="_blank" rel="noopener" iconEnd="external" aria-label="Open full profile in a new tab">
+          Full profile
         </Link>
       </Inline>
     </Stack>
@@ -354,7 +354,9 @@ export function PersonaFinder({
         <Inline gap="sm">
           {create}
           {stale.length > 0 && (
-            <Link href={personasHref(projectId)}>Update committees with unavailable shared personas</Link>
+            <Link href={personasHref(projectId)} iconEnd="forward">
+              Update committees with unavailable shared personas
+            </Link>
           )}
         </Inline>
       )}

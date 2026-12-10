@@ -111,6 +111,7 @@ function Inventory({ org }: { org: string }) {
             href="/developers"
             target="_blank"
             rel="noopener"
+            iconEnd="external"
             aria-label="Developer guide (opens in a new tab)"
           >
             Developer guide

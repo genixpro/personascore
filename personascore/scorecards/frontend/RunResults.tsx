@@ -60,7 +60,7 @@ export function RunResults({
               }
             >
               <Stack gap="md">
-                <Link href={scorecardHref(project, card.url_segment ?? card.card_id)}>
+                <Link href={scorecardHref(project, card.url_segment ?? card.card_id)} iconEnd="forward">
                   View scorecard used · version {card.version}
                 </Link>
                 {(card.error || evaluation?.error) && (

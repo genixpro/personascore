@@ -11,6 +11,7 @@
  */
 import { useId, useState } from "react";
 import type { TextFormat } from "@/general/frontend/backend_api/types";
+import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { Button, buttonClass } from "@/general/frontend/ui/controls/Button";
 import { plural } from "@/general/frontend/ui/display/format";
@@ -204,15 +205,13 @@ function FieldItem({ row, name, inGroup, editing, onChange, onMoveUp, onMoveDown
         </div>
         <Inline gap="xs" wrap={false}>
           {!open && (
-            <Button
-              size="sm"
+            <IconButton
+              glyph="edit"
+              label={`Edit ${name}`}
               // Mounted again as the row closes, so Done hands the keyboard back to where the founder came from.
               autoFocus={editing.closed === row.uid}
               onPress={() => editing.edit(row.uid)}
-              aria-label={`Edit ${name}`}
-            >
-              Edit
-            </Button>
+            />
           )}
           {(onMoveUp ?? onMoveDown ?? onRemove) && (
             <Menu

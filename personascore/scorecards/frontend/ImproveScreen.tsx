@@ -310,7 +310,9 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
     : `${scoringHref(project)}?${new URLSearchParams({ loop: loop.id, ...(baseline ? { url: baseline.url } : {}) }).toString()}`;
   const baselineRow = (
     <Inline>
-      <Link href={scoreRunHref(project, loop.baseline) + "?loop=" + encodeURIComponent(loop.id)}>View baseline</Link>
+      <Link href={scoreRunHref(project, loop.baseline) + "?loop=" + encodeURIComponent(loop.id)} iconEnd="forward">
+        View baseline
+      </Link>
       {baseline && <Text tone="muted">{baseline.url}</Text>}
       <RunScore run={baseline} />
     </Inline>
@@ -326,7 +328,10 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
           <Stack>
             {baselineRow}
             <Inline>
-              <Link href={scoreRunHref(project, loop.outcome.revision) + "?loop=" + encodeURIComponent(loop.id)}>
+              <Link
+                href={scoreRunHref(project, loop.outcome.revision) + "?loop=" + encodeURIComponent(loop.id)}
+                iconEnd="forward"
+              >
                 View revision
               </Link>
               <RunScore run={scores.find((run) => run.id === loop.outcome?.revision)} />
@@ -384,7 +389,7 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
         {revision && <RevisionReview project={project} baseline={loop.baseline} revision={revision} />}
         <Panel>
           <Stack>
-            <Link href={scoreRunHref(project, revision) + "?loop=" + encodeURIComponent(loop.id)}>
+            <Link href={scoreRunHref(project, revision) + "?loop=" + encodeURIComponent(loop.id)} iconEnd="forward">
               Review revised score
             </Link>
             <TextArea

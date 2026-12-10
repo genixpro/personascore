@@ -119,8 +119,9 @@ export function ProjectOverviewScreen() {
                 ) : /^https?:\/\//i.test(url) ? (
                   // A new tab, so following the product's address does not close the app; noreferrer keeps the
                   // project's address from being sent to that site.
-                  <Link href={url} target="_blank" rel="noreferrer">
+                  <Link href={url} target="_blank" rel="noreferrer" iconEnd="external">
                     {url}
+                    <span className="visually-hidden">, opens in a new tab</span>
                   </Link>
                 ) : (
                   // Linked only when it is a web address: any other scheme a person typed is shown, never followed.
@@ -173,8 +174,8 @@ export function ProjectOverviewScreen() {
                 {/* align="start": the title's link is as wide as its words, not as the row. */}
                 <Stack gap="2xs" align="start">
                   {step.href ? (
-                    <Link href={step.href} className="next-step-link">
-                      {step.title}
+                    <Link href={step.href} iconEnd="forward">
+                      <Text weight="semibold">{step.title}</Text>
                     </Link>
                   ) : (
                     <Text weight="semibold">{step.title}</Text>
