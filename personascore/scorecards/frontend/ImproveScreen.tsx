@@ -303,7 +303,8 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
   });
   // The revision is scored with the baseline's scorecard, since only evaluations of the same card compare
   // (compare.ts). A baseline from before every score used a card goes to Scoring to choose one.
-  const context = { url: baseline?.url, loop: loop.id };
+  const document = baseline?.source?.kind === "document";
+  const context = { url: document ? null : baseline?.url, loop: loop.id, document };
   const scorePage = baseline?.scorecard_ids[0]
     ? scorecardTabHref(project, baseline.cards[0]?.url_segment ?? baseline.scorecard_ids[0], "score", context)
     : `${scoringHref(project)}?${new URLSearchParams({ loop: loop.id, ...(baseline ? { url: baseline.url } : {}) }).toString()}`;
@@ -344,7 +345,7 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
   const scoreRevised = (
     <Inline>
       <Link button="sec" href={scorePage}>
-        Score revised page
+        {document ? "Score revised document" : "Score revised page"}
       </Link>
     </Inline>
   );

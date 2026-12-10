@@ -182,6 +182,7 @@ API = {
     "/api/config": {
         "auth_dev_user": "review@example.test",
         "events_origin": None,
+        "document_scoring": True,
     },
     "/api/me": {"orgs": [{"id": "org_demo", "name": "Demo", "personal": True, "role": "owner"}]},
     "/api/orgs/org_demo/projects": [],
@@ -464,6 +465,7 @@ _FINISHED = _evaluation(
 _DONE = {
     **_FAILED,
     "id": "run_done",
+    "has_cover": True,
     "cards": [{**_ENTRY, "score": 71, "low": 66, "high": 75, "evaluation_id": _FINISHED["id"]}],
     "evaluations": [_FINISHED],
     "capture": {
@@ -485,6 +487,13 @@ _DONE = {
         "cost_usd": 0.42,
         "finished_at": "2026-03-07T09:01:40Z",
     },
+}
+API["/api/projects/proj_demo/documents/cap_aaaaaaaaaaaaaaaa"] = {
+    "id": "cap_aaaaaaaaaaaaaaaa",
+    "filename": "Pricing guide.docx",
+    "state": "ready",
+    "detail": None,
+    "pages": 3,
 }
 API["/api/projects/proj_demo/score-runs/run_done"] = _DONE
 API["/api/projects/proj_demo/scorecards"].append(
@@ -798,6 +807,11 @@ def serve(route: Route, build: Path) -> None:
         # This fixture authorizes a real workspace owner, independently of the inventory scenes.
         owner = {**API["/api/me"]["orgs"][0], "manage_api_keys": True}
         route.fulfill(json={"orgs": [owner]})
+    elif url.path in {
+        "/api/projects/proj_demo/documents/cap_aaaaaaaaaaaaaaaa/cover",
+        "/api/projects/proj_demo/score-runs/run_done/cover",
+    }:
+        route.fulfill(path=Path(__file__).with_name("evidence-cover.webp"), content_type="image/webp")
     elif url.path in API:
         route.fulfill(json=API[url.path])
     elif route.request.is_navigation_request():

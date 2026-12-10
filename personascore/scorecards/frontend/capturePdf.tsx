@@ -106,13 +106,14 @@ export interface OpenCaptureButtonProps {
    * as a whole.
    */
   variant?: "sec" | "link";
+  label?: string;
 }
 
 /**
  * An "Open capture" button. It shows the wait while the PDF downloads for it, stands back while it downloads for
  * another button, and reports a failure beside itself, as an alert.
  */
-export function OpenCaptureButton({ pdf, page, variant = "sec" }: OpenCaptureButtonProps) {
+export function OpenCaptureButton({ pdf, page, variant = "sec", label = "Open capture" }: OpenCaptureButtonProps) {
   // Tells this button's own attempts from the other buttons' (see `CapturePdf.from`).
   const id = useId();
   const mine = pdf.from === id;
@@ -126,7 +127,7 @@ export function OpenCaptureButton({ pdf, page, variant = "sec" }: OpenCaptureBut
         isDisabled={!mine && pdf.opening}
         onPress={() => pdf.open(page, id)}
       >
-        Open capture
+        {label}
       </Button>
       {mine && pdf.error && (
         <p className="form-error" role="alert">

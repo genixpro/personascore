@@ -1,8 +1,8 @@
 /** The run's progress, independent card results, and shared capture. */
 import { useAddressParams, useAddressSelection } from "@/general/frontend/navigation/addresses";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
+import { api, errorMessage, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import type { CaptureOut, ScorecardRunDetailOut, Viewport } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
@@ -131,8 +131,8 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
         <Inline gap="sm">
           <StatusMark tone={state.tone}>{state.label}</StatusMark>
           <Text tone="muted" size="sm">
-            Asked {formatDateTime(run.created_at)} · {VIEWPORTS[run.viewport]} · {plural(cards.length, "scorecard")}{" "}
-            {run.tier === "premium" && "· Premium"}
+            Asked {formatDateTime(run.created_at)} · {capture?.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
+            {plural(cards.length, "scorecard")} {run.tier === "premium" && "· Premium"}
           </Text>
         </Inline>
       </ScreenHeader>
@@ -171,7 +171,8 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
             title={single ? "Scorecard" : "Panel results"}
             meta={
               <>
-                {pageName(run.url)} · {VIEWPORTS[run.viewport]} · {formatDateTime(run.created_at)}
+                {pageName(run.url)} · {capture?.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
+                {formatDateTime(run.created_at)}
               </>
             }
           >
@@ -198,7 +199,7 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
       {/* The cost is said quietly, at the foot of the run's details: worth knowing, never the point of the page. A run
           that failed before its capture still shows it, in a card of its own. */}
       {capture ? (
-        <CaptureSection capture={capture} pdf={pdf} canOpen={canOpen} cost={cost} />
+        <CaptureSection project={projectId} capture={capture} pdf={pdf} canOpen={canOpen} cost={cost} />
       ) : (
         cost && (
           <Panel padding="sm">
@@ -215,20 +216,39 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
  * PDF. A capture that left frames out says so, because evidence can only come from what was captured.
  */
 function CaptureSection({
+  project,
   capture,
   pdf,
   canOpen,
   cost,
 }: {
+  project: string;
   capture: CaptureOut;
   pdf: CapturePdf;
   canOpen: boolean;
   cost: string | null;
 }) {
+  // Fetch the original with project credentials before handing it to the browser.
+  const download = useMutation({
+    mutationFn: async () => {
+      const blob = await api.originalDocument(project, capture.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = capture.url;
+      // Revoke after the browser has started consuming the private attachment.
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    },
+  });
   return (
     <Section
-      title="Capture"
-      note="The screenshots used for every scorecard in this run."
+      title={capture.native ? "Document" : "Capture"}
+      note={
+        capture.native
+          ? "The exact pages used for every scorecard in this run."
+          : "The screenshots used for every scorecard in this run."
+      }
       // Opens at the first page; the buttons beside each judgment open at the page it rests on.
       actions={canOpen && <OpenCaptureButton pdf={pdf} page={1} />}
       card
@@ -236,12 +256,21 @@ function CaptureSection({
       <Stack gap="sm">
         <Facts layout="side">
           {/* After redirects; the address asked for is the page's heading. */}
-          <Fact label="Address that answered">{capture.final_url ?? capture.url}</Fact>
-          <Fact label="Taken">
-            {formatDateTime(capture.created_at)} · {VIEWPORTS[capture.viewport]}
+          <Fact label={capture.native ? "Original file" : "Address that answered"}>
+            {capture.final_url ?? capture.url}
           </Fact>
-          <Fact label="Frames">{capture.frames}</Fact>
+          <Fact label="Taken">
+            {formatDateTime(capture.created_at)}
+            {!capture.native && ` · ${VIEWPORTS[capture.viewport]}`}
+          </Fact>
+          <Fact label={capture.native ? "Pages" : "Frames"}>{capture.frames}</Fact>
         </Facts>
+        {capture.native && (
+          <Button isPending={download.isPending} onPress={() => download.mutate()}>
+            Download original
+          </Button>
+        )}
+        {download.error && <Text role="alert">{errorMessage(download.error)}</Text>}
         {capture.frames_skipped > 0 && (
           <Text as="p" tone="muted" size="sm">
             This page is longer than one capture holds, so it was sampled along its length:{" "}

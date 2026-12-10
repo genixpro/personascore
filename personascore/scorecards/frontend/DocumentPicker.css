@@ -1,0 +1,10 @@
+.document-picker { display: grid; gap: var(--ps-space-sm); }
+.document-picker .dropzone {
+  padding: var(--ps-space-3);
+  background: var(--ps-inset);
+  transition: transform var(--ps-duration-quick) var(--ps-ease-out), border-color var(--ps-duration-quick);
+}
+.document-picker .dropzone img { display: block; max-width: 100%; max-height: 6rem; object-fit: contain; }
+.document-picker .dropzone strong, .document-picker .dropzone span { display: block; overflow-wrap: anywhere; }
+.document-picker .dropzone[data-drop-target] { transform: translateY(-2px); background: var(--ps-selected); }
+@media (prefers-reduced-motion: reduce) { .document-picker .dropzone[data-drop-target] { transition: none; transform: none; } }

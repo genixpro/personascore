@@ -293,3 +293,27 @@ it("reopens the run when its read is retried", async () => {
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("article", { name: "Scorecard" })).toBeTruthy();
 });
+
+it("downloads the private native original and reports retrieval failures", async () => {
+  const preview = stubCaptureTab();
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  let count = 0;
+  try {
+    const draft = scoreRunDetail({
+      url: "Pricing.docx",
+      capture: capture({ native: true, url: "Pricing.docx", final_url: null }),
+    });
+    const { user } = await renderRun(draft, {
+      "GET /api/projects/proj_1/documents/cap_1/original": () =>
+        ++count === 1 ? failure(503, "Unavailable.") : new Response(new Blob(["original"])),
+    });
+    const button = await screen.findByRole("button", { name: "Download original" });
+    await user.click(button);
+    expect(await screen.findByText("Unavailable.")).toBeTruthy();
+    await user.click(button);
+    await waitFor(() => expect(clicked).toHaveBeenCalledOnce());
+    expect(preview.create).toHaveBeenCalledOnce();
+  } finally {
+    clicked.mockRestore();
+  }
+});

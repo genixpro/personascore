@@ -42,9 +42,10 @@ export function scorecardTabHref(
   project: string,
   card: string,
   tab: ScorecardTab,
-  context: { url?: string | null; loop?: string | null } = {},
+  context: { url?: string | null; loop?: string | null; document?: boolean } = {},
 ): string {
   const query = new URLSearchParams({ tab });
+  if (context.document) query.set("source", "document");
   if (context.url) query.set("url", context.url);
   if (context.loop) query.set("loop", context.loop);
   return `${scorecardHref(project, card)}?${query.toString()}`;

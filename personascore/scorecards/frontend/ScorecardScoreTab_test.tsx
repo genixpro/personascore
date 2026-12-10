@@ -250,3 +250,33 @@ it("retries the scorecard's run history when its first request fails", async () 
   await user.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByText("History is unavailable.")).toBeNull());
 });
+
+it("waits for a prepared document before enabling a document score", async () => {
+  fakeServer();
+  const { user } = await renderScreens(scorecardsScreens, path);
+  await user.click(await screen.findByText("Document", { exact: true }));
+  expect(await screen.findByLabelText("Choose a document")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start scoring" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByRole("textbox", { name: "Page address" })).toBeNull();
+});
+
+it("restores a ready document after checkout, previews its cover, and submits its immutable version", async () => {
+  const id = "cap_1234567890abcdef";
+  const server = fakeServer({
+    [`GET /api/projects/proj_1/documents/${id}`]: () =>
+      json({ id, filename: "Pricing v2.docx", pages: 3, state: "ready", detail: null }),
+    [`GET /api/projects/proj_1/documents/${id}/cover`]: () =>
+      new Response(new Uint8Array([1]), { headers: { "content-type": "image/webp" } }),
+    [START]: () => json(scoreRun({ id: "run_doc", url: "Pricing v2.docx", job: job({ state: "queued" }) }), 201),
+  });
+  const { user } = await renderScreens(scorecardsScreens, path + "&document=" + id);
+  expect(await screen.findByText("3 pages ready")).toBeTruthy();
+  expect(screen.getByText("Pricing v2.docx")).toBeTruthy();
+  await scorePage(user);
+  expect(server.sent("POST", RUNS).at(-1)?.body).toEqual({
+    document_id: id,
+    tier: "standard",
+    scorecard_ids: ["card_1"],
+    quote_id: "quote_1",
+  });
+});

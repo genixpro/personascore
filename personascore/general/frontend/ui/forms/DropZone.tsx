@@ -16,6 +16,7 @@ export interface FileDropProps {
   /** File types the chooser offers, such as `.pdf`. Drops are not filtered. */
   accept?: string[];
   isDisabled?: boolean;
+  allowsMultiple?: boolean;
   /** The label of the button that opens the file chooser. */
   chooseLabel: string;
   /** Names the drop target for screen readers. */
@@ -27,7 +28,15 @@ export interface FileDropProps {
  * A drop target with a "choose files" button. Both mouse and keyboard users can add files; the
  * zone itself takes focus and accepts a paste.
  */
-export function FileDrop({ onFiles, accept, isDisabled, chooseLabel, children, ...rest }: FileDropProps) {
+export function FileDrop({
+  onFiles,
+  accept,
+  isDisabled,
+  allowsMultiple = true,
+  chooseLabel,
+  children,
+  ...rest
+}: FileDropProps) {
   return (
     <AriaDropZone
       className="dropzone"
@@ -42,7 +51,7 @@ export function FileDrop({ onFiles, accept, isDisabled, chooseLabel, children, .
     >
       <div>{children}</div>
       <FileTrigger
-        allowsMultiple
+        allowsMultiple={allowsMultiple}
         acceptedFileTypes={accept}
         onSelect={(list) => {
           // `list` is a FileList (or null when the chooser is cancelled); copy it to a plain array.

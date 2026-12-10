@@ -40,6 +40,7 @@ import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { ScorecardSources } from "./ScorecardSources";
 import { scoreWithRange, wholeScore } from "./format";
 import { scorecardHref, scorecardTabHref, scorecardWizardHref, scoreRunHref, scoringHref } from "./links";
+import { DocumentPicker } from "./DocumentPicker";
 import { ScorePageForm } from "./ScorecardScoreTab";
 import { ScorecardAvatar, useAvatarRequests } from "./ScorecardAvatar";
 import "./ScorecardsScreen.css";
@@ -110,6 +111,14 @@ export function ScorecardsScreen() {
           )
         }
       />
+      {params.get("upload") && (
+        <DocumentPicker
+          project={project}
+          initial={params.get("upload")}
+          reservation={params.get("upload")}
+          onReady={ignoreReady}
+        />
+      )}
       {panel && available && available.length >= 2 && (
         <ScorePageForm
           project={project}
@@ -261,3 +270,6 @@ function LastScore({ project, card }: { project: string; card: CardListing }) {
     </Text>
   );
 }
+
+/** The connected agent observes readiness through its status tool. */
+function ignoreReady() {}

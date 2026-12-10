@@ -4,6 +4,9 @@
  */
 import { errorDetail } from "./guards";
 import type {
+  UploadSpec,
+  UploadSession,
+  DocumentStatus,
   JoinWorkspace,
   TeamView,
   TeamInvitation,
@@ -366,6 +369,20 @@ export const api = {
   scoreRun: (project: string, run: string) =>
     getJson<ScorecardRunDetailOut>(`/projects/${enc(project)}/score-runs/${enc(run)}`),
   // The screenshots a run was graded on, one per PDF page.
+  beginDocument: (project: string, body: UploadSpec) =>
+    getJson<UploadSession>(`/projects/${enc(project)}/documents`, { method: "POST", json: body }),
+  resumeDocument: (project: string, id: string, body: UploadSpec) =>
+    getJson<UploadSession>(`/projects/${enc(project)}/documents/${enc(id)}/transfer`, { method: "POST", json: body }),
+  completeDocument: (project: string, id: string) =>
+    getJson<DocumentStatus>(`/projects/${enc(project)}/documents/${enc(id)}/complete`, { method: "POST" }),
+  documentStatus: (project: string, id: string) =>
+    getJson<DocumentStatus>(`/projects/${enc(project)}/documents/${enc(id)}`),
+  originalDocument: (project: string, id: string) =>
+    getBlob(`/projects/${enc(project)}/documents/${enc(id)}/original`, "application/octet-stream"),
+  documentCover: (project: string, id: string) =>
+    getBlob(`/projects/${enc(project)}/documents/${enc(id)}/cover`, "image/webp"),
+  runCover: (project: string, run: string) =>
+    getBlob(`/projects/${enc(project)}/score-runs/${enc(run)}/cover`, "image/webp"),
   capturePdf: (project: string, capture: string) =>
     getBlob(`/projects/${enc(project)}/captures/${enc(capture)}/pdf`, "application/pdf"),
 };

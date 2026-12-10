@@ -211,6 +211,11 @@
     "Standard · 2 scores"
   ],
   [
+    "scorecard--document",
+    "/p/proj_demo/scorecards/card_demo?tab=score&document=cap_aaaaaaaaaaaaaaaa",
+    "3 pages ready"
+  ],
+  [
     "scorecard--history",
     "/p/proj_demo/scorecards/card_demo?tab=history",
     "Earlier version of this scorecard"

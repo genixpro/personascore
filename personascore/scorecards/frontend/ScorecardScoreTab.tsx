@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, errorMessage, keys } from "@/general/frontend/backend_api/client";
-import type { CardDetail, ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import type { ConfigOut, CardDetail, ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
@@ -23,6 +23,8 @@ import { Section } from "@/general/frontend/ui/layout/Section";
 import { Empty, ErrorState } from "@/general/frontend/ui/layout/States";
 import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { scorecardHref, scorecardTabHref, scoreRunHref } from "./links";
+import { Segmented, ToggleButton } from "@/general/frontend/ui/controls/ToggleButton";
+import { DocumentPicker } from "./DocumentPicker";
 import { RunsTable } from "./RunsTable";
 import { useScorecardRuns } from "./useScorecardRuns";
 
@@ -94,10 +96,15 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const [typed, setTyped] = useState<string | null>(null);
   const url = typed ?? params.get("url") ?? website ?? "";
   // The single-card and panel forms reserve a quote for the same set they submit.
+  const documentsAvailable = queryClient.getQueryData<ConfigOut>(keys.config)?.document_scoring !== false;
   const title = minimum === 1 ? "Score a page" : "Run a panel";
 
   // Quotes bind the page, card and tier. Wait for typing to settle before minting another single-use quote.
-  const subject = url.trim() || null;
+  const [documentMode, setDocumentMode] = useState(
+    Boolean(params.get("document")) || params.get("source") === "document",
+  );
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const subject = documentMode ? documentId : url.trim() || null;
   const [settled, setSettled] = useState(subject);
   useEffect(() => {
     const timer = window.setTimeout(() => setSettled(subject), 250);
@@ -106,25 +113,36 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const price = useQuery({
     queryKey: ["score-price", project, scorecardIds, settled, tier],
     queryFn: () => api.quote(project, { action: "score", subject: settled, tier, scorecard_ids: scorecardIds }),
-    enabled: scorecardIds.length >= minimum && subject === settled && Boolean(settled || website),
+    enabled: scorecardIds.length >= minimum && subject === settled && Boolean(settled || (!documentMode && website)),
     retry: false,
     gcTime: 0,
     refetchInterval: 9 * 60_000, // Refresh before the server’s ten-minute expiry.
   });
   const terms =
-    scorecardIds.length >= minimum && subject === settled && !price.isFetching && !price.isError
+    scorecardIds.length >= minimum &&
+    (!documentMode || documentId !== null) &&
+    subject === settled &&
+    !price.isFetching &&
+    !price.isError
       ? price.data
       : undefined;
   const checkoutReturn = new URL(returnTo, window.location.origin);
   checkoutReturn.searchParams.set("tier", tier);
-  if (subject) checkoutReturn.searchParams.set("url", subject);
+  if (documentMode && documentId) checkoutReturn.searchParams.set("document", documentId);
+  if (!documentMode && subject) checkoutReturn.searchParams.set("url", subject);
   else checkoutReturn.searchParams.delete("url");
+  // The checkout return carries only the project-owned document ID.
   const cart = new URLSearchParams({ cart: "scores", return: checkoutReturn.pathname + checkoutReturn.search });
 
   const start = useMutation({
     // An empty field is sent as null ("the project's own website"), not as an empty string.
     mutationFn: (quote: string) =>
-      api.createScoreRun(project, { url: url.trim() || null, scorecard_ids: scorecardIds, tier, quote_id: quote }),
+      api.createScoreRun(project, {
+        ...(documentMode ? { document_id: documentId } : { url: url.trim() || null }),
+        scorecard_ids: scorecardIds,
+        tier,
+        quote_id: quote,
+      }),
     onError: () => void price.refetch(),
     onSuccess: (run) => {
       // Seed the run's own page with what is known, so it opens on its progress without a loading state. Nothing
@@ -136,6 +154,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
       for (const id of run.scorecard_ids) {
         void queryClient.invalidateQueries({ queryKey: keys.scorecardRuns(project, id) });
       }
+      // Navigate using the canonical run segment once both lists are invalidated.
       void navigate(
         scoreRunHref(project, run.url_segment ?? run.id) + (loop ? "?loop=" + encodeURIComponent(loop) : ""),
       );
@@ -151,24 +170,42 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
     <Panel padding="lg">
       <Form onSubmit={submit} aria-labelledby="score-page-title">
         <Heading level={2} id="score-page-title">
-          {title}
+          {documentMode && minimum === 1 ? "Score a document" : title}
         </Heading>
         {children}
-        <TextField
-          label="Page address"
-          description="The selected scorecards use the same page capture."
-          // type="url": the browser checks the address is a full one (with https://) before the form submits.
-          type="url"
-          value={url}
-          onChange={(value) => {
-            start.reset();
-            setTyped(value);
-          }}
-          isDisabled={start.isPending}
-          placeholder="https://example.com"
-          maxLength={2000}
-          autoComplete="off"
-        />
+        {documentsAvailable && (
+          <Segmented
+            aria-label="Scoring source"
+            value={documentMode ? "document" : "web"}
+            onChange={(key) => {
+              start.reset();
+              setDocumentId(null);
+              setDocumentMode(key === "document");
+            }}
+          >
+            <ToggleButton id="web">Web page</ToggleButton>
+            <ToggleButton id="document">Document</ToggleButton>
+          </Segmented>
+        )}
+        {documentMode ? (
+          <DocumentPicker project={project} initial={params.get("document")} onReady={setDocumentId} />
+        ) : (
+          <TextField
+            label="Page address"
+            description="The selected scorecards use the same page capture."
+            // type="url": the browser checks the address is a full one (with https://) before the form submits.
+            type="url"
+            value={url}
+            onChange={(value) => {
+              start.reset();
+              setTyped(value);
+            }}
+            isDisabled={start.isPending}
+            placeholder="https://example.com"
+            maxLength={2000}
+            autoComplete="off"
+          />
+        )}
         <div className="form-actions">
           <Select
             label="Grading tier"

@@ -5,9 +5,10 @@ import type { ScorecardRunOut } from "@/general/frontend/backend_api/types";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/general/frontend/ui/collections/Table";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { formatDateTime } from "@/general/frontend/ui/display/format";
-import { Stack } from "@/general/frontend/ui/layout/Layout";
+import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Fig, Text } from "@/general/frontend/ui/layout/Text";
 import { jobStateMark, scoreWithRange } from "./format";
+import { RunCover } from "./RunCover";
 import { scoreRunHref } from "./links";
 
 interface RunsTableProps {
@@ -28,12 +29,13 @@ export function RunsTable({ projectId, runs, current, lineage }: RunsTableProps)
       <Table aria-label="Scoring runs">
         <TableHeader>
           <Column isRowHeader>When</Column>
-          <Column>Page</Column>
+          <Column>Source</Column>
           <Column>{lineage ? "Score" : "Scorecards scored"}</Column>
           <Column>State</Column>
         </TableHeader>
         <TableBody items={runs}>
           {(run) => {
+            const label = run.source?.kind === "document" ? run.source.filename : run.url;
             const when = formatDateTime(run.created_at);
             const card = run.cards.find((result) => result.lineage === lineage);
             const score = card && scoreWithRange(card.score, card.low, card.high);
@@ -43,25 +45,24 @@ export function RunsTable({ projectId, runs, current, lineage }: RunsTableProps)
             return (
               // textValue: the row's children are markup, so React Aria needs plain text for type-ahead and its
               // accessible label.
-              <Row
-                id={run.id}
-                href={scoreRunHref(projectId, run.url_segment ?? run.id)}
-                textValue={`${when} ${run.url}`}
-              >
+              <Row id={run.id} href={scoreRunHref(projectId, run.url_segment ?? run.id)} textValue={`${when} ${label}`}>
                 <Cell>
                   <span className="row-link">{when}</span>
                 </Cell>
                 {/* Plain text, not a link: the whole row already opens the run, and a link inside it would send a
                     click meant for the row to another site. */}
                 <Cell>
-                  <Stack gap="2xs" align="start">
-                    {run.url}
-                    {earlier && (
-                      <Text size="sm" tone="muted">
-                        Earlier version of this scorecard
-                      </Text>
-                    )}
-                  </Stack>
+                  <Inline wrap={false} gap="sm">
+                    {run.has_cover && <RunCover key={projectId + run.id} project={projectId} run={run.id} />}
+                    <Stack gap="2xs" align="start">
+                      {label}
+                      {earlier && (
+                        <Text size="sm" tone="muted">
+                          Earlier version of this scorecard
+                        </Text>
+                      )}
+                    </Stack>
+                  </Inline>
                 </Cell>
                 <Cell>
                   {lineage ? (
