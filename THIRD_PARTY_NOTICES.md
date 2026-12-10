@@ -10,4 +10,6 @@ Bricolage Grotesque and DM Sans include their copyright statements and SIL Open 
 
 The backend and CLI lock their Python dependency graphs separately. The web application uses the root pnpm lockfile and the optional Firebase auth hook uses its own npm lockfile. Installed Python distributions retain their upstream license and metadata directories. Redistributors should keep the notices accompanying the artifacts they ship. The Dockerfile uses Python and Node base images, Debian packages, and Playwright Chromium. Their individual licenses apply to redistributed images.
 
+The PostgreSQL adapter uses the Psycopg driver and its binary distribution, both distributed under LGPL-3.0-only. Their wheels include upstream license notices.
+
 The local MongoDB example downloads the Community Server separately. MongoDB publishes its server licensing terms at https://www.mongodb.com/legal/licensing/community-edition. Using cloud services also requires the operator’s own account and applicable service agreements.

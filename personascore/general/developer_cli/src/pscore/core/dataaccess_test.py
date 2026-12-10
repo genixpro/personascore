@@ -1,4 +1,4 @@
-"""The data-access rule: only repository modules touch MongoDB, and the legacy list only shrinks."""
+"""The data-access rule: only repository modules use database drivers, and the legacy list only shrinks."""
 
 from pathlib import Path
 
@@ -32,8 +32,9 @@ def messages(root: Path) -> list[str]:
 def test_each_kind_of_direct_access_is_counted():
     """Driver imports, `.db` attributes, bare `db[...]` and `get_db()` each count once, at their line."""
     source = "import pymongo\nfrom motor import x\na = store.db\nb = db['x']\nc = get_db()\nd = s.get_db()\n"
+    source += "import sqlite3\nfrom psycopg.conninfo import make_conninfo\n"
     found = dataaccess.violations_in(source, "m.py")
-    assert [v.line for v in found] == [1, 2, 3, 4, 5, 6], f"expected one violation per line 1-6, got {found}"
+    assert [v.line for v in found] == list(range(1, 9)), f"expected one violation per line 1-8, got {found}"
 
 
 @pytest.mark.unit

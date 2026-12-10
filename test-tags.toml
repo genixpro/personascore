@@ -47,7 +47,11 @@ description = "The deployed app driven through a real browser. Reserved: no such
 
 [tags.mongo]
 dimension = "needs"
-description = "Uses a real MongoDB (the store or fresh_store fixtures)."
+description = "Uses an isolated Store. The standard suite covers filesystem and MongoDB. PERSONASCORE_TEST_DATA_BACKEND selects one backend."
+
+[tags.postgresql]
+dimension = "needs"
+description = "Uses a real PostgreSQL installation in an isolated test schema."
 
 [tags.dom]
 dimension = "needs"

@@ -18,6 +18,7 @@ dependencies = [
     "httpx>=0.29.0",
     "mcp>=2.3.0",
     "pillow>=13.0.0",
+    "psycopg[binary]>=3.2,<4",
     "pydantic>=2.9",
     "pydantic-ai-slim[anthropic,openai]>=2.77",
     "pydantic-settings>=2.6",
@@ -124,6 +125,8 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "pymongo".msg = "Only repositories in personascore/general/backend/store/ touch MongoDB (AGENTS.md, Data access)."
 "motor".msg = "Only repositories in personascore/general/backend/store/ touch MongoDB (AGENTS.md, Data access)."
+"psycopg".msg = "Only repositories use the PostgreSQL driver (AGENTS.md, Data access)."
+"sqlite3".msg = "Only repositories use the SQLite driver (AGENTS.md, Data access)."
 
 [tool.ruff.lint.per-file-ignores]
 # Repositories are where the database driver belongs.

@@ -1,10 +1,10 @@
-"""The data-access rule: only repository modules touch MongoDB (AGENTS.md).
+"""The data-access rule: only repository modules access database drivers (AGENTS.md).
 
-App code reaches the database through the store and its repositories, never through pymongo or a raw
-`db` handle. This check reads every backend Python file under `personascore/` and counts the places that
+App code reaches the database through the store and its repositories, using domain operations instead of driver calls
+or a raw `db` handle. This check reads every backend Python file under `personascore/` and counts the places that
 break the rule:
 
-- importing `pymongo` (or `motor`);
+- importing a storage driver (`pymongo`, `motor`, `psycopg`, or `sqlite3`);
 - reading a `.db` attribute (`store.db["runs"]`, `self.db`);
 - subscripting a bare name `db` (`db["runs"]`);
 - calling `get_db()`.
@@ -34,14 +34,14 @@ REPOSITORY_MODULES = (
     "personascore/general/backend/events/hub.py",
 )
 # motor, the older async driver, is listed too so it cannot slip in as a way around the pymongo ban.
-DRIVER_PACKAGES = ("pymongo", "motor")
+DRIVER_PACKAGES = ("pymongo", "motor", "psycopg", "sqlite3")
 # The rule is about backend Python: frontend folders hold no Python, and the developer CLI is its own project.
 SKIP_DIRS = frozenset({"node_modules", ".venv", "__pycache__", "dist", "frontend", "developer_cli"})
 
 
 @dataclass(frozen=True)
 class Violation:
-    """One place where app code reaches MongoDB directly."""
+    """One place where app code reaches a database directly."""
 
     path: str
     line: int
@@ -62,7 +62,7 @@ class Problem:
 
 
 def _exempt(rel: str) -> bool:
-    """Whether a file may touch MongoDB directly.
+    """Whether a file may access the database directly.
 
     Repository modules may, and so may tests and their helpers, which set up and inspect databases.
     """
@@ -74,7 +74,7 @@ def _exempt(rel: str) -> bool:
 
 
 def _driver(module: str | None) -> bool:
-    """Whether a dotted module name is (inside) one of the MongoDB driver packages."""
+    """Whether a dotted module name is (inside) one of the database driver packages."""
     return module is not None and module.split(".")[0] in DRIVER_PACKAGES
 
 
