@@ -29,7 +29,7 @@ from personascore.scorecards.backend.grading import (
 # relevance counts three times as much as proof.
 CARD = scorecard(criteria=[criterion("relevance", 3), criterion("proof", 1)])
 PDF = b"%PDF-1.7 fake"
-SETTINGS = Settings(grade_repeats=2)
+SETTINGS = Settings(grade_repeats=2, grading_criteria_per_call=len(CARD.criteria))
 
 
 def _grade(relevance: int, proof: int, *, page: int = 1, note: str = "") -> Grade:
@@ -192,3 +192,27 @@ async def test_eight_valid_scores_cannot_replace_one_permanently_invalid_slot():
     with pytest.raises(GradingFailedError, match=r"gemini-3\.1-flash-lite"):
         await grade(llm, SETTINGS.model_copy(update={"model_analysis": STANDARD_PANEL}), CARD, pdf=PDF, pages=1)
     assert len(seen) == 11
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("size", [1, 2])
+async def test_grading_groups_only_the_requested_criteria_and_preserves_the_weighted_grade(size: int):
+    card = CARD.model_copy(update={"criteria": [*CARD.criteria, criterion("price", 1)]})
+    findings = [
+        *_grade(80, 40).findings,
+        Finding(criterion="price", score=60, page=1, evidence="Price is shown.", improvement="Give the unit."),
+    ]
+    groups = [findings[start : start + size] for start in range(0, len(findings), size)]
+    llm, seen = replying(*(Grade(findings=group) for group in groups))
+    settings = Settings(grade_repeats=1) if size == 1 else Settings(grade_repeats=1, grading_criteria_per_call=size)
+    results, totals = await grade(llm, settings, card, pdf=PDF, pages=3)
+    assert [r.score for r in results] == [80, 40, 60]
+    assert totals == [68.0]
+    for messages, group in zip(seen, groups, strict=True):
+        request = messages[-1]
+        assert isinstance(request, ModelRequest)
+        (part,) = [p for p in request.parts if isinstance(p, UserPromptPart)]
+        assert isinstance(part.content, list)
+        assert isinstance(part.content[0], BinaryContent) and part.content[0].data == PDF
+        prompt = next(p for p in part.content if isinstance(p, str))
+        assert {f.criterion for f in findings if f'"{f.criterion}"' in prompt} == {f.criterion for f in group}

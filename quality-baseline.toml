@@ -14,7 +14,6 @@
 "personascore/personas/backend/research.py" = 1
 "personascore/personas/frontend/DirectoryScreen.tsx" = 1
 "personascore/personas/frontend/SharingScreen.tsx" = 1
-"personascore/scorecards/backend/grading.py" = 1
 "personascore/sites/backend/capture.py" = 1
 "personascore/sites/backend/egress.py" = 1
 "personascore/workspace/backend/analysis.py" = 1

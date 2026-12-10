@@ -53,6 +53,9 @@ class ScoreRun(ProjectDocument):
     model: str | None = Field(default=None, description="Pinned grading model for billed runs.")
     effort: ModelEffort | None = Field(default=None, description="Pinned grading effort.")
     repeats: int | None = Field(default=None, description="Quoted grading repeats.")
+    grading_criteria_per_call: int | None = Field(
+        default=None, ge=1, description="Pinned criteria per request. Older runs use the full scorecard per request."
+    )
     passing_score: Literal[50, 60] = Field(default=60, description="Passing mark pinned when the run starts.")
     scorecard_ids: list[ScorecardId] = Field(
         default_factory=list, description="Exact scorecard revisions in the order selected for this capture."

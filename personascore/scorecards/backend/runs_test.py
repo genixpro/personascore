@@ -63,10 +63,10 @@ from personascore.sites.backend.capture_testing import FakeCapturer, captured
 
 pytestmark = [pytest.mark.mongo, pytest.mark.component]
 
-SETTINGS = Settings()
+CRITERIA = [c.id for c in template_criteria(CardTemplate.first_impression)]
+SETTINGS = Settings(grading_criteria_per_call=len(CRITERIA))
 BATCHED = Settings(grading_batch_min_cards=1)
 """Settings under which every Standard run, however small, takes the provider-batch route."""
-CRITERIA = [c.id for c in template_criteria(CardTemplate.first_impression)]
 
 
 def _grade(score: int, *, page: int = 1) -> Grade:
@@ -335,8 +335,9 @@ async def test_the_queued_task_runs_the_job_under_a_lease(
         async def submit(self, requests):
             assert self.name not in rounds
             rounds[self.name] = list(requests.values())
-            grade = _grade(60).model_dump_json()
             for key in requests:
+                index = int(key.rsplit("-group-", 1)[1])
+                grade = Grade(findings=[_grade(60).findings[index]]).model_dump_json()
                 if self.name.startswith("gpt"):
                     response = {
                         "id": "resp_1",
@@ -393,13 +394,13 @@ async def test_the_queued_task_runs_the_job_under_a_lease(
     await score_run_task(ORG_ID, PROJECT_ID, run_id)
     _, done = await _job(store, run_id)
     assert done.state == JobState.done
-    assert {name: len(rows) for name, rows in rounds.items()} == dict.fromkeys(STANDARD_MODELS, 6)
+    assert {name: len(rows) for name, rows in rounds.items()} == dict.fromkeys(STANDARD_MODELS, 6 * len(CRITERIA))
     assert all("application/pdf" in body for rows in rounds.values() for body in rows)
     assert all('"$defs"' not in body and '"$ref"' not in body for body in rounds["gemini-3.1-flash-lite"])
     assert len(capturer.asked) == 1
     assert all(client.closed for client in clients)
     calls = await store.llm_calls.for_job(done.id)
-    assert len(calls) == 18
+    assert len(calls) == 18 * len(CRITERIA)
     assert all(call.org_id == ORG_ID and call.project_id == PROJECT_ID for call in calls)
     assert done.cost_usd == round(sum(call.cost_usd or 0 for call in calls), 4)
     # A task for a run that no longer exists is a no-op, not an error for the queue to retry for ever.
@@ -409,7 +410,7 @@ async def test_the_queued_task_runs_the_job_under_a_lease(
 @pytest.mark.parametrize(("tier", "expected"), [("standard", 7), ("premium", 2)])
 async def test_delivered_scoring_run_settles_the_selected_tier(store, project, files, tier, expected):
     """A complete job with a captured PDF and two accepted grades spends its quoted price."""
-    settings = Settings()
+    settings = SETTINGS
     await _two_cards(store)
     run, _ = await start_run(store, settings, project, USER_ID, None, tier=tier, scorecard_ids=["card_1"])
     llm, _ = replying(*[_grade(60)] * (9 if tier == "standard" else 2), store=store)

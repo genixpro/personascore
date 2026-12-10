@@ -133,9 +133,9 @@ def _fake_grader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     from pypdf import PdfWriter
 
     from personascore.general.backend import terminal_cli, terminal_context
-    from personascore.general.backend.llm.llm_testing import replying
     from personascore.ontology.backend.enums import CardTemplate
-    from personascore.scorecards.backend.grading import Finding, Grade
+    from personascore.scorecards.backend.grading import Finding
+    from personascore.scorecards.backend.grading_testing import replying_with_findings
     from personascore.scorecards.backend.templates import template_criteria
 
     findings = [
@@ -144,7 +144,7 @@ def _fake_grader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ]
 
     def scripted(*_args, **_kwargs):
-        return replying(*[Grade(findings=findings)] * 5)[0]
+        return replying_with_findings(findings)
 
     monkeypatch.setattr(terminal_cli, "LlmRun", scripted)
     monkeypatch.setattr(terminal_context, "LlmRun", scripted)

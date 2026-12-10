@@ -346,7 +346,6 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
 
     from personascore.general.backend.api.client_testing import TEST_USER
     from personascore.general.backend.config import Settings
-    from personascore.general.backend.llm.llm_testing import replying
     from personascore.general.backend.store.references import target
     from personascore.general.backend.store.store_testing import scorecard
     from personascore.ontology.backend.enums import CardTemplate
@@ -355,7 +354,8 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
     from personascore.personas.backend import research
     from personascore.personas.backend.research_testing import LINK, answer, locate, provider_response, researching
     from personascore.scorecards.backend import runs
-    from personascore.scorecards.backend.grading import Finding, Grade
+    from personascore.scorecards.backend.grading import Finding
+    from personascore.scorecards.backend.grading_testing import replying_with_findings
     from personascore.scorecards.backend.templates import template_criteria
     from personascore.sites.backend.capture_testing import FAKE_PDF, FakeCapturer
 
@@ -456,13 +456,11 @@ async def test_agent_can_research_then_score_with_one_reservation_per_submission
         assert await call("start_website_score", **{**args, "project_id": scope.project_id}) == run
         assert len(queue.tasks) == task_count
         assert await store.wallet.history(scope.org) == reservations
-        grade = Grade(
-            findings=[
-                Finding(criterion=c.id, score=72, page=1, evidence="Product screenshot.", improvement="Add a caption.")
-                for c in template_criteria(CardTemplate.first_impression)
-            ]
-        )
-        grader, _ = replying(*[grade] * 18, store=store)
+        findings = [
+            Finding(criterion=c.id, score=72, page=1, evidence="Product screenshot.", improvement="Add a caption.")
+            for c in template_criteria(CardTemplate.first_impression)
+        ]
+        grader = replying_with_findings(findings, store=store)
         internal_run = await target(store, scope, SidKind.run, run["id"])
         assert internal_run is not None
         await runs.execute_run(runs.Workbench(store, files, grader, FakeCapturer(), Settings()), scope, internal_run)

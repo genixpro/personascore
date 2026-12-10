@@ -29,7 +29,7 @@ async def test_pdf_scoring_preserves_the_grade_and_evidence_digest():
             for c in criteria
         ]
     )
-    llm, _ = replying(answer)
+    llm, _ = replying(*(Grade(findings=[finding]) for finding in answer.findings))
     try:
         result = await grade_document(
             llm,

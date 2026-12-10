@@ -129,6 +129,9 @@ class Settings(BaseSettings):
         "hours. Kept low enough that an on-demand run finishes well inside the job time limit (work/jobs.py).",
     )
     grading_batch_region: str = Field(default="us-east5", description="Regional Vertex partner-model Batch endpoint.")
+    grading_criteria_per_call: int = Field(
+        default=1, ge=1, description="Maximum number of scorecard criteria judged in one model request."
+    )
     grading_batch_bucket: str | None = Field(
         default=None, description="Private Vertex Batch bucket for local work; defaults to the project's artifacts bucket."
     )

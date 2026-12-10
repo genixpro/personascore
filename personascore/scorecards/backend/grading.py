@@ -1,5 +1,5 @@
 # pyright: strict
-"""Grading a captured page against a saved scorecard: one structured call per repeat, checked and summed by code.
+"""Grade a captured page in criterion groups and combine the checked groups into complete repeats.
 
 The model sees the saved rubric and the capture's PDF, and returns one finding per criterion: a score, the
 PDF page it rests on, what is there, and one improvement. It never does arithmetic and its answer is not trusted:
@@ -15,10 +15,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, BinaryContent, UsageLimits
+from pydantic_ai import Agent, BinaryContent, CachePoint, NativeOutput, UsageLimits, UserContent
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from personascore.general.backend.config import SAMPLES_PER_MODEL, STANDARD_MODELS, STANDARD_PANEL, Settings
@@ -69,6 +70,10 @@ class Grade(BaseModel):
 # below, so every attempt is a logged call of its own.
 agent: Agent[CallInfo, Grade] = Agent(
     name="grade_page", deps_type=CallInfo, output_type=Grade, instructions=INSTRUCTIONS, retries=0
+)
+# Vertex takes the instructions from the cache and disallows sending tools alongside a cache reference.
+cached_agent: Agent[CallInfo, Grade] = Agent(
+    name="grade_page", deps_type=CallInfo, output_type=NativeOutput(Grade), retries=0
 )
 
 
@@ -157,25 +162,48 @@ def is_noisy(card: CardContent, grades: list[Grade]) -> bool:
 
 
 async def _grade_once(
-    llm: LlmRun, settings: Settings, prompt: str, card: CardContent, *, pdf: bytes, pages: int
+    llm: LlmRun,
+    settings: Settings,
+    card: CardContent,
+    group: CardContent,
+    *,
+    pdf: bytes,
+    pages: int,
+    reference: str | None,
+    cached_content: str | None,
 ) -> Grade | None:
     """One grading call. Returns the checked grade, or None when the answer was unusable.
 
     An outage (ModelUnavailable) propagates: re-asking a model that is down only delays saying so.
     """
+    prompt = prompt_for(group)
+    if reference:
+        prompt += "\n\nScorecard reference: " + json.dumps(reference)
+    document = llm.grading_files.get(settings.model_analysis) or BinaryContent(data=pdf, media_type="application/pdf")
+    grouped = group is not card
+    # The varying rubric follows the reusable PDF. Older full-rubric rows keep their original request layout.
+    content: str | Sequence[UserContent]
+    if cached_content:
+        chosen_agent, content = cached_agent, prompt
+    elif grouped:
+        chosen_agent, content = agent, [document, CachePoint(), prompt]
+    else:
+        chosen_agent, content = agent, [prompt, document]
     try:
         result = await llm.run(
-            agent,
-            [
-                prompt,
-                llm.grading_files.get(settings.model_analysis) or BinaryContent(data=pdf, media_type="application/pdf"),
-            ],
+            chosen_agent,
+            content,
             purpose=f"grade {card.id}" if isinstance(card, Scorecard) else "grade local rubric",
             model=settings.model_analysis,
-            call=CallSettings(max_tokens=MAX_TOKENS, effort=settings.effort_analysis),
+            call=CallSettings(
+                max_tokens=MAX_TOKENS,
+                effort=settings.effort_analysis,
+                cache_document=grouped,
+                cached_content=cached_content,
+            ),
             limits=UsageLimits(request_limit=1),
         )
-        check_grade(card, result.output, pages)
+        check_grade(group, result.output, pages)
     except (GradeRejectedError, UnexpectedModelBehavior) as e:
         # Logged, not shown: the caller re-asks, and tells the user only if too few grades survive.
         log.warning("grade for %s rejected: %s", card.name, e)
@@ -194,22 +222,53 @@ async def grade(
 ) -> tuple[list[CriterionResult], list[float]]:
     """Grade the capture `settings.grade_repeats` times and return each criterion's result and the repeats' totals.
 
-    The first repeats run together. Unusable answers are re-asked, up to SPARE_ATTEMPTS in all; if a criterion's
-    repeats then disagree by more than NOISE_RANGE, one more repeat is run so the range shown rests on three
-    grades rather than two. Raises GradingFailedError if no usable grade came back.
+    Run grouped requests sequentially per online judge so the first request warms the PDF cache. Unusable answers
+    are re-asked and one extra repeat is available for noisy single-model scores.
     """
     wanted = settings.grade_repeats
-    prompt = prompt_for(card)
-    if reference:
-        prompt += "\n\nScorecard reference: " + json.dumps(reference)
+    size = settings.grading_criteria_per_call
+    groups = (
+        [card]
+        if size >= len(card.criteria)
+        else [card.model_copy(update={"criteria": card.criteria[i : i + size]}) for i in range(0, len(card.criteria), size)]
+    )
+    panel = settings.model_analysis == STANDARD_PANEL
+    models = STANDARD_MODELS if panel else (settings.model_analysis,)
+    # Cache only for grouped requests, where the same document will be read several times by a single judge.
+    caches = (
+        {model: await llm.grading_document_cache(model, pdf, INSTRUCTIONS) for model in models} if len(groups) > 1 else {}
+    )
+
+    async def ask(selected: Settings, group: CardContent) -> Grade | None:
+        return await _grade_once(
+            llm,
+            selected,
+            card,
+            group,
+            pdf=pdf,
+            pages=pages,
+            reference=reference,
+            cached_content=caches.get(selected.model_analysis),
+        )
+
+    # The panel requires all slots. Single-model scoring can still report the complete repeats that survived.
+    if panel:
+        return await _panel(settings, card, groups, ask, batched=llm.grading_batched)
 
     async def once() -> Grade | None:
-        return await _grade_once(llm, settings, prompt, card, pdf=pdf, pages=pages)
+        findings: list[Finding] = []
+        for group in groups:
+            checked = await ask(settings, group)
+            if checked is None:
+                return None
+            findings.extend(checked.findings)
+        return Grade(findings=findings)
 
-    if settings.model_analysis == STANDARD_PANEL:
-        return await _panel(llm, settings, prompt, card, pdf=pdf, pages=pages)
     # Existing premium and previously reserved runs still use their quoted repeat policy.
-    grades = [g for g in await asyncio.gather(*(once() for _ in range(wanted))) if g is not None]
+    first = (
+        [await once() for _ in range(wanted)] if len(groups) > 1 else await asyncio.gather(*(once() for _ in range(wanted)))
+    )
+    grades = [g for g in first if g is not None]
     spare = SPARE_ATTEMPTS
     while len(grades) < wanted and spare > 0:
         spare -= 1
@@ -218,6 +277,7 @@ async def grade(
             grades.append(again)
     if not grades:
         raise GradingFailedError("The grader's answers could not be used. Try the run again.")
+    # The noise check compares whole repeats, including when each repeat came from several requests.
     if len(grades) >= 2 and len(grades) == wanted and is_noisy(card, grades):
         extra = await once()
         if extra is not None:
@@ -226,17 +286,23 @@ async def grade(
 
 
 async def _panel(
-    llm: LlmRun, settings: Settings, prompt: str, card: CardContent, *, pdf: bytes, pages: int
+    settings: Settings,
+    card: CardContent,
+    groups: list[CardContent],
+    ask: Callable[[Settings, CardContent], Awaitable[Grade | None]],
+    *,
+    batched: bool,
 ) -> tuple[list[CriterionResult], list[float]]:
     """Fill exactly three slots per judge. A rejected slot can only be replaced by the same judge."""
     card_id = card.id if isinstance(card, Scorecard) else "local"
 
-    async def sample(model: str, slot: int) -> Grade:
-        selected = settings.model_copy(update={"model_analysis": model})
+    async def group_sample(selected: Settings, slot: int, index: int, group: CardContent) -> Grade:
+        model = selected.model_analysis
+        group_suffix = f"-group-{index}" if len(groups) > 1 else ""
         for attempt in range(1 + SPARE_ATTEMPTS):
-            token = batch_row_id.set(f"{card_id}-{model}-{slot}-{attempt}")
+            token = batch_row_id.set(f"{card_id}-{model}-{slot}-{attempt}{group_suffix}")
             try:
-                checked = await _grade_once(llm, selected, prompt, card, pdf=pdf, pages=pages)
+                checked = await ask(selected, group)
             finally:
                 batch_row_id.reset(token)
             # Only a validated PDF grade can fill this slot.
@@ -244,15 +310,32 @@ async def _panel(
                 return checked
         raise GradingFailedError(f"{model} could not return a complete scorecard.")
 
-    # Gather every sibling before suspending the worker so all outstanding requests enter the batch.
-    slots = await asyncio.gather(
-        *(sample(model, i) for model in STANDARD_MODELS for i in range(SAMPLES_PER_MODEL)), return_exceptions=True
-    )
-    grades: list[Grade] = []
-    for slot in slots:
-        if isinstance(slot, BaseException):
-            raise slot
-        grades.append(slot)
+    async def sample(selected: Settings, slot: int) -> Grade:
+        # Collect a provider batch in one round so the worker never waits once per group.
+        if batched:
+            parts = await _gather_grades(*(group_sample(selected, slot, index, group) for index, group in enumerate(groups)))
+        else:
+            parts = [await group_sample(selected, slot, index, group) for index, group in enumerate(groups)]
+        return Grade(findings=[finding for part in parts for finding in part.findings])
+
+    async def judge(model: str) -> list[Grade]:
+        selected = settings.model_copy(update={"model_analysis": model})
+        if batched or len(groups) == 1:
+            return await _gather_grades(*(sample(selected, slot) for slot in range(SAMPLES_PER_MODEL)))
+        return [await sample(selected, slot) for slot in range(SAMPLES_PER_MODEL)]
+
+    # Judges have separate caches. Run them concurrently and retain their configured order when combining results.
+    grades = [grade for samples in await _gather_grades(*(judge(model) for model in STANDARD_MODELS)) for grade in samples]
     criteria, _ = summarise(card, grades)
     # Retain precision until the final nine-way mean is rounded for display.
     return criteria, [weighted_total(card, grade) for grade in grades]
+
+
+async def _gather_grades[T](*requests: Awaitable[T]) -> list[T]:
+    """Collect all outstanding batch rows before propagating a pending or failed result."""
+    values: list[T] = []
+    for result in await asyncio.gather(*requests, return_exceptions=True):
+        if isinstance(result, BaseException):
+            raise result
+        values.append(result)
+    return values

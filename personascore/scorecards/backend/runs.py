@@ -135,6 +135,7 @@ async def start_run(
         model=quote.model,
         effort=quote.effort,
         repeats=quote.repeats,
+        grading_criteria_per_call=settings.grading_criteria_per_call,
         passing_score=50 if all(card.calibration is not None for card in cards) else 60,
         scorecard_ids=[card.id for card in cards],
         cards=[RunCard(card_id=card.id, lineage=card.lineage, name=card.name, version=card.version) for card in cards],
@@ -271,6 +272,7 @@ async def _evaluate(
 ) -> Evaluation:
     """Grade one pinned card against the shared capture and record success or failure."""
     store, settings = bench.store, bench.settings
+    settings = settings.model_copy(update={"grading_criteria_per_call": run.grading_criteria_per_call or len(card.criteria)})
     if run.model:
         settings = settings.model_copy(
             update={"model_analysis": run.model, "effort_analysis": run.effort, "grade_repeats": run.repeats}

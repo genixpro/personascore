@@ -14,13 +14,14 @@ from personascore.conftest import PROJECT_ID
 from personascore.general.backend import work
 from personascore.general.backend.api.client_testing import OTHER_USER, api_client
 from personascore.general.backend.config import Settings
-from personascore.general.backend.llm.llm_testing import replying
+from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import LocalFileStore, Store
 from personascore.general.backend.store.jobs import JobPatch
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.store_testing import SCOPE, persona, scorecard
 from personascore.ontology.backend.enums import CardTemplate, JobState
-from personascore.scorecards.backend.grading import Finding, Grade
+from personascore.scorecards.backend.grading import Finding
+from personascore.scorecards.backend.grading_testing import replying_with_findings
 from personascore.scorecards.backend.runs import TASK, Workbench, execute_run
 from personascore.scorecards.backend.templates import ensure_card, template_criteria
 from personascore.sites.backend.capture_testing import FakeCapturer
@@ -31,12 +32,11 @@ URL = f"/api/projects/{PROJECT_ID}/score-runs"
 CRITERIA = [c.id for c in template_criteria(CardTemplate.first_impression)]
 
 
-def _grade(score: int) -> Grade:
-    return Grade(
-        findings=[
-            Finding(criterion=c, score=score, page=2, evidence=f"Seen for {c}.", improvement=f"Improve {c}.")
-            for c in CRITERIA
-        ]
+def _grader(store: Store, scores: tuple[int, int, int]) -> LlmRun:
+    return replying_with_findings(
+        [Finding(criterion=c, score=0, page=2, evidence=f"Seen for {c}.", improvement=f"Improve {c}.") for c in CRITERIA],
+        store=store,
+        scores_by_slot=scores,
     )
 
 
@@ -58,7 +58,7 @@ async def test_a_run_is_started_listed_and_shows_its_results_once_the_job_has_ru
         waiting = (await client.get(f"{URL}/{run['id']}")).json()
         assert (waiting["capture"], waiting["evaluations"]) == (None, [])
 
-        llm, _ = replying(*[_grade(64), _grade(67), _grade(70)] * 3, store=store)
+        llm = _grader(store, (64, 67, 70))
         await execute_run(Workbench(store, files, llm, FakeCapturer(), Settings()), SCOPE, run["id"])
         done = (await client.get(f"{URL}/{run['id']}")).json()
 
@@ -163,7 +163,7 @@ async def test_renamed_scorecards_preserve_the_graded_version_and_pin_the_next_r
             assert saved.status_code == 201, saved.text
             current = saved.json()
             run = (await client.post(URL, json={"scorecard_ids": [current["id"]]})).json()
-            llm, _ = replying(*[_grade(60)] * 9, store=store)
+            llm = _grader(store, (60, 60, 60))
             await execute_run(Workbench(store, files, llm, FakeCapturer(), Settings()), SCOPE, run["id"])
             result = (await client.get(f"{URL}/{run['id']}")).json()["evaluations"][0]
             assert result["card_id"] == current["id"]

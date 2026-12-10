@@ -17,11 +17,15 @@ stored. Tests replace the model (llm_testing.py) and can never reach Vertex: con
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import pydantic_ai
+from google.genai.errors import APIError
+from google.genai.types import Content, CreateCachedContentConfig, Part
 from pydantic_ai import Agent, AgentRunResult, ModelSettings, UploadedFile, UsageLimits, UserContent
 from pydantic_ai.capabilities import RetryOnModelErrors
 from pydantic_ai.embeddings.google import GoogleEmbeddingModel, GoogleEmbeddingSettings
@@ -52,6 +56,7 @@ DepsT = TypeVar("DepsT", bound="CallInfo")
 # How many times one request is tried before it counts as an outage. Five, as before the move to Pydantic AI (the
 # Anthropic SDK's `max_retries=4` was one try and four retries); pydantic-ai waits 1 s, then 2, 4 and 8 s between them.
 ATTEMPTS = 5
+log = logging.getLogger(__name__)
 
 
 __all__ = ["ATTEMPTS", "CallInfo", "CallSettings", "LlmRun"]
@@ -70,6 +75,8 @@ class CallSettings:
     cache_instructions: bool = False
     cache_tool_definitions: bool = False
     cache_messages: bool = False
+    cache_document: bool = False
+    cached_content: str | None = None
 
     def for_model(self, model: Model) -> ModelSettings:
         """The provider settings for `model`; a test model gets only the output limit."""
@@ -79,7 +86,12 @@ class CallSettings:
         if isinstance(model, WrapperModel):
             model = model.wrapped
         if model.model_name == "gpt-6-luna":
-            return ModelSettings(max_tokens=self.max_tokens, thinking="medium")
+            from pydantic_ai.models.openai import OpenAIResponsesModelSettings  # noqa: PLC0415
+
+            openai = OpenAIResponsesModelSettings(max_tokens=self.max_tokens, thinking="medium")
+            if self.cache_document:
+                openai["openai_prompt_cache_options"] = {"mode": "explicit"}
+            return openai
         if isinstance(model, AnthropicModel):
             claude = AnthropicModelSettings(max_tokens=self.max_tokens, anthropic_effort=self.effort)
             # Set only when asked, so a call that caches nothing sends exactly what it did before caching existed.
@@ -93,7 +105,10 @@ class CallSettings:
         if isinstance(model, GoogleModel):
             # Gemini's thinking levels stop at "high"; Claude's two levels above it map onto it.
             level = "high" if self.effort in ("xhigh", "max") else self.effort
-            return GoogleModelSettings(max_tokens=self.max_tokens, thinking=level)
+            google = GoogleModelSettings(max_tokens=self.max_tokens, thinking=level)
+            if self.cached_content:
+                google["google_cached_content"] = self.cached_content
+            return google
         return ModelSettings(max_tokens=self.max_tokens)
 
 
@@ -125,6 +140,8 @@ class LlmRun:
         self._fixed_model = model  # a test double used for every agent, whatever model name it asks for
         self._models: dict[str, Model] = {}
         self.grading_files: dict[str, UploadedFile] = {}
+        self.grading_batched = False
+        self._grading_caches: dict[tuple[str, bytes, str], str | None] = {}
         self._embedding_provider = None
         self._embedding_model: GoogleEmbeddingModel | None = None
         self._retry = retry or RetryOnModelErrors(max_attempts=ATTEMPTS)
@@ -171,7 +188,34 @@ class LlmRun:
 
         batch = GradingBatchModel(self.model(name), results)
         self._models[name] = batch
+        self.grading_batched = True
         return batch
+
+    async def grading_document_cache(self, name: str, pdf: bytes, instructions: str) -> str | None:
+        """Reuse a run's managed Vertex cache across cards. Batch and smaller captures use implicit caching."""
+        if self.grading_batched or not is_gemini(name):
+            return None
+        model = self.model(name)
+        if not isinstance(model, GoogleModel):
+            return None
+        key = (name, sha256(pdf).digest(), instructions)
+        if key not in self._grading_caches:
+            try:
+                cache = await model.client.aio.caches.create(
+                    model=name,
+                    config=CreateCachedContentConfig(
+                        contents=[Content(role="user", parts=[Part.from_bytes(data=pdf, mime_type="application/pdf")])],
+                        system_instruction=instructions,
+                        ttl="1200s",
+                    ),
+                )
+            except APIError as exc:
+                # Cache eligibility and availability affect price, not whether the document can be judged.
+                log.info("Managed grading cache unavailable for %s (status %s)", name, exc.code)
+                self._grading_caches[key] = None
+            else:
+                self._grading_caches[key] = cache.name
+        return self._grading_caches[key]
 
     async def run(
         self,
@@ -265,6 +309,16 @@ class LlmRun:
 
     async def aclose(self) -> None:
         """Close the Vertex client's connections, on the loop that opened them."""
+        # Delete managed caches before closing clients so storage charges stop with the run.
+        for (name, _, _), cache in self._grading_caches.items():
+            model = self._models.get(name)
+            if cache and isinstance(model, GoogleModel):
+                try:
+                    await model.client.aio.caches.delete(name=cache)
+                except APIError as exc:
+                    log.info("Managed grading cache for %s will expire (status %s)", name, exc.code)
+        self._grading_caches.clear()
+        # The SDK clients are owned by this run and must close on the loop that first used them.
         if self._openai is not None:
             await self._openai.close()
         if self._vertex is not None:

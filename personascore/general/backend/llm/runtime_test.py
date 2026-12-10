@@ -5,13 +5,18 @@ Agents get their model from the run, outages surface as `ModelUnavailable`, and 
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
+from google.genai.errors import ClientError
+from google.genai.types import CachedContent
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRequestRejectedError, NativeOutput, models
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
 
 from personascore.general.backend.config import Settings
+from personascore.general.backend.llm import runtime
 from personascore.general.backend.llm.errors import ModelUnavailable
 from personascore.general.backend.llm.gemini import gemini_model
 from personascore.general.backend.llm.llm_testing import FakeVertex, message, replying, unreachable
@@ -122,3 +127,31 @@ def test_a_gemini_model_name_selects_gemini_and_a_claude_name_selects_claude(mon
     monkeypatch.setattr(llm.settings, "vertex_access_token", "test-token")
     assert isinstance(llm.model("gemini-3.8-flash"), GoogleModel)
     assert isinstance(llm.model("claude-opus-5-5"), AnthropicModel)
+
+
+async def test_grading_cache_reuses_the_pdf_and_falls_back_for_an_ineligible_capture(monkeypatch):
+    name = "gemini-3.1-flash-lite"
+    model = gemini_model(name, Settings(gcp_project="test-project", vertex_access_token="test-token"))
+    caches = model.client.aio.caches
+    create = AsyncMock(
+        side_effect=[
+            CachedContent(name="projects/test-project/locations/global/cachedContents/pdf"),
+            ClientError(400, {"error": {"message": "Capture below minimum cache size"}}),
+        ]
+    )
+    delete = AsyncMock()
+    monkeypatch.setattr(caches, "create", create)
+    monkeypatch.setattr(caches, "delete", delete)
+    monkeypatch.setattr(runtime, "gemini_model", lambda *_: model)
+    llm = LlmRun()
+    cache = await llm.grading_document_cache(name, b"capture", "Grade the capture.")
+    assert await llm.grading_document_cache(name, b"capture", "Grade the capture.") == cache
+    assert (
+        CallSettings(max_tokens=100, effort="medium", cached_content=cache).for_model(model).get("google_cached_content")
+        == cache
+    )
+    assert await llm.grading_document_cache(name, b"shorter", "Grade the capture.") is None
+    assert await llm.grading_document_cache(name, b"shorter", "Grade the capture.") is None
+    assert create.await_count == 2
+    await llm.aclose()
+    delete.assert_awaited_once_with(name=cache)

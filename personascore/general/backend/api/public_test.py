@@ -148,7 +148,6 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
     """One customer integration follows job links and gets grounded findings and graded evidence."""
     from uuid import uuid4
 
-    from personascore.general.backend.llm.llm_testing import replying
     from personascore.general.backend.store.references import target
     from personascore.general.backend.store.store_testing import scorecard
     from personascore.ontology.backend.enums import CardTemplate
@@ -157,7 +156,8 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
     from personascore.personas.backend import research
     from personascore.personas.backend.research_testing import LINK, answer, locate, provider_response, researching
     from personascore.scorecards.backend import runs
-    from personascore.scorecards.backend.grading import Finding, Grade
+    from personascore.scorecards.backend.grading import Finding
+    from personascore.scorecards.backend.grading_testing import replying_with_findings
     from personascore.scorecards.backend.templates import template_criteria
     from personascore.sites.backend.capture_testing import FakeCapturer
 
@@ -221,13 +221,11 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
         selection = {"scorecard_ids": [choice["id"]]}
         score_quote = await post(path + "/quotes", {"action": "score", "subject": "https://example.com", **selection})
         run = await post(path + "/score-runs", {"url": "https://example.com", "quote_id": score_quote["id"], **selection})
-        grade = Grade(
-            findings=[
-                Finding(criterion=c.id, score=72, page=1, evidence="Product screenshot.", improvement="Add a caption.")
-                for c in template_criteria(CardTemplate.first_impression)
-            ]
-        )
-        grader, _ = replying(*[grade] * 9, store=store)
+        findings = [
+            Finding(criterion=c.id, score=72, page=1, evidence="Product screenshot.", improvement="Add a caption.")
+            for c in template_criteria(CardTemplate.first_impression)
+        ]
+        grader = replying_with_findings(findings, store=store)
         internal_run = await target(store, scope, SidKind.run, run["id"])
         assert internal_run is not None
         await runs.execute_run(
