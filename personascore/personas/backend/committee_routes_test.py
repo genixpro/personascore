@@ -14,14 +14,14 @@ from personascore.general.backend.store.store_testing import SCOPE, committee, p
 from personascore.personas.backend.committees import MAX_COMMITTEES
 from personascore.personas.backend.editorial import seed_directory
 
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
 URL = f"/api/projects/{PROJECT_ID}/committees"
 
 
 def _body(**fields: Any) -> dict[str, Any]:
     """A two-member committee weighting the product head above the finance lead."""
-    members = [{"persona_id": "per_1", "weight": 3}, {"persona_id": "per_2", "weight": 1}]
+    members = [{"persona_id": "per_1", "authoring_weight": 3}, {"persona_id": "per_2", "authoring_weight": 1}]
     return {"name": " Procurement ", "description": "Who signs off a purchase.", "members": members} | fields
 
 
@@ -40,16 +40,18 @@ async def test_a_committee_can_be_saved_listed_edited_and_removed(
         assert created.status_code == 201, created.text
         body = created.json()
         assert (body["name"], body["description"]) == ("Procurement", "Who signs off a purchase.")
-        assert [(m["persona_id"], m["name"], m["weight"]) for m in body["members"]] == [
+        assert [(m["persona_id"], m["name"], m["authoring_weight"]) for m in body["members"]] == [
             ("per_1", "Head of Product", 3),
             ("per_2", "Finance lead", 1),
         ]
         assert (await client.get(URL)).json() == [body]
         assert (await client.get(f"{URL}/{body['id']}")).json() == body
 
-        edited = await client.patch(f"{URL}/{body['id']}", json={"members": [{"persona_id": "per_2", "weight": 4}]})
+        edited = await client.patch(
+            f"{URL}/{body['id']}", json={"members": [{"persona_id": "per_2", "authoring_weight": 4}]}
+        )
         assert edited.status_code == 200, edited.text
-        assert (edited.json()["name"], [m["weight"] for m in edited.json()["members"]]) == ("Procurement", [4])
+        assert (edited.json()["name"], [m["authoring_weight"] for m in edited.json()["members"]]) == ("Procurement", [4])
 
         assert (await client.delete(f"{URL}/{body['id']}")).status_code == 204
         assert (await client.get(f"{URL}/{body['id']}")).status_code == 404
@@ -65,14 +67,14 @@ async def test_a_committee_needs_a_name_and_at_least_one_persona_of_this_project
         for broken in (
             {"name": "  "},
             {"members": []},
-            {"members": [{"persona_id": "per_1", "weight": 2}, {"persona_id": "per_1", "weight": 1}]},
-            {"members": [{"persona_id": "per_1", "weight": 5}]},
-            {"members": [{"persona_id": "per_elsewhere", "weight": 2}]},
+            {"members": [{"persona_id": "per_1", "authoring_weight": 2}, {"persona_id": "per_1", "authoring_weight": 1}]},
+            {"members": [{"persona_id": "per_1", "authoring_weight": 5}]},
+            {"members": [{"persona_id": "per_elsewhere", "authoring_weight": 2}]},
             {"colour": "teal"},
         ):
             assert (await client.post(URL, json=_body(**broken))).status_code == 422, broken
         created = (await client.post(URL, json=_body())).json()
-        stranger = {"members": [{"persona_id": "per_elsewhere", "weight": 2}]}
+        stranger = {"members": [{"persona_id": "per_elsewhere", "authoring_weight": 2}]}
         assert (await client.patch(f"{URL}/{created['id']}", json=stranger)).status_code == 422
         assert (await client.patch(f"{URL}/{created['id']}", json={"members": []})).status_code == 422
     assert len(await store.committees.list(SCOPE)) == 1
@@ -113,8 +115,8 @@ async def test_another_organization_cannot_see_save_edit_or_remove_the_project_s
 async def test_a_committee_of_another_project_cannot_be_reached_through_this_one(
     store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
 ):
-    sibling = Project(id="proj_sibling", org_id=project.org_id, name="Sibling", created_by=project.created_by)
-    await store.projects.insert(sibling.scope.org, sibling)
+    sibling = Project(id="proj_sibling", workspace_id=project.workspace_id, name="Sibling", created_by=project.created_by)
+    await store.projects.insert(sibling.scope.workspace, sibling)
     await store.committees.insert(sibling.scope, committee(project_id="proj_sibling"))
     async with api_client(store, monkeypatch) as client:
         assert (await client.get(f"{URL}/com_1")).status_code == 404
@@ -137,7 +139,7 @@ async def test_removing_a_persona_takes_it_off_its_committees(
 async def test_an_edit_cannot_seat_a_persona_twice(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch):
     await _two_personas(store)
     await store.committees.insert(SCOPE, committee())
-    twice = {"members": [{"persona_id": "per_1", "weight": 2}, {"persona_id": "per_1", "weight": 1}]}
+    twice = {"members": [{"persona_id": "per_1", "authoring_weight": 2}, {"persona_id": "per_1", "authoring_weight": 1}]}
     async with api_client(store, monkeypatch) as client:
         assert (await client.patch(f"{URL}/com_1", json=twice)).status_code == 422
         assert (await client.patch(f"{URL}/com_missing", json={"name": "Nobody"})).status_code == 404
@@ -159,19 +161,19 @@ async def test_shared_members_use_the_approved_listing_without_creating_a_projec
             URL,
             json=_body(
                 members=[
-                    {"persona_id": "per_1", "weight": 3},
-                    {"persona_ref": shared, "weight": 4},
+                    {"persona_id": "per_1", "authoring_weight": 3},
+                    {"persona_ref": shared, "authoring_weight": 4},
                 ]
             ),
         )
         assert result.status_code == 201, result.text
         result = result.json()
         member = result["members"][1]
-        assert (member["persona_ref"], member["name"], member["weight"]) == (shared, listing.published.name, 4)
+        assert (member["persona_ref"], member["name"], member["authoring_weight"]) == (shared, listing.published.name, 4)
         assert await store.personas.count(SCOPE) == 2
         assert await store.research.count(SCOPE) == 0
 
-        assert await store.directory.decide(listing.id, listing.published.version, "withdraw", "")
+        assert await store.directory.decide(listing.id, listing.published.snapshot_version, "withdraw", "")
         saved = (await client.get(f"{URL}/{result['id']}")).json()
         assert saved["members"][1]["persona_ref"] == shared
         assert saved["members"][1]["available"] is False

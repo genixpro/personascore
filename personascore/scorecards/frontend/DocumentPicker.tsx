@@ -4,7 +4,7 @@ import { api, errorMessage } from "@/general/frontend/backend_api/client";
 import { IconButton } from "@/general/frontend/ui/controls/IconButton";
 import { FileDrop } from "@/general/frontend/ui/forms/DropZone";
 import { Text } from "@/general/frontend/ui/layout/Text";
-import { OpenCaptureButton, useCapturePdf } from "./capturePdf";
+import { OpenEvidenceButton, useEvidencePdf } from "./evidencePdf";
 import { uploadDocument } from "./documentTransfer";
 import "./DocumentPicker.css";
 
@@ -37,7 +37,7 @@ export function DocumentPicker({ project, initial, reservation, onReady }: Props
   useEffect(() => {
     onReady(ready);
   }, [ready, onReady]);
-  const pdf = useCapturePdf(project, ready);
+  const pdf = useEvidencePdf(project, status.data?.evidence_id ?? null);
   const [cover, setCover] = useState("");
   useEffect(() => {
     if (!ready) return;
@@ -81,7 +81,7 @@ export function DocumentPicker({ project, initial, reservation, onReady }: Props
     controller.current = current;
     try {
       const result = await uploadDocument(project, file, current.signal, setPercent, reservation);
-      if (!current.signal.aborted) setId(result.id);
+      if (!current.signal.aborted) setId(result.document_id);
       // An aborted upload belongs to a selection that has already been replaced.
     } catch (reason) {
       if (!current.signal.aborted) setError(errorMessage(reason));
@@ -121,7 +121,7 @@ export function DocumentPicker({ project, initial, reservation, onReady }: Props
           ) : (
             <Text role="status">
               {ready
-                ? `${status.data?.pages} ${status.data?.pages === 1 ? "page" : "pages"} ready`
+                ? `${status.data?.page_count} ${status.data?.page_count === 1 ? "page" : "pages"} ready`
                 : status.data?.state === "waiting"
                   ? "Waiting for your file"
                   : id || percent === 100
@@ -129,7 +129,7 @@ export function DocumentPicker({ project, initial, reservation, onReady }: Props
                     : `Uploading · ${percent}%`}
             </Text>
           )}
-          {ready && <OpenCaptureButton label="Preview scored PDF" pdf={pdf} page={1} />}
+          {ready && <OpenEvidenceButton label="Preview scored PDF" pdf={pdf} page={1} />}
           <IconButton glyph="close" label={ready || problem ? "Remove" : "Cancel"} onPress={reset} />
         </div>
       )}

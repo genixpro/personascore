@@ -6,13 +6,13 @@ import { onTestFinished, vi } from "vitest";
 import type {
   CardDetail,
   CardListing,
-  CaptureOut,
+  ScoringEvidenceOut,
   CriterionResultOut,
-  ScoredEvaluationOut,
+  ScorecardEvaluationOut,
   JobOut,
   RunCardOut,
-  ScorecardRunDetailOut,
-  ScorecardRunOut,
+  ScoreRunDetailOut,
+  ScoreRunOut,
 } from "@/general/frontend/backend_api/types";
 
 /** A finished job that cost three cents; override `state`, `stage`, `done` and `error` for the other states. */
@@ -34,11 +34,11 @@ export function job(overrides: Partial<JobOut> = {}): JobOut {
 /** A pinned card with a completed result. */
 export function runCard(overrides: Partial<RunCardOut> = {}): RunCardOut {
   return {
-    card_id: "card_1",
+    scorecard_revision_id: "card_1",
     url_segment: null,
-    lineage: "scl_1",
+    scorecard_id: "scl_1",
     name: "Pricing page",
-    version: 1,
+    revision_number: 1,
     evaluation_id: "eval_1",
     score: 62.4,
     low: 57.6,
@@ -52,7 +52,7 @@ export function runCard(overrides: Partial<RunCardOut> = {}): RunCardOut {
 export function criterion(overrides: Partial<CriterionResultOut> = {}): CriterionResultOut {
   return {
     criterion_id: "relevance",
-    question: "Does this page speak to someone in my role, at a company like mine?",
+    criterion_title: "Does this page speak to someone in my role, at a company like mine?",
     weight: 25,
     score: 70,
     low: 65,
@@ -67,20 +67,21 @@ export function criterion(overrides: Partial<CriterionResultOut> = {}): Criterio
 /**
  * A standalone evaluation with two criteria and evidence from the capture.
  */
-export function evaluation(overrides: Partial<ScoredEvaluationOut> = {}): ScoredEvaluationOut {
+export function evaluation(overrides: Partial<ScorecardEvaluationOut> = {}): ScorecardEvaluationOut {
   return {
     id: "eval_1",
-    card_id: "card_1",
+    scorecard_revision_id: "card_1",
     model: "test-model",
-    total: 64.5,
+    score: 64.5,
+    sample_scores: [60, 64.5, 69],
     low: 60,
     high: 69,
     repeats: 3,
-    criteria: [
+    criterion_results: [
       criterion(),
       criterion({
         criterion_id: "next_step",
-        question: "Is the next step proportionate to a first visit?",
+        criterion_title: "Is the next step proportionate to a first visit?",
         weight: 10,
         score: 40.4,
         low: 35,
@@ -96,32 +97,35 @@ export function evaluation(overrides: Partial<ScoredEvaluationOut> = {}): Scored
 }
 
 /** A capture that worked: three frames of the project's website, none left out. */
-export function capture(overrides: Partial<CaptureOut> = {}): CaptureOut {
+export function capture(overrides: Partial<ScoringEvidenceOut> = {}): ScoringEvidenceOut {
   return {
-    id: "cap_1",
-    url: "https://acme.example",
-    final_url: "https://www.acme.example/",
-    viewport: "desktop",
+    id: "evd_1",
+    document_id: null,
+    web_capture: {
+      url: "https://acme.example",
+      final_url: "https://www.acme.example/",
+      viewport: "desktop",
+      frames_skipped: 0,
+    },
     outcome: "ok",
     detail: null,
-    frames: 3,
-    frames_skipped: 0,
+    page_count: 3,
+    pdf_sha256: null,
     created_at: "2026-03-07T09:00:20Z",
     ...overrides,
   };
 }
 
 /** A finished run of `proj_1`'s website as the list shows it; override `job` and `panel` for the other states. */
-export function scoreRun(overrides: Partial<ScorecardRunOut> = {}): ScorecardRunOut {
+export function scoreRun(overrides: Partial<ScoreRunOut> = {}): ScoreRunOut {
   return {
-    tier: "standard",
+    judge_id: "standard",
     passing_score: 60,
     id: "run_1",
     project_id: "proj_1",
-    url: "https://acme.example",
-    viewport: "desktop",
-    scorecard_ids: ["card_1"],
-    cards: [runCard()],
+    scoring_input: { kind: "web", url: "https://acme.example", viewport: "desktop" },
+    scorecard_revision_ids: ["card_1"],
+    evaluation_summaries: [runCard()],
     created_at: "2026-03-07T09:00:00Z",
     job: job(),
     ...overrides,
@@ -129,8 +133,8 @@ export function scoreRun(overrides: Partial<ScorecardRunOut> = {}): ScorecardRun
 }
 
 /** The same finished run as its own screen loads it: with its capture and one evaluation. */
-export function scoreRunDetail(overrides: Partial<ScorecardRunDetailOut> = {}): ScorecardRunDetailOut {
-  return { ...scoreRun(), capture: capture(), evaluations: [evaluation()], ...overrides };
+export function scoreRunDetail(overrides: Partial<ScoreRunDetailOut> = {}): ScoreRunDetailOut {
+  return { ...scoreRun(), evidence: capture(), evaluations: [evaluation()], ...overrides };
 }
 
 /**
@@ -168,17 +172,19 @@ export const AVATAR = "data:image/webp;base64,V0VCUA==";
  */
 export function cardListing(overrides: Partial<CardListing> = {}): CardListing {
   return {
-    id: "card_1",
-    lineage: "scl_1",
+    scorecard_id: overrides.scorecard_id ?? "scl_1",
+    scorecard_revision_id: overrides.scorecard_revision_id ?? "card_1",
+    current_revision_id: overrides.scorecard_revision_id ?? "card_1",
+    revision_number: overrides.revision_number ?? 1,
+    url_segment: overrides.scorecard_revision_id ?? "card_1",
     name: "Pricing page",
     description: null,
     shared_versions: [],
-    source: { kind: "none", persona_ids: [] },
+    authoring_source: { kind: "none", persona_ids: [] },
     source_personas: [],
     committee_name: null,
     origin: "template",
     template: "first_impression",
-    version: 1,
     criteria_count: 3,
     archived: false,
     created_at: "2026-03-07T09:00:00Z",
@@ -194,17 +200,20 @@ export function cardDetail(overrides: Partial<CardDetail> = {}): CardDetail {
   return {
     ...cardListing({
       name: "First impression",
-      source: { kind: "personas", persona_ids: ["per_1"] },
+      authoring_source: { kind: "personas", persona_ids: ["per_1"] },
       source_personas: [{ persona_ref: null, persona_id: "per_1", name: "Founder", color: "coral", character: null }],
       criteria_count: 1,
     }),
-    current_id: "card_1",
+    current_revision_id: overrides.current_revision_id ?? overrides.scorecard_revision_id ?? "card_1",
+    scorecard_revision_id: overrides.scorecard_revision_id ?? "card_1",
+    revision_number: overrides.revision_number ?? 1,
+    url_segment: overrides.scorecard_revision_id ?? "card_1",
     persona_name: "Founder",
     character: null,
     criteria: [
       {
         id: "proof",
-        question: "Is there proof for my top concern?",
+        title: "Is there proof for my top concern?",
         weight: 1,
         anchors: [
           { score: 0, text: "None." },

@@ -11,9 +11,9 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import BaseModel, Field
 
 from personascore.general.backend.store.api_keys import KeyCreate, KeyInfo
-from personascore.general.backend.store.mongo import Db, Doc
-from personascore.ontology.backend.ids import OrgId, ProjectId
-from personascore.ontology.backend.scope import OrgScope
+from personascore.general.backend.store.database_types import Db, Doc
+from personascore.ontology.backend.ids import ProjectId, WorkspaceId
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.ontology.backend.stored import StoredDocument, now
 
 type Credential = Literal["code", "refresh", "access"]
@@ -64,7 +64,7 @@ class KeyDelivery(BaseModel):
 class DelegatedCredential(StoredDocument):
     """An expiring credential or delivery bound to its issuing connection."""
 
-    org_id: OrgId = Field(description="Workspace that owns the connection.")
+    workspace_id: WorkspaceId = Field(description="Workspace that owns the connection.")
     project_id: ProjectId | None = Field(description="Single approved project, or null for workspace reach.")
     connection_id: str = Field(description="Parent whose revocation immediately ends this credential.")
     kind: DelegatedKind | Literal["key-delivery"] = Field(description="Audience or private operation this record serves.")
@@ -84,7 +84,7 @@ class AgentConnections:
     async def ensure_indexes(self) -> None:
         """Expire abandoned consent requests and support owner inventory."""
         await self.requests.create_index("expires", expireAfterSeconds=0)
-        await self.connections.create_index([("org_id", 1), ("id", 1)], unique=True)
+        await self.connections.create_index([("workspace_id", 1), ("id", 1)], unique=True)
         await self.delegated.create_index("expires_at", expireAfterSeconds=0)
 
     async def register(self, client: OAuthClientInformationFull) -> None:
@@ -110,9 +110,9 @@ class AgentConnections:
         doc = await (self.requests.find_one_and_delete(query) if consume else self.requests.find_one(query))
         return PendingConsent.model_validate(doc["request"]) if doc else None
 
-    async def approve(self, scope: OrgScope, key: KeyInfo, pending: PendingConsent) -> str:
+    async def approve(self, scope: WorkspaceScope, key: KeyInfo, pending: PendingConsent) -> str:
         """Attach the grant to a short-lived, single-use authorization code."""
-        code = f"{scope.org_id}.{key.id}.{secrets.token_urlsafe(32)}"
+        code = f"{scope.workspace_id}.{key.id}.{secrets.token_urlsafe(32)}"
         await self.connections.insert_one(
             {
                 **key.model_dump(),
@@ -125,15 +125,15 @@ class AgentConnections:
         )
         return code
 
-    async def inventory(self, scope: OrgScope) -> list[KeyInfo]:
+    async def inventory(self, scope: WorkspaceScope) -> list[KeyInfo]:
         """Only return display metadata for connections owned by this workspace."""
-        docs = await self.connections.find({"org_id": scope.org_id}).sort("created_at", -1).to_list()
+        docs = await self.connections.find({"workspace_id": scope.workspace_id}).sort("created_at", -1).to_list()
         return [KeyInfo.model_validate(doc) for doc in docs]
 
-    async def revoke(self, scope: OrgScope, connection: str, actor: str) -> bool:
+    async def revoke(self, scope: WorkspaceScope, connection: str, actor: str) -> bool:
         """End the full token family in one write."""
         result = await self.connections.update_one(
-            {"org_id": scope.org_id, "id": connection, "revoked_at": None},
+            {"workspace_id": scope.workspace_id, "id": connection, "revoked_at": None},
             {"$set": {"revoked_at": now(), "revoked_by": actor}},
         )
         return bool(result.modified_count)
@@ -145,7 +145,7 @@ class AgentConnections:
         if len(parts) != 3:
             return {"_id": None}
         return {
-            "org_id": parts[0],
+            "workspace_id": parts[0],
             "id": parts[1],
             kind: digest(token),
             "contract_version": _CONTRACT_VERSION,
@@ -170,23 +170,23 @@ class AgentConnections:
             until=doc[f"{kind}_until"],
         )
 
-    async def issue_delegated(self, scope: OrgScope, parent: KeyInfo, kind: DelegatedKind) -> tuple[str, int]:
+    async def issue_delegated(self, scope: WorkspaceScope, parent: KeyInfo, kind: DelegatedKind) -> tuple[str, int]:
         """Issue an audience-specific credential with a lifetime bounded by its connection."""
-        if parent.org_id != scope.org_id:
+        if parent.workspace_id != scope.workspace_id:
             raise ValueError("The credential must use the parent connection's workspace.")
         prefix, duration = _DELEGATED[kind]
         issued = now()
         expires = min(issued + timedelta(seconds=duration), parent.expires_at)
-        token = f"{prefix}.{scope.org_id}.{parent.id}.{secrets.token_urlsafe(32)}"
+        token = f"{prefix}.{scope.workspace_id}.{parent.id}.{secrets.token_urlsafe(32)}"
         doc = DelegatedCredential(
             id=digest(token),
-            org_id=scope.org_id,
+            workspace_id=scope.workspace_id,
             project_id=parent.project_id,
             connection_id=parent.id,
             kind=kind,
             expires_at=expires,
         )
-        await self.delegated.insert_one(doc.to_mongo())
+        await self.delegated.insert_one(doc.to_record())
         return token, max(1, int((expires - issued).total_seconds()))
 
     async def delegated_grant(self, kind: DelegatedKind, token: str, resource: str) -> KeyInfo | None:
@@ -196,7 +196,7 @@ class AgentConnections:
             return None
         query = {
             "_id": digest(token),
-            "org_id": parts[1],
+            "workspace_id": parts[1],
             "connection_id": parts[2],
             "kind": kind,
             "expires_at": {"$gt": now()},
@@ -204,13 +204,13 @@ class AgentConnections:
         read = self.delegated.find_one_and_delete if kind == "handoff" else self.delegated.find_one
         if not await read(query):
             return None
-        return await self.active_grant(OrgScope(parts[1]), parts[2], resource)
+        return await self.active_grant(WorkspaceScope(parts[1]), parts[2], resource)
 
-    async def active_grant(self, scope: OrgScope, connection_id: str, resource: str) -> KeyInfo | None:
+    async def active_grant(self, scope: WorkspaceScope, connection_id: str, resource: str) -> KeyInfo | None:
         """Read an active parent in the same workspace and MCP resource."""
         doc = await self.connections.find_one_and_update(
             {
-                "org_id": scope.org_id,
+                "workspace_id": scope.workspace_id,
                 "id": connection_id,
                 "params.resource": resource,
                 "contract_version": _CONTRACT_VERSION,
@@ -221,27 +221,27 @@ class AgentConnections:
         )
         return KeyInfo.model_validate(doc) if doc else None
 
-    async def stage_key(self, scope: OrgScope, actor: KeyInfo, delivery: KeyDelivery) -> str:
+    async def stage_key(self, scope: WorkspaceScope, actor: KeyInfo, delivery: KeyDelivery) -> str:
         """Save only the settings for a key. No API key exists until the client redeems it."""
         handle = secrets.token_urlsafe(24)
         doc = DelegatedCredential(
             id=handle,
-            org_id=scope.org_id,
+            workspace_id=scope.workspace_id,
             project_id=delivery.data.project_id,
             connection_id=actor.id,
             kind="key-delivery",
             expires_at=min(now() + timedelta(minutes=2), actor.expires_at),
             delivery=delivery,
         )
-        await self.delegated.insert_one(doc.to_mongo())
+        await self.delegated.insert_one(doc.to_record())
         return handle
 
-    async def consume_key(self, scope: OrgScope, actor: KeyInfo, handle: str) -> KeyDelivery | None:
+    async def consume_key(self, scope: WorkspaceScope, actor: KeyInfo, handle: str) -> KeyDelivery | None:
         """A delivery is single-use and only the same authenticated connection can redeem it."""
         doc = await self.delegated.find_one_and_delete(
             {
                 "_id": handle,
-                "org_id": scope.org_id,
+                "workspace_id": scope.workspace_id,
                 "connection_id": actor.id,
                 "kind": "key-delivery",
                 "expires_at": {"$gt": now()},
@@ -254,7 +254,7 @@ class AgentConnections:
         parts = token.split(".") if len(token) < 512 else []
         if len(parts) == 4 and parts[0] == _DELEGATED["browser"][0]:
             await self.delegated.delete_one(
-                {"org_id": parts[1], "connection_id": parts[2], "kind": "browser", "_id": digest(token)}
+                {"workspace_id": parts[1], "connection_id": parts[2], "kind": "browser", "_id": digest(token)}
             )
 
     async def exchange(self, kind: Literal["code", "refresh"], token: str, client_id: str) -> OAuthToken | None:

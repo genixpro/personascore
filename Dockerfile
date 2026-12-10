@@ -10,7 +10,7 @@ RUN pnpm run build
 FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
 FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS base
 WORKDIR /app
-ENV ENV=cloud PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1
+ENV RUNTIME_ENVIRONMENT=cloud PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1
 
 FROM base AS build
 COPY --from=uv /uv /usr/local/bin/uv
@@ -24,7 +24,7 @@ FROM build AS app-deps
 RUN uv sync --locked --no-dev --no-install-project --no-cache
 COPY --from=wheel /wheel /wheel
 # Prime bytecode for modules used at startup and fail the build if isolated dependencies are incomplete.
-RUN uv pip install --no-deps /wheel/*.whl && env -u PYTHONDONTWRITEBYTECODE MCP_ORIGIN=https://build.invalid python -c 'import sys; from personascore.general.backend.api.app import app; assert "anthropic" not in sys.modules; from personascore.general.backend.worker import main'
+RUN uv pip install --no-deps /wheel/*.whl && env -u PYTHONDONTWRITEBYTECODE PUBLIC_ORIGIN=https://build.invalid python -c 'import sys; from personascore.general.backend.api.app import app; assert "anthropic" not in sys.modules; from personascore.general.backend.worker import main'
 
 FROM base AS worker
 RUN install -d -o 65532 -g 65532 /var/lib/personascore/files

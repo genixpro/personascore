@@ -61,7 +61,7 @@ Keep the shell and page heading usable during reads. Give the waiting region an 
 
 Exercise an initial read, empty result, failure and retry, and data refresh. Use fixture data for UI tests and the browser gate. Verify the accessible name and state of every control and respect reduced-motion preferences.
 
-On phones, the shell keeps each newly focused control in the main content below the sticky menu bar, so people can see where they are when tabbing in either direction. Check this on Billing by scrolling past a score pack and using Shift+Tab to return to its Buy pack button.
+On phones, the shell keeps each newly focused control in the main content below the sticky menu bar, so people can see where they are when tabbing in either direction. Check this on Billing by scrolling past a credit pack and using Shift+Tab to return to its Buy pack button.
 
 When people follow a link to another screen, focus moves to the main content on desktop and after the phone menu closes. A screen that sets its own focus keeps it. Filter, tab and anchor changes within a screen keep their own focus behavior.
 

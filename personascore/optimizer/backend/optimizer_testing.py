@@ -75,7 +75,7 @@ def scripted(
         score = given if isinstance(given, int) else given[min(asked[key], len(given) - 1)]
         asked[key] += 1
         answers = [
-            {"criterion": c, "score": score, "noticed": f"Noticed in {headline}.", "improvement": f"Sharpen {c}."}
+            {"criterion": c, "score": score, "evidence": f"Noticed in {headline}.", "improvement": f"Sharpen {c}."}
             for c in criteria
         ]
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"answers": answers})])

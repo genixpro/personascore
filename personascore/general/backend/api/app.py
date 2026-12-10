@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # Hosted MongoDB releases install indexes before promotion. New installations initialize on first use.
     settings = get_settings()
-    if settings.env == "local" or settings.selected_data_backend != "mongodb":
+    if settings.runtime_environment == "local" or settings.selected_record_store_backend != "mongodb":
         store = Store()
         await store.ensure_indexes()
         await seed_directory(store)
@@ -99,7 +99,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 def _browser_refusal(request: Request, settings: Settings) -> Response | None:
     """Protect shared identities and session cookies before routing the request."""
-    shared = settings.selected_auth_mode == "disabled" and (settings.auth_mode or settings.deployment_preset)
+    shared = settings.selected_auth_mode == "shared_identity" and (settings.auth_mode or settings.deployment_preset)
     if shared and not settings.auth_allow_private_network:
         loopback = {"127.0.0.1", "::1", "localhost"}
         if not request.client or request.client.host not in loopback or request.url.hostname not in loopback:
@@ -110,7 +110,7 @@ def _browser_refusal(request: Request, settings: Settings) -> Response | None:
         "OPTIONS",
     }:
         origin = request.headers.get("origin")
-        if origin and origin not in {str(request.base_url).rstrip("/"), settings.agent_origin}:
+        if origin and origin not in {str(request.base_url).rstrip("/"), settings.resolved_public_origin}:
             return JSONResponse({"detail": "Cross-origin browser request refused."}, status_code=403)
     return None
 

@@ -1,7 +1,7 @@
 # pyright: strict
 """Saving and changing committees: the rules the committee routes apply, kept apart from HTTP so they can be tested.
 
-A committee is a named group of a project's personas, each at its own weight (store/committees.py). These rules
+A committee is a named group of a project's personas, each with an authoring weight (store/committees.py). These rules
 keep every saved committee inside its project: each member must be one of the project's personas. A committee
 change also changes what a card judged by it shows, so it is announced to both the personas and scorecards topics.
 """
@@ -41,7 +41,7 @@ async def _members_here(store: Store, scope: ProjectScope, members: list[Committ
     return members
 
 
-async def add_committee(store: Store, scope: ProjectScope, uid: str, body: CommitteeCreate) -> Committee:
+async def add_committee(store: Store, scope: ProjectScope, user_id: str, body: CommitteeCreate) -> Committee:
     """Save a new committee. Raises CommitteeCapReachedError at the cap, CommitteeRefusedError for a stranger.
 
     As with personas, the count and the insert are two steps; one over the cap in a race is harmless.
@@ -51,12 +51,12 @@ async def add_committee(store: Store, scope: ProjectScope, uid: str, body: Commi
     try:
         committee = Committee(
             id=new_id("com"),
-            org_id=scope.org_id,
+            workspace_id=scope.workspace_id,
             project_id=scope.project_id,
             name=body.name,
             description=body.description,
             members=await _members_here(store, scope, body.members),
-            created_by=uid,
+            created_by=user_id,
         )
     except ValueError as e:
         raise CommitteeRefusedError(str(e)) from e

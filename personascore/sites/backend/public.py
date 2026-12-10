@@ -10,21 +10,21 @@ from personascore.general.backend.tenancy.api_keys import key_project
 from personascore.general.backend.tenancy.auth import get_store
 from personascore.sites.backend import routes
 
-router = APIRouter(prefix="/api/v1", tags=["sites"], responses=ERROR_RESPONSES, route_class=PublicRoute)
+router = APIRouter(prefix="/api/v1", tags=["scoring evidence"], responses=ERROR_RESPONSES, route_class=PublicRoute)
 
 
 @router.get(
-    "/projects/{project_id}/captures/{capture_id}/pdf",
-    operation_id="capture_pdf",
+    "/projects/{project_id}/scoring-evidence/{evidence_id}/pdf",
+    operation_id="download_scoring_evidence",
     dependencies=[Depends(require("read"))],
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}},
 )
-async def capture_pdf(
-    capture_id: str,
+async def download_scoring_evidence(
+    evidence_id: str,
     project: Project = Depends(key_project),
     store: Store = Depends(get_store),
     files: FileStore = Depends(get_files),
 ) -> Response:
     """Download the PDF evidence captured for a run. Requires read permission."""
-    return await routes.capture_pdf(capture_id=capture_id, project=project, store=store, files=files)
+    return await routes.download_scoring_evidence(evidence_id=evidence_id, project=project, store=store, files=files)

@@ -21,7 +21,7 @@ helper = Agent(name="helper", instructions="Answer briefly.")
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_a_successful_request_is_logged_with_its_usage_and_ids(store: Store):
     """The row names the project, run, purpose and agent, and counts tokens as Anthropic bills them."""
     fake = FakeVertex([message("ok", input_tokens=10, output_tokens=5, cache_read=100, cache_write=7)])
@@ -47,7 +47,7 @@ async def test_a_successful_request_is_logged_with_its_usage_and_ids(store: Stor
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_attempts_that_failed_before_a_retry_succeeded_are_logged_too(store: Store):
     """Two overloaded attempts and a success make three rows, so failures show up in the log."""
     fake = FakeVertex([529, 429, message("ok")])
@@ -60,7 +60,7 @@ async def test_attempts_that_failed_before_a_retry_succeeded_are_logged_too(stor
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_a_request_that_never_succeeds_is_logged_once_with_its_attempt_count(store: Store):
     """When every retry fails, pydantic-ai reports the request once; the row says how many attempts it took."""
     fake = FakeVertex([529])

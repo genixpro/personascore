@@ -48,7 +48,7 @@ async def approve(
 ) -> Code:
     """Authorize a terminal from an interactive human session."""
     if (
-        request.headers.get("Origin") != settings.agent_origin
+        request.headers.get("Origin") != settings.resolved_public_origin
         or user.connection
         or user.cli_session
         or user.auth_time is None
@@ -57,9 +57,9 @@ async def approve(
     response.headers["Cache-Control"] = "no-store"
     return Code(
         code=await store.cli_sessions.approve(
-            uid=user.uid,
+            user_id=user.user_id,
             challenge=body.challenge,
-            origin=settings.agent_origin,
+            origin=settings.resolved_public_origin,
             auth_time=user.auth_time,
             browser_digest=user.browser_digest,
         )
@@ -78,7 +78,7 @@ async def exchange(
     body: Exchange, response: Response, settings: Settings = Depends(get_settings), store: Store = Depends(get_store)
 ) -> TokenPair:
     """Redeem a browser approval once."""
-    return _issued(await store.cli_sessions.exchange(body.code, body.verifier, settings.agent_origin), response)
+    return _issued(await store.cli_sessions.exchange(body.code, body.verifier, settings.resolved_public_origin), response)
 
 
 @router.post("/refresh")
@@ -86,7 +86,7 @@ async def refresh(
     body: Refresh, response: Response, settings: Settings = Depends(get_settings), store: Store = Depends(get_store)
 ) -> TokenPair:
     """Rotate the terminal's credentials."""
-    return _issued(await store.cli_sessions.refresh(body.refresh_token, settings.agent_origin), response)
+    return _issued(await store.cli_sessions.refresh(body.refresh_token, settings.resolved_public_origin), response)
 
 
 @router.get("/sessions")
@@ -94,13 +94,13 @@ async def sessions(user: User = Depends(current_user), store: Store = Depends(ge
     """List the terminals belonging to this account."""
     if user.connection:
         raise HTTPException(403, "Sign in to manage your terminals.")
-    return await store.cli_sessions.inventory(user.uid)
+    return await store.cli_sessions.inventory(user.user_id)
 
 
 @router.delete("/sessions/{session}", status_code=204)
 async def revoke(session: str, user: User = Depends(current_user), store: Store = Depends(get_store)) -> Response:
     """Disconnect one of this account's terminals."""
-    if user.connection or not await store.cli_sessions.revoke(user.uid, session):
+    if user.connection or not await store.cli_sessions.revoke(user.user_id, session):
         raise HTTPException(404, "Terminal session not found.")
     return Response(status_code=204)
 
@@ -110,5 +110,5 @@ async def disconnect(
     body: Refresh, settings: Settings = Depends(get_settings), store: Store = Depends(get_store)
 ) -> Response:
     """Idempotently revoke the terminal's refresh credential and all access it issued."""
-    await store.cli_sessions.disconnect(body.refresh_token, settings.agent_origin)
+    await store.cli_sessions.disconnect(body.refresh_token, settings.resolved_public_origin)
     return Response(status_code=204)

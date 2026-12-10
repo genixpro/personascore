@@ -15,12 +15,12 @@ import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 
 export function JudgesScreen() {
-  const { org = "" } = useAddressParams();
-  return <Library key={org} org={org} />;
+  const { workspace = "" } = useAddressParams();
+  return <Library key={workspace} workspace={workspace} />;
 }
 
-function Library({ org }: { org: string }) {
-  const query = useQuery({ queryKey: ["org", org, "judges"], queryFn: () => api.judges(org) });
+function Library({ workspace }: { workspace: string }) {
+  const query = useQuery({ queryKey: ["workspace", workspace, "judges"], queryFn: () => api.judges(workspace) });
   const [editing, setEditing] = useState<JudgeView | null>(null);
   // The server resolves the catalog and editing rights in this workspace.
   const library = query.data;
@@ -34,7 +34,7 @@ function Library({ org }: { org: string }) {
         <Loading layout="list" label="Loading Judges" />
       ) : editing ? (
         <Editor
-          org={org}
+          workspace={workspace}
           library={library}
           item={editing}
           close={() => setEditing(null)}
@@ -70,16 +70,16 @@ function Library({ org }: { org: string }) {
               <Stack>
                 <Heading level={2}>{item.name}</Heading>
                 <Text>
-                  {item.scores === null
+                  {item.credits_per_scorecard === null
                     ? "Pricing unavailable"
-                    : `${item.scores} ${item.scores === 1 ? "score" : "scores"} per completed card`}
+                    : `${item.credits_per_scorecard} ${item.credits_per_scorecard === "1" ? "credit" : "credits"} per completed card`}
                 </Text>
                 <Text>{item.config.models.map((m) => `${m.model} · ${m.effort} · ${m.repeats}×`).join(" / ")}</Text>
                 <Text>
                   {item.config.criteria_per_call} {item.config.criteria_per_call === 1 ? "criterion" : "criteria"} per
                   request
                 </Text>
-                {library.owner && item.id !== "standard" && (
+                {library.owner && item.id !== "standard" && item.id !== "premium" && (
                   <Inline>
                     <IconButton glyph="edit" label={`Edit ${item.name}`} onPress={() => setEditing(item)} />
                   </Inline>
@@ -106,13 +106,13 @@ function newJudge(library: JudgeLibrary): JudgeView {
 
 // An edit retains the revision that was visible when the owner opened the form.
 function Editor({
-  org,
+  workspace,
   library,
   item,
   close,
   saved,
 }: {
-  org: string;
+  workspace: string;
   library: JudgeLibrary;
   item: JudgeView;
   close: () => void;
@@ -126,15 +126,15 @@ function Editor({
   const [rowIds, setRowIds] = useState(() => item.config.models.map(() => crypto.randomUUID()));
   const modelNames = Object.keys(library.models);
   const preview = useQuery({
-    queryKey: ["judge-preview", org, config],
-    queryFn: () => api.previewJudge(org, config),
+    queryKey: ["judge-preview", workspace, config],
+    queryFn: () => api.previewJudge(workspace, config),
     retry: false,
   });
   // Use the server price for this precise configuration before allowing a save.
   const submit = useMutation({
     mutationFn: (archived: boolean) =>
       api.saveJudge(
-        org,
+        workspace,
         {
           name: archived ? item.name : name.trim(),
           config: archived ? item.config : config,
@@ -221,7 +221,7 @@ function Editor({
         />
         {preview.data !== undefined && (
           <Text role="status">
-            {preview.data} {preview.data === 1 ? "score" : "scores"} per completed card
+            {preview.data} {preview.data === "1" ? "credit" : "credits"} per completed card
           </Text>
         )}
         {editorError && <Text role="alert">{errorMessage(editorError)}</Text>}

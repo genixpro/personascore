@@ -72,14 +72,14 @@ to the analysis model. The GCP deployment can use Vertex application default cre
 
 ```sh
 ./pscore scorecard template --out card.yaml
-./pscore score run --pdf capture.pdf --scorecard card.yaml --output json
-./pscore score run --html dist/index.html --scorecard card.yaml --out report.json
-./pscore persona suggest --brief brief.yaml --output json
-./pscore persona research --brief brief.yaml --persona buyer.yaml --out research.yaml
+./pscore score run --pdf capture.pdf --scorecard-file card.yaml --output json
+./pscore score run --html dist/index.html --scorecard-file card.yaml --out report.json
+./pscore persona suggest --product-file brief.yaml --output json
+./pscore persona research --product-file brief.yaml --persona buyer.yaml --out research.yaml
 ```
 
-A brief is an object with `brief` and optional `url`, `category`, and `alternatives` fields.
-A persona file has `name` and optional `segment`, `description`, `buying_role`, and `weight`.
+A portable product definition is an object with `description` and optional `url`, `category`, and `alternatives` fields.
+A persona file has `name` and optional `segment`, `description`, `buying_role`, and `default_committee_weight`. This default sets the authoring weight when the persona is added to a committee.
 `persona suggest` returns an array of definitions that can be selected individually as input to
 `persona add` or `persona research`. `scorecard template` emits a valid editable definition.
 `score run` accepts up to 20 cards and PDFs of up to 12 pages and 20 MiB. For URL and HTML capture,
@@ -87,35 +87,39 @@ install Chromium with `./pscore install`. The HTML preview uses files in the ent
 including nested stylesheet, image and font assets. Build interactive pages to static HTML before
 using that preview.
 
+The portable JSON report lists `evaluations` in scorecard selection order. Each evaluation includes
+the exact `scorecard`, its `scorecard_revision_id` when it was saved, the individual `sample_scores`,
+and the `criterion_results` with their evidence and suggested improvements.
+
 ```sh
 ./pscore workspace init ./study
-./pscore project create "Pricing page" --workspace ./study --brief brief.yaml --output json
-./pscore persona add buyer.yaml --workspace ./study --project PROJECT_ID
-./pscore scorecard add card.yaml --workspace ./study --project PROJECT_ID
-./pscore score run --pdf capture.pdf --card CARD_ID --workspace ./study --project PROJECT_ID --output json
-./pscore score show RUN_ID --workspace ./study --project PROJECT_ID
+./pscore project create "Pricing page" --workspace-dir ./study --product-file brief.yaml --output json
+./pscore persona add buyer.yaml --workspace-dir ./study --project PROJECT_ID
+./pscore scorecard add card.yaml --workspace-dir ./study --project PROJECT_ID
+./pscore score run --pdf capture.pdf --scorecard-revision CARD_ID --workspace-dir ./study --project PROJECT_ID --output json
+./pscore score show RUN_ID --workspace-dir ./study --project PROJECT_ID
 ```
 
 Workspaces keep versioned JSON records, evidence PDFs, and provider call metadata under
 `.personascore/`. The folder can live anywhere. Its owner decides what to include in version control.
-Passing `--workspace` explicitly selects this portable format, including for existing folders.
+Passing `--workspace-dir` explicitly selects this portable format.
 
 ### Working with the web installation
 
 Run `pscore context use local` to switch from a hosted account to the local installation. Omit
-`--workspace` on persistent commands to read and write the local web application's configured data.
+`--workspace-dir` on persistent commands to read and write the local web application's configured data.
 Use the local deployment preset and set `AUTH_DEV_USER` to the developer identity used by the web
-app. New projects go in that user's personal organization. `project list` includes projects from all
+app. New projects go in that user's personal workspace. `project list` includes projects from all
 their memberships. A project ID supplied to later commands goes through the web membership check.
 The API server can be stopped while the command runs.
 
 ```sh
 ./pscore project create "Pricing page" --output json
 ./pscore project list --output json
-./pscore project set-brief brief.yaml --project PROJECT_ID
+./pscore project set-product brief.yaml --project PROJECT_ID
 ./pscore persona add buyer.yaml --project PROJECT_ID
 ./pscore scorecard add card.yaml --project PROJECT_ID
-./pscore score run --pdf capture.pdf --card CARD_ID --project PROJECT_ID --output json
+./pscore score run --pdf capture.pdf --scorecard-revision CARD_ID --project PROJECT_ID --output json
 ./pscore score show RUN_ID --project PROJECT_ID --evidence-out graded.pdf --output json
 ```
 
@@ -125,27 +129,27 @@ installation's job and credit lifecycle. The CLI waits for the job while the web
 progress. A portable scorecard supplied for persisted grading or optimization is saved as a project
 revision so the result can refer to its exact rubric. Repeating the command with identical rubric content in
 the same project reuses that revision, including after a credit refusal. An explicit `scorecard add`
-creates a new lineage each time. Omitting both `--project` and `--workspace` on
+creates a new scorecard each time. Omitting both `--project` and `--workspace-dir` on
 a command with portable file inputs keeps the one-off, foreground behavior.
 
 ## Authoring and improvement
 
-In the local context, use `project analyze URL` to generate a portable brief and `project set-brief FILE`
+In the local context, use `project analyze URL` to generate a portable product definition and `project set-product FILE`
 to accept it in a workspace. In a hosted context, `project analyze URL` starts analysis for the selected
-project. Pass `--brief FILE` to supply a local brief for a portable analysis.
+project. Pass `--product-file FILE` to supply a local product definition for a portable analysis.
 `project list` discovers saved projects. `persona list`, `persona show`, and `persona research-show` retrieve saved records.
 `committee add FILE` accepts a name and a `members` array of objects with a project persona ID
-(`persona_id`) and a `weight`. Use `committee edit ID FILE` to apply a partial update.
+(`persona_id`) and an `authoring_weight` from 0 to 4. This sets the priority of that member’s needs when drafting scorecard criteria. Use `committee edit ID FILE` to apply a partial update.
 
-Use `scorecard draft NAME DESCRIPTION --brief FILE` for a one-off proposal. In a workspace, select
+Use `scorecard draft NAME DESCRIPTION --product-file FILE` for a one-off proposal. In a workspace, select
 the project and optionally pass `--committee ID` to author from its personas and grounded research.
-Save the proposal explicitly with `scorecard add`. Use `scorecard list`, `show`, `revise`, and
-`archive` to work with the immutable revisions.
+Save the proposal explicitly with `scorecard add`. Use `scorecard list` to see stable and revision IDs,
+`scorecard show` to read an exact revision, and `scorecard publish-revision` to publish an edit.
 
 ```sh
 ./pscore content-format template hero --out format.yaml
-./pscore optimize run "Homepage hero" --brief brief.yaml --format format.yaml \
-  --scorecard card.yaml --size quick --out optimization.json
+./pscore optimize run "Homepage hero" --product-file brief.yaml --format format.yaml \
+  --scorecard-file card.yaml --size quick --out optimization.json
 ```
 
 Use `content-format save` to keep a reusable format in a workspace, then pass its ID with
@@ -174,18 +178,18 @@ tests across all suites.
 
 ## Scoring a native document
 
-Use `./pscore score run --file proposal.docx --scorecard card.yaml` for a native draft.
+Use `./pscore score run --file proposal.docx --scorecard-file card.yaml` for a native draft.
 Office, OpenDocument, and UTF-8 text inputs use the pinned Gotenberg LibreOffice image through Docker.
 Install Poppler for PDF rendering. Markdown is scored as plain source text. Images use Poppler for the cover preview. Saved runs include private workspace paths for the native original and cover.
 
 For hosted History with a personal session, sign in with `pscore login` and use `pscore score run --file
-proposal.docx --project PROJECT --card CARD`. For unattended submissions, set `PERSONASCORE_API_KEY`
+proposal.docx --project PROJECT --scorecard-revision CARD`. For unattended submissions, set `PERSONASCORE_API_KEY`
 to a project-scoped key with read and run grants.
-Use `./pscore score submit --file proposal.docx --project PROJECT --card 'scorecard:first-impression@1' --max-scores 2 --output json`.
+Use `./pscore score submit --file proposal.docx --project PROJECT --scorecard-revision 'scorecard:first-impression@1' --max-credits 2 --output json`.
 Without a maximum the terminal asks for approval after displaying the quote. Reuse the printed
-`--request-id` after an interruption. Progress goes to stderr and the created run goes to stdout.
+`--idempotency-key` after an interruption. Progress goes to stderr and the created run goes to stdout.
 
-With `--project` and the installation database, `score run --file` uses the installation’s configured scanner and publishes the original, scored pages and cover into shared History. A portable `--workspace` uses the local renderer.
+With `--project` and the installation database, `score run --file` uses the installation’s configured scanner and publishes the original, scored pages and cover into shared History. A portable `--workspace-dir` uses the local renderer.
 
 ## Personal hosted sessions
 
@@ -204,11 +208,11 @@ A hosted session sees the user's current memberships and roles, including change
 pscore login
 pscore auth status
 pscore workspace list
-pscore context use --org WORKSPACE
+pscore context use --workspace WORKSPACE
 pscore project list
 pscore context use --project PROJECT
 pscore persona list --output json
-pscore score run --card CARD --url https://example.org --max-scores 2
+pscore score run --scorecard-revision CARD --url https://example.org --max-credits 2
 pscore job show JOB
 pscore score show RUN --evidence-out capture.pdf --out result.json
 ```
@@ -231,9 +235,9 @@ to return to direct installation access. In the web app, open the account menu a
 | Task in the web app | Hosted CLI commands |
 | --- | --- |
 | Choose a workspace and open a project | `workspace list`, `project list`, `project show`, `context use` |
-| Create a project and maintain its brief | `project create`, `project analyze`, `project product`, `project set-brief` |
+| Create a project and maintain its brief | `project create`, `project analyze`, `project product`, `project set-product` |
 | Manage personas, research and committees | `persona` and `committee` commands, including `persona add` for a portable file and `persona create` for the researched creation flow |
-| Author, revise, archive and restore scorecards | `scorecard` commands, including `draft`, `draft-show`, `create`, `revise` and `archive` |
+| Author, revise, archive and restore scorecards | `scorecard` commands, including `draft`, `draft-for-job`, `draft-show`, `create`, `publish-revision` and `archive` |
 | Upload a document and retrieve its artifacts | `document upload`, `document show`, `document original`, `document cover` |
 | Grade evidence and inspect History | `score run`, `score list`, `score show`, `score evidence`, `job show` |
 | Improve content and record a decision | `content-format`, `optimize` and `improve` commands |
@@ -248,14 +252,18 @@ underlying web API method and route. Where offered, `--data FILE` accepts a JSON
 matching that installation's `/api/docs` reference, and repeatable `--query NAME=VALUE` applies
 optional route filters. Use `--output json` for machine-readable stdout. Where an action accepts
 `--out FILE`, it writes the result to a file. Progress from jobs goes to stderr.
-For example, `pscore team invite teammate@example.org --org WORKSPACE` uses the current
+For example, `pscore team invite teammate@example.org --workspace WORKSPACE` uses the current
 account's membership. A workspace owner can create an integration key with
-`pscore api-key create --org WORKSPACE --data key-settings.yaml --out issued-key.json`.
+`pscore api-key create --workspace WORKSPACE --data key-settings.yaml --out issued-key.json`.
 
 Score, research and optimization commands show the quoted maximum before starting a job.
-Use `--max-scores N` for unattended work. The command reports the run or job immediately.
+To publish a portable definition against the current revision, use
+`pscore scorecard publish-revision SCORECARD_ID --base-scorecard-revision-id REVISION_ID --scorecard-file card.yaml`.
+For a hosted draft, run `scorecard draft-for-job JOB_ID` to get its draft ID, then use `--draft-id DRAFT_ID`
+with `publish-revision` in place of the file. To archive a scorecard, pass its stable ID to `scorecard archive`.
+Use `--max-credits N` for unattended work. The command reports the run or job immediately.
 Use its ID to check progress from another shell. A file upload prints a submission ID.
-Repeat the upload with the same file and `--request-id` to reuse its document reservation.
+Repeat the upload with the same file and `--idempotency-key` to reuse its document reservation.
 
 ### Self-hosted model selection
 

@@ -164,14 +164,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("AuthProvider", () => {
   it("opens a delegated browser session without loading Firebase", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uid: "agent_1", name: "Test client", orgs: [] })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ user_id: "agent_1", name: "Test client", workspaces: [] })),
+    );
     renderGate({ ...config(null), agent_session: true });
     expect((await screen.findByLabelText("Signed in as")).textContent).toBe("agent:Agent · Test client");
     expect(fb.initialized).not.toHaveBeenCalled();
   });
 
   it("ends a delegated browser session on revocation without offering password setup", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uid: "agent_1", name: "Test client", orgs: [] })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ user_id: "agent_1", name: "Test client", workspaces: [] })),
+    );
     renderGate({ ...config(null), agent_session: true });
     await screen.findByLabelText("Signed in as");
     act(() => reportUnauthorized());
@@ -569,7 +575,7 @@ describe("AuthProvider", () => {
   it("forgets the signed-in user's cached data on sign-out, keeping only the server's config", async () => {
     const { user, queryClient } = renderGate(config(null));
     await firebaseSays(fakeUser("u1", "pat@example.com"));
-    queryClient.setQueryData(keys.me, { uid: "u1" });
+    queryClient.setQueryData(keys.me, { user_id: "u1" });
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(fb.signOut, "Firebase was asked to sign out").toHaveBeenCalled();
     await vi.waitFor(() =>
@@ -581,13 +587,13 @@ describe("AuthProvider", () => {
   it("never shows one account's cached data to the next account that signs in", async () => {
     const { queryClient } = renderGate(config(null));
     await firebaseSays(fakeUser("u1", "pat@example.com"));
-    queryClient.setQueryData(keys.projects("org_of_u1"), [{ id: "proj_of_u1" }]);
+    queryClient.setQueryData(keys.projects("workspace_of_u1"), [{ id: "proj_of_u1" }]);
     await firebaseSays(fakeUser("u2", "sam@example.com"));
     expect(screen.getByLabelText("Signed in as").textContent, "the second account is signed in").toBe(
       "firebase:sam@example.com",
     );
     expect(
-      queryClient.getQueryData(keys.projects("org_of_u1")),
+      queryClient.getQueryData(keys.projects("workspace_of_u1")),
       "the first account's projects were dropped",
     ).toBeUndefined();
   });
@@ -621,14 +627,14 @@ describe("AuthProvider", () => {
 
 it("shows the operator's password sign-in without starting Firebase", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Sign in" }, { status: 401 })));
-  renderGate({ ...config(null), auth_mode: "local" });
+  renderGate({ ...config(null), auth_mode: "password" });
   expect(await screen.findByLabelText("Password")).toBeTruthy();
   expect(fb.initialized).not.toHaveBeenCalled();
 });
 
 it("reports a local session lookup outage before asking for a password", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Offline" }, { status: 503 })));
-  renderGate({ ...config(null), auth_mode: "local" });
+  renderGate({ ...config(null), auth_mode: "password" });
   expect(await screen.findByText("Session unavailable")).toBeTruthy();
 });
 
@@ -637,7 +643,7 @@ it("clears a rejected local password and lets the operator retry", async () => {
     .fn<typeof globalThis.fetch>()
     .mockImplementation(() => Promise.resolve(Response.json({}, { status: 401 })));
   vi.stubGlobal("fetch", fetch);
-  const { user } = renderGate({ ...config(null), auth_mode: "local" });
+  const { user } = renderGate({ ...config(null), auth_mode: "password" });
   const password = await screen.findByLabelText("Password");
   await user.type(screen.getByLabelText("Email"), "user@example.test");
   await user.type(password, "example passphrase");
@@ -655,8 +661,11 @@ it("offers the installation identity provider on the OIDC sign-in page", async (
 });
 
 it("opens the workspace for an existing installation session", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uid: "local:test", email: "user@example.test" })));
-  renderGate({ ...config(null), auth_mode: "local" });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ user_id: "local:test", email: "user@example.test" })),
+  );
+  renderGate({ ...config(null), auth_mode: "password" });
   expect((await screen.findByLabelText("Signed in as")).textContent).toBe("installation:user@example.test");
   expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
 });

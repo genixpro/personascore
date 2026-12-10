@@ -24,7 +24,7 @@ def _worker(monkeypatch):
     monkeypatch.setattr(module + ".GcsFileStore", lambda _: files)
     files.exists.return_value = False
     worker = OpenAIGradingBatch(
-        Settings(gcp_project="test-project"), ProjectScope("org_one", "proj_one"), "run_one", "gpt-6-luna"
+        Settings(gcp_project="test-project"), ProjectScope("workspace_one", "proj_one"), "run_one", "gpt-6-luna"
     )
     return worker, client, files
 

@@ -26,7 +26,7 @@ from personascore.ontology.backend.enums import JobKind
 from personascore.ontology.backend.sids import SidKind
 from personascore.personas.backend import routes
 from personascore.personas.backend.public_schemas import PersonaDetailOut, PersonaOut, v1_detail, v1_persona
-from personascore.personas.backend.schemas import PersonaCreate, PersonaSuggestionsOut
+from personascore.personas.backend.schemas import PersonaCreate, PersonaSuggestionSetOut
 
 router = APIRouter(prefix="/api/v1", tags=["personas"], responses=ERROR_RESPONSES, route_class=PublicRoute)
 
@@ -57,7 +57,7 @@ async def list_personas(
 
 @router.post(
     "/projects/{project_id}/personas",
-    operation_id="post_persona",
+    operation_id="create_persona",
     status_code=201,
 )
 async def post_persona(
@@ -88,19 +88,19 @@ async def post_persona(
 
 @router.get(
     "/projects/{project_id}/personas/suggestions",
-    operation_id="get_suggestions",
+    operation_id="get_persona_suggestions",
     dependencies=[Depends(require("read"))],
 )
 async def get_suggestions(
     project: Project = Depends(key_project), store: Store = Depends(get_store)
-) -> PersonaSuggestionsOut:
+) -> PersonaSuggestionSetOut:
     """Read suggested personas for the current project. Requires read permission."""
     return await routes.get_suggestions(project=project, store=store)
 
 
 @router.post(
     "/projects/{project_id}/personas/suggestions",
-    operation_id="post_suggestions",
+    operation_id="start_persona_suggestions",
     status_code=201,
 )
 async def post_suggestions(
@@ -120,7 +120,7 @@ async def post_suggestions(
         request,
         request_id,
         JobOut,
-        start=lambda: routes.post_suggestions(project=project, user=User(uid=key.id), store=store, settings=settings),
+        start=lambda: routes.post_suggestions(project=project, user=User(user_id=key.id), store=store, settings=settings),
     )
     response.headers["Location"] = f"/api/v1/projects/{project.id}/jobs/{result.id}"
     return result
@@ -153,7 +153,7 @@ async def delete_persona(
 
 @router.post(
     "/projects/{project_id}/personas/{persona_id}/research",
-    operation_id="post_research",
+    operation_id="start_persona_research",
     status_code=201,
     dependencies=[Depends(require("run"))],
 )
@@ -178,7 +178,12 @@ async def post_research(
         request_id,
         JobOut,
         start=lambda: routes.post_research(
-            persona_id=persona_id, quote_id=quote_id, project=project, user=User(uid=key.id), store=store, settings=settings
+            persona_id=persona_id,
+            quote_id=quote_id,
+            project=project,
+            user=User(user_id=key.id),
+            store=store,
+            settings=settings,
         ),
     )
     response.headers["Location"] = f"/api/v1/projects/{project.id}/jobs/{result.id}"

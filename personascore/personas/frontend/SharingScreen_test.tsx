@@ -11,7 +11,7 @@ const PATH = "/api/projects/proj_1/personas/per_1/sharing";
 const SHARING = {
   preview: {
     id: "",
-    version: "revision",
+    snapshot_version: "revision",
     name: "Purchasing agent",
     publisher: "",
     origin: "community",
@@ -21,8 +21,8 @@ const SHARING = {
     researched_at: null,
     research: null,
   },
-  link: "link_example",
-  listing: null,
+  share_token: "link_example",
+  listing_id: null,
   pending: null,
   reason: "",
 };

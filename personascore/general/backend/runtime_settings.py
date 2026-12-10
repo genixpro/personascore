@@ -11,7 +11,7 @@ from personascore.general.backend.config_sources import REPO_ROOT
 class PlatformSettings(BaseModel):
     """Settings declared in the `[deployment]` section."""
 
-    env: str = Field(
+    runtime_environment: Literal["local", "cloud"] = Field(
         default="local",
         description="Where the app runs: `local` or `cloud`. Developer shortcuts such as `auth_dev_user` work "
         "only when this is `local`.",
@@ -24,13 +24,13 @@ class PlatformSettings(BaseModel):
         description="Google Cloud project id for Vertex AI, Cloud Tasks and Cloud Run jobs, and the Firebase project "
         "whose ID tokens the API accepts.",
     )
-    region: str = Field(default="us-central1", description="Google Cloud region of the work queue and the worker job.")
+    work_region: str = Field(default="us-central1", description="Google Cloud region of the task queue and worker job.")
 
 
 class WebSettings(BaseModel):
     """Settings declared in the `[web]` section."""
 
-    mcp_origin: str | None = Field(default=None, description="Canonical public origin serving MCP and owner consent.")
+    public_origin: str | None = Field(default=None, description="Canonical browser, API and MCP origin.")
     mcp_proxy_host: str | None = Field(default=None, description="Exact backend Host used by the trusted hosting proxy.")
     pscore_api_port: int = Field(default=8470, ge=1, le=65535, description="Local API port.")
     pscore_web_port: int = Field(default=5470, ge=1, le=65535, description="Local web port for MCP client discovery.")
@@ -50,26 +50,28 @@ class WebSettings(BaseModel):
 class LimitSettings(BaseModel):
     """Settings declared in the `[limits]` section."""
 
-    max_projects_per_org: int = Field(default=5, description="Most projects one organization may hold.")
+    max_projects_per_workspace: int = Field(default=5, description="Most projects one workspace may hold.")
     max_personas_per_project: int = Field(default=12, description="Most personas one project may hold.")
-    max_character_runs_per_day: int = Field(default=60, description="Daily character generation limit per organization.")
+    max_character_runs_per_day: int = Field(default=60, description="Daily character generation limit per workspace.")
     max_avatar_runs_per_day: int = Field(
         default=40,
-        description="Scorecard avatars one organization may start in 24 hours: the brake on what the icons cost.",
+        description="Scorecard avatars one workspace may start in 24 hours: the brake on what the icons cost.",
     )
     max_score_runs_per_day: int = Field(
-        default=20, description="Most scoring runs one organization may start in any 24 hours, across its projects."
+        default=20, description="Most scoring runs one workspace may start in any 24 hours, across its projects."
     )
-    max_suggestion_runs_per_day: int = Field(
-        default=40,
-        description="Most website readings, and most persona suggestion runs, one organization may start in 24 hours.",
+    max_persona_suggestion_runs_per_day: int = Field(
+        default=40, description="Most persona suggestion runs a workspace may start in 24 hours."
+    )
+    max_product_analyses_per_day: int = Field(
+        default=40, description="Most product analyses a workspace may start in 24 hours."
     )
     max_scorecard_drafts_per_day: int = Field(
-        default=40, description="Most scorecard questions the model may propose for one organization in 24 hours."
+        default=40, description="Most scorecard drafts a workspace may start in 24 hours."
     )
     max_optimizations_per_day: int = Field(
-        default=20, description="Most content optimizations one organization may start in any 24 hours."
+        default=20, description="Most content optimizations one workspace may start in any 24 hours."
     )
     max_research_runs_per_day: int = Field(
-        default=30, description="Most persona research runs one organization may start in any 24 hours."
+        default=30, description="Most persona research runs one workspace may start in any 24 hours."
     )

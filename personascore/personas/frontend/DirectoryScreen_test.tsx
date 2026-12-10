@@ -20,7 +20,7 @@ afterEach(() => sessionStorage.clear());
 function researchedListing() {
   return {
     id: "listing_one",
-    version: "revision",
+    snapshot_version: "revision",
     character: null,
     name: "Purchasing agent",
     description: "Compares suppliers.",
@@ -43,8 +43,8 @@ function fakeServer(
 ) {
   return fakeApi({
     "GET /api/persona-directory/listing_one": () => json(researchedListing()),
-    "GET /api/me": () => json({ orgs: [{ id: "org_one", name: "Team" }] }),
-    "GET /api/orgs/org_one/projects": projects,
+    "GET /api/me": () => json({ workspaces: [{ id: "workspace_one", name: "Team" }] }),
+    "GET /api/workspaces/workspace_one/projects": projects,
   });
 }
 
@@ -101,7 +101,7 @@ describe("DirectoryDetailScreen", () => {
     );
     expect(JSON.parse(sessionStorage.getItem(draftKey("proj_2", true)) ?? "{}"), "a draft in copy mode").toMatchObject({
       start: "directory",
-      listing: { key: "listing_one", version: "revision", name: "Purchasing agent", segment: "Procurement" },
+      listing: { key: "listing_one", snapshot_version: "revision", name: "Purchasing agent", segment: "Procurement" },
     });
     expect(
       calls.filter((c) => c.method === "POST"),

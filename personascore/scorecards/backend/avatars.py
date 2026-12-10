@@ -7,7 +7,7 @@ illustrator draws that object. Every avatar looks like part of one set because e
 text in the illustrator's instructions: the outline, the fills, the backdrop, the framing. Only the object and its
 main colour change, and code picks the colour (`accent_for`), not the model.
 
-The avatar belongs to the card's lineage, not to a revision (store/scorecard_avatars.py), and is drawn once: a
+The avatar belongs to the card's scorecard_id, not to a revision (store/scorecard_avatars.py), and is drawn once: a
 card keeps its face when it is renamed or its questions change, because a picture that changed would stop being a
 way to recognise it.
 
@@ -35,7 +35,7 @@ from personascore.general.backend.store import Store
 from personascore.general.backend.store.committee_members import PersonaRoster, committee_refs
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.scorecard_avatars import ScorecardAvatar
-from personascore.general.backend.store.scorecards import Scorecard
+from personascore.general.backend.store.scorecards import ScorecardRevision
 from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, JobRefusedError, run_job, start_job
 from personascore.ontology.backend.enums import JobKind, ScorecardSourceKind
@@ -105,10 +105,10 @@ illustrator: Agent[CallInfo, BinaryImage] = Agent(
 )
 
 
-def accent_for(lineage: str) -> str:
+def accent_for(scorecard_id: str) -> str:
     """The avatar's main colour, the same every time for one scorecard and spread evenly across a library."""
     names = sorted(ACCENTS)
-    return names[int.from_bytes(sha256(lineage.encode()).digest()[:4]) % len(names)]
+    return names[int.from_bytes(sha256(scorecard_id.encode()).digest()[:4]) % len(names)]
 
 
 def concept_prompt(
@@ -138,9 +138,9 @@ def art_prompt(subject: str, accent: str) -> str:
     return json.dumps({"object": subject, "accent": f"{accent} {ACCENTS[accent]}"})
 
 
-async def _written_for(store: Store, card: Scorecard) -> list[str] | str:
+async def _written_for(store: Store, card: ScorecardRevision) -> list[str] | str:
     """Whom the card was written for, for the designer: its source personas' role titles, or words when it has none."""
-    source = card.source
+    source = card.authoring_source
     if source.kind == ScorecardSourceKind.none:
         return "no one in particular"
     # A generated avatar describes this card's recorded shared input, even after a directory update.
@@ -155,32 +155,32 @@ async def _written_for(store: Store, card: Scorecard) -> list[str] | str:
     return names or "personas no longer in the project"
 
 
-async def request_avatar(store: Store, settings: Settings, card: Scorecard, uid: str) -> Job:
-    """Record and queue the drawing of a card's avatar. The job's subject is the card's lineage.
+async def request_avatar(store: Store, settings: Settings, card: ScorecardRevision, user_id: str) -> Job:
+    """Record and queue the drawing of a card's avatar. The job's subject is the card's scorecard_id.
 
     Raises JobRefusedError when the card already has an avatar, one is being drawn or requested, or the workspace
     has started the day's avatars. Starts for one card are serialized, so two tabs opening Scoring share one job.
     """
     if issue := feature_issues(settings)["artwork"]:
         raise JobRefusedError(f"Configure {issue} for artwork.")
-    async with store.leases.hold(f"scorecard_avatar_start:{card.lineage}") as held:
+    async with store.leases.hold(f"scorecard_avatar_start:{card.scorecard_id}") as held:
         if held is None:
             raise JobRefusedError("This scorecard's avatar is already being requested.")
-        if await store.scorecard_avatars.for_lineage(card.scope, card.lineage):
+        if await store.scorecard_avatars.for_scorecard(card.scope, card.scorecard_id):
             raise JobRefusedError("This scorecard already has an avatar.")
         return await start_job(
             store,
             card.scope,
             JobKind.scorecard_avatar,
-            card.lineage,
-            uid,
+            card.scorecard_id,
+            user_id,
             task=TASK,
             total=2,
             daily_cap=settings.max_avatar_runs_per_day,
         )
 
 
-async def on_creation(store: Store, settings: Settings, card: Scorecard, uid: str) -> Job | None:
+async def on_creation(store: Store, settings: Settings, card: ScorecardRevision, user_id: str) -> Job | None:
     """A card has just been saved: queue its avatar, and never let a failure to do so lose the card.
 
     Returns the job, the job a replayed create request already started, or None when none could be queued (the
@@ -188,38 +188,38 @@ async def on_creation(store: Store, settings: Settings, card: Scorecard, uid: st
     """
     try:
         # A retried create request returns the same card; it must not start, or fail on, a second picture.
-        existing = await store.jobs.latest_for(card.scope, JobKind.scorecard_avatar, card.lineage)
+        existing = await store.jobs.latest_for(card.scope, JobKind.scorecard_avatar, card.scorecard_id)
         if existing:
             return existing
-        return await request_avatar(store, settings, card, uid)
+        return await request_avatar(store, settings, card, user_id)
     except JobRefusedError:
-        return await store.jobs.latest_for(card.scope, JobKind.scorecard_avatar, card.lineage)
+        return await store.jobs.latest_for(card.scope, JobKind.scorecard_avatar, card.scorecard_id)
     except Exception:
-        log.exception("Could not queue the avatar of %s", card.lineage)
+        log.exception("Could not queue the avatar of %s", card.scorecard_id)
         return None
 
 
 async def execute_avatar(store: Store, llm: LlmRun, settings: Settings, scope: ProjectScope, job_id: str) -> None:
-    """Do a queued avatar job: choose the object, draw it, and keep the picture for the card's lineage."""
+    """Do a queued avatar job: choose the object, draw it, and keep the picture for the card's scorecard_id."""
 
     async def work(job: Job, progress: JobProgress) -> None:
-        lineage = job.subject_id
+        scorecard_id = job.target_id
         # The current revision: what the card is called and asks now, whichever revision was current when queued.
-        card = await store.scorecards.current(scope, lineage)
+        card = await store.scorecards.current(scope, scorecard_id)
         if card is None:
             await progress.fail(CARD_GONE)
             return
         # A delivery delayed past another job's success: the card has its picture, and it is never replaced.
-        if await store.scorecard_avatars.for_lineage(scope, lineage):
+        if await store.scorecard_avatars.for_scorecard(scope, scorecard_id):
             await progress.finish()
             return
         await progress.start("Choosing the picture")
         # What the project's other cards already show, so this one is asked for something different.
-        used = [avatar.subject for avatar in (await store.scorecard_avatars.by_lineage(scope)).values()]
+        used = [avatar.subject for avatar in (await store.scorecard_avatars.by_scorecard(scope)).values()]
         brief = concept_prompt(
             name=card.name,
             description=card.description,
-            questions=[c.question for c in card.criteria],
+            questions=[c.title for c in card.criteria],
             written_for=await _written_for(store, card),
             used=used,
         )
@@ -230,21 +230,21 @@ async def execute_avatar(store: Store, llm: LlmRun, settings: Settings, scope: P
             await progress.fail(NOTHING)
             return
         await progress.set(done=1, stage="Drawing the avatar")
-        # The colour is code's choice from the lineage; the answer is re-encoded before anything is stored.
-        art = art_prompt(subject, accent_for(lineage))
-        image = await llm.run(illustrator, art, model=settings.model_portrait, purpose="scorecard_avatar_art")
+        # The colour is code's choice from the scorecard_id; the answer is re-encoded before anything is stored.
+        art = art_prompt(subject, accent_for(scorecard_id))
+        image = await llm.run(illustrator, art, model=settings.image_generation_model, purpose="scorecard_avatar_art")
         avatar = ScorecardAvatar(
-            id=store.scorecard_avatars.avatar_id(scope, lineage),
-            org_id=scope.org_id,
+            id=store.scorecard_avatars.avatar_id(scope, scorecard_id),
+            workspace_id=scope.workspace_id,
             project_id=scope.project_id,
-            lineage=lineage,
+            scorecard_id=scorecard_id,
             subject=subject,
             image=thumbnail_data(image.output.data),
             job_id=job.id,
-            model=settings.model_portrait,
+            model=settings.image_generation_model,
             created_by=job.created_by,
         )
-        # `keep` stores it only if the lineage still has none, so a racing job cannot swap the picture.
+        # `keep` stores it only if the scorecard_id still has none, so a racing job cannot swap the picture.
         await store.scorecard_avatars.keep(scope, avatar)
         await progress.set(done=2)
         await progress.finish()
@@ -253,16 +253,16 @@ async def execute_avatar(store: Store, llm: LlmRun, settings: Settings, scope: P
 
 
 @task(TASK)
-async def avatar_task(org_id: str, project_id: str, job_id: str) -> None:
+async def avatar_task(workspace_id: str, project_id: str, job_id: str) -> None:
     """The queued task: run `execute_avatar` with the real models, under a lease on the job."""
     store = Store()
     async with store.leases.hold(f"scorecard_avatar:{job_id}") as held:
         # Someone else is already working on this job: a duplicate delivery.
         if held is None:
             return
-        llm = LlmRun(store, org_id=org_id, project_id=project_id, job_id=job_id)
+        llm = LlmRun(store, workspace_id=workspace_id, project_id=project_id, job_id=job_id)
         try:
-            scope = ProjectScope(org_id=org_id, project_id=project_id)
+            scope = ProjectScope(workspace_id=workspace_id, project_id=project_id)
             await execute_avatar(store, llm, get_settings(), scope, job_id)
         finally:
             await llm.aclose()

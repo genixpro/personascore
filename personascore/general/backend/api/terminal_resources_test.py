@@ -33,7 +33,7 @@ def test_remote_command_catalog_matches_web_routes():
     assert not missing, missing
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_member_imports_portable_persona_and_other_account_cannot_list_research(
     store: Store, project: Project, monkeypatch
 ):

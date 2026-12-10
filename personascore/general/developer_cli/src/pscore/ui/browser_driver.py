@@ -3,6 +3,7 @@
 import argparse
 import base64
 import json
+import runpy
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +25,7 @@ from pscore.ui.design_rules import (
     stale_allowances,
 )
 from pscore.ui.landmarks import LANDMARK_SCRIPT, Landmark, landmark_changes, read_marks, write_marks
-from pscore.ui.scenes import Scene, load_scenes
+from pscore.ui.scenes import Scene, load_scenes, parse_scenes
 
 ROOT = Path(__file__).resolve().parents[6]
 # How long the last version gets to show a scene before the scene counts as new: a screen it did not have, or one
@@ -41,7 +42,7 @@ JUDGE_LIBRARY = {
         {
             "id": "standard",
             "name": "Standard",
-            "scores": 1,
+            "credits_per_scorecard": "1",
             "config": {
                 "criteria_per_call": 1,
                 "models": [{"model": model, "effort": "medium", "repeats": 3} for model in JUDGE_MODELS],
@@ -51,7 +52,7 @@ JUDGE_LIBRARY = {
             "id": "judge_quick",
             "name": "Quick",
             "revision": 1,
-            "scores": 0.5,
+            "credits_per_scorecard": "0.5",
             "config": {
                 "criteria_per_call": 1,
                 "models": [{"model": JUDGE_MODELS[0], "effort": "medium", "repeats": 1}],
@@ -61,9 +62,9 @@ JUDGE_LIBRARY = {
 }
 PROJECT = {
     "id": "proj_demo",
-    "org_id": "org_demo",
+    "workspace_id": "workspace_demo",
     "name": "Acme Analytics",
-    "product": {"url": "https://acme.example", "brief": "Dashboards for shops.", "category": "", "alternatives": []},
+    "product": {"url": "https://acme.example", "description": "Dashboards for shops.", "category": "", "alternatives": []},
     "created_by": "review",
     "created_at": "2026-03-05T10:00:00Z",
 }
@@ -88,8 +89,8 @@ PERSONA = {
     "segment": "B2B software teams",
     "description": "Owns the roadmap.",
     "buying_role": "evaluator",
-    "weight": 2,
-    "sections": ["role", "pains", "triggers", "objections"],
+    "default_committee_weight": 2,
+    "research_modules": ["role", "pains", "triggers", "objections"],
     "created_at": "2026-03-06T10:00:00Z",
     "researched_at": None,
     "research_job": None,
@@ -98,7 +99,7 @@ PERSONA = {
 # A separate persona keeps the unresearched scenes intact and exercises chart semantics in both themes.
 DEMOGRAPHIC_PERSONA = PERSONA | {
     "id": "per_demographics",
-    "sections": ["role", "demographics"],
+    "research_modules": ["role", "demographics"],
     "researched_at": "2026-03-06T10:00:00Z",
     "research": {
         "id": "res_demographics",
@@ -106,7 +107,7 @@ DEMOGRAPHIC_PERSONA = PERSONA | {
         "model": "fixture",
         "role_summary": "Owns the roadmap.",
         "role_source_ids": [],
-        "sections": ["role", "demographics"],
+        "researched_modules": ["role", "demographics"],
         "claims": [],
         "demographics": [
             {
@@ -169,7 +170,7 @@ LISTING = {
     "description": "Evaluates vendor contracts.",
     "segment": "Procurement",
     "researched_at": None,
-    "version": "one",
+    "snapshot_version": "one",
     "research": None,
 }
 # Published evidence is frozen, including its module selection, even when there were no findings for a section.
@@ -183,7 +184,7 @@ RESEARCHED_LISTING = LISTING | {
         "role_summary": "Evaluates vendor contracts.",
         "role_confidence": {"level": 4, "reason": "The role description includes contract review."},
         "role_source_ids": ["src_demo"],
-        "sections": ["role", "pains", "triggers", "objections"],
+        "researched_modules": ["role", "pains", "triggers", "objections"],
         "claims": [],
         "sources": [
             {
@@ -209,7 +210,7 @@ COMMITTEE = {
             "name": PERSONA["name"],
             "persona_color": "coral",
             "character": CHARACTER,
-            "weight": 3,
+            "authoring_weight": 3,
         }
     ],
     "created_at": "2026-03-06T11:00:00Z",
@@ -220,22 +221,22 @@ API = {
         "events_origin": None,
         "document_scoring": True,
     },
-    "/api/me": {"orgs": [{"id": "org_demo", "name": "Demo", "personal": True, "role": "owner"}]},
-    "/api/orgs/org_demo/projects": [],
-    "/api/orgs/org_demo/team": {
+    "/api/me": {"workspaces": [{"id": "workspace_demo", "name": "Demo", "personal": True, "role": "owner"}]},
+    "/api/workspaces/workspace_demo/projects": [],
+    "/api/workspaces/workspace_demo/team": {
         "name": "Demo",
-        "uid": "demo",
+        "user_id": "demo",
         "owner": True,
-        "members": [{"label": "Ada", "email": "ada@example.com", "uid": "demo", "role": "owner"}],
+        "members": [{"label": "Ada", "email": "ada@example.com", "user_id": "demo", "role": "owner"}],
         "invitations": [{"email": "sam@example.com", "delivery": "sent", "token": "demo"}],
     },
-    "/api/invitations/demo": {"name": "Demo", "org_id": "org_demo"},
-    "/api/orgs/org_demo/judges": JUDGE_LIBRARY,
+    "/api/invitations/demo": {"name": "Demo", "workspace_id": "workspace_demo"},
+    "/api/workspaces/workspace_demo/judges": JUDGE_LIBRARY,
     "/api/projects/proj_demo/judges": JUDGE_LIBRARY,
-    "/api/orgs/org_demo/api-keys": [
+    "/api/workspaces/workspace_demo/api-keys": [
         {
             "id": "key_ci",
-            "org_id": "org_demo",
+            "workspace_id": "workspace_demo",
             "project_id": "proj_demo",
             "name": "CI pipeline",
             "grants": ["read", "write"],
@@ -245,12 +246,12 @@ API = {
             "last_used_at": "2026-03-08T09:00:00Z",
         }
     ],
-    "/api/orgs/org_demo/agent-connections": {
+    "/api/workspaces/workspace_demo/agent-connections": {
         "endpoint": "https://pscore.test/api/mcp",
         "connections": [
             {
                 "id": "key_agent",
-                "org_id": "org_demo",
+                "workspace_id": "workspace_demo",
                 "project_id": None,
                 "name": "Example agent",
                 "grants": ["read", "run"],
@@ -263,8 +264,8 @@ API = {
     },
     "/api/cli/sessions": [],
     "/api/agent-consent/demo": {"name": "Example agent", "callback": "https://example.com/callback"},
-    "/api/orgs/org_demo/billing": {
-        "balance": 41,
+    "/api/workspaces/workspace_demo/billing": {
+        "balance_credits": "41",
         "free_research": True,
         "owner": True,
         "confirmed": False,
@@ -275,7 +276,7 @@ API = {
                 "sequence": 5,
                 "kind": "grant",
                 "created_at": "2026-03-08T09:00:00Z",
-                "scores": 40,
+                "credit_change": "40",
                 "settled": True,
                 "starter": False,
             },
@@ -283,9 +284,9 @@ API = {
                 "sequence": 4,
                 "kind": "job",
                 "created_at": "2026-03-07T09:00:00Z",
-                "scores": -4,
+                "credit_change": "-4",
                 "settled": False,
-                "returned": 0,
+                "returned_credits": "0",
                 "free": False,
                 "job_id": "job_running",
                 "action": "score",
@@ -297,9 +298,9 @@ API = {
                 "sequence": 3,
                 "kind": "job",
                 "created_at": "2026-03-06T09:00:00Z",
-                "scores": -3,
+                "credit_change": "-3",
                 "settled": True,
-                "returned": 1,
+                "returned_credits": "1",
                 "free": False,
                 "job_id": "job_done",
                 "action": "score",
@@ -311,9 +312,9 @@ API = {
                 "sequence": 2,
                 "kind": "job",
                 "created_at": "2026-03-05T09:00:00Z",
-                "scores": 0,
+                "credit_change": "0",
                 "settled": True,
-                "returned": 0,
+                "returned_credits": "0",
                 "free": True,
                 "job_id": "job_research",
                 "action": "research",
@@ -325,15 +326,15 @@ API = {
                 "sequence": 1,
                 "kind": "grant",
                 "created_at": "2026-03-01T09:00:00Z",
-                "scores": 8,
+                "credit_change": "8",
                 "settled": True,
                 "starter": True,
             },
         ],
         "packs": [
-            {"id": "small", "scores": 100, "cents": 500},
-            {"id": "medium", "scores": 500, "cents": 2500},
-            {"id": "bulk", "scores": 2000, "cents": 10000},
+            {"id": "small", "credits": "100", "cents": 500},
+            {"id": "medium", "credits": "500", "cents": 2500},
+            {"id": "bulk", "credits": "2000", "cents": 10000},
         ],
     },
     "/api/persona-directory": {"reviewer": True, "entries": [LISTING]},
@@ -349,24 +350,26 @@ API = {
     "/api/projects/proj_demo/personas/per_demo/sharing": {
         "preview": LISTING,
         "pending": None,
-        "listing": None,
-        "link": None,
+        "listing_id": None,
+        "share_token": None,
         "reason": "",
     },
     "/api/projects/proj_demo/scorecards": [
         {
-            "id": "card_demo",
-            "lineage": "scl_demo",
+            "scorecard_revision_id": "card_demo",
+            "scorecard_id": "scl_demo",
+            "current_revision_id": "card_demo",
+            "url_segment": "card_demo",
             "name": "First impression",
             "description": None,
-            "source": {"kind": "personas", "persona_ids": ["per_demo"]},
+            "authoring_source": {"kind": "personas", "persona_ids": ["per_demo"]},
             "source_personas": [
                 {"persona_id": "per_demo", "name": PERSONA["name"], "color": "coral", "character": CHARACTER}
             ],
             "committee_name": None,
             "origin": "migrated",
             "template": "first_impression",
-            "version": 1,
+            "revision_number": 1,
             "criteria_count": 2,
             "archived": False,
             "created_at": "2026-03-07T09:00:00Z",
@@ -376,7 +379,7 @@ API = {
             "last_score": {
                 "agreement": {"samples": 3, "sd": 4.6, "level": 1},
                 "source_label": "https://acme.example",
-                "version": 1,
+                "revision_number": 1,
                 "run_id": "run_done",
                 "score": 71,
                 "low": 66,
@@ -386,11 +389,13 @@ API = {
         }
     ],
     "/api/projects/proj_demo/scorecards/card_demo": {
-        "id": "card_demo",
-        "lineage": "scl_demo",
+        "scorecard_revision_id": "card_demo",
+        "scorecard_id": "scl_demo",
+        "current_revision_id": "card_demo",
+        "url_segment": "card_demo",
         "name": "First impression",
         "description": None,
-        "source": {"kind": "personas", "persona_ids": ["per_demo"]},
+        "authoring_source": {"kind": "personas", "persona_ids": ["per_demo"]},
         "source_personas": [
             {"persona_id": "per_demo", "name": PERSONA["name"], "color": "coral", "character": CHARACTER},
         ],
@@ -401,42 +406,40 @@ API = {
         "created_at": "2026-03-07T09:00:00Z",
         "avatar": AVATAR,
         "avatar_job": None,
-        "current_id": "card_demo",
         "character": CHARACTER,
-        "version": 1,
+        "revision_number": 1,
         "persona_name": PERSONA["name"],
         "template": "first_impression",
         "criteria": [
             {
                 "id": "proof",
-                "question": "Evidence for claims",
+                "title": "Evidence for claims",
                 "weight": 2,
                 "anchors": [{"score": 0, "text": "No evidence."}, {"score": 100, "text": "Specific, checkable proof."}],
             },
             {
                 "id": "next_step",
-                "question": "Next step commitment",
+                "title": "Next step commitment",
                 "weight": 1,
                 "anchors": [{"score": 0, "text": "No next step."}, {"score": 100, "text": "A clear, low-commitment trial."}],
             },
         ],
     },
-    "/api/projects/proj_demo/loops": [],
+    "/api/projects/proj_demo/improvement-loops": [],
     "/api/projects/proj_demo/score-runs": [],
     "/api/projects/proj_demo/score-runs/run_demo": {
         "id": "run_demo",
         "project_id": "proj_demo",
-        "url": "https://acme.example",
-        "viewport": "desktop",
-        "tier": "standard",
-        "scorecard_ids": ["card_demo"],
+        "scoring_input": {"kind": "web", "url": "https://acme.example", "viewport": "desktop"},
+        "judge_id": "standard",
+        "scorecard_revision_ids": ["card_demo"],
         "created_at": "2026-03-07T09:00:00Z",
-        "cards": [
+        "evaluation_summaries": [
             {
-                "card_id": "card_demo",
-                "lineage": "scl_demo",
+                "scorecard_revision_id": "card_demo",
+                "scorecard_id": "scl_demo",
                 "name": "First impression",
-                "version": 1,
+                "revision_number": 1,
                 "evaluation_id": None,
                 "score": None,
                 "low": None,
@@ -445,7 +448,7 @@ API = {
             }
         ],
         "evaluations": [],
-        "capture": None,
+        "evidence": None,
         "job": {
             "id": "job_demo",
             "state": "failed",
@@ -463,11 +466,11 @@ API = {
 
 # Finished cards all cite frames of the same capture.
 def _criterion(cid: str, score: int, page: int, evidence: str, improvement: str) -> dict:
-    question = {c["id"]: c["question"] for c in API["/api/projects/proj_demo/scorecards/card_demo"]["criteria"]}[cid]
+    question = {c["id"]: c["title"] for c in API["/api/projects/proj_demo/scorecards/card_demo"]["criteria"]}[cid]
     weight = 2 if cid == "proof" else 1
     return {
         "criterion_id": cid,
-        "question": question,
+        "criterion_title": question,
         "weight": weight,
         "score": score,
         "agreement": {"samples": 3, "sd": 5.6, "level": 1},
@@ -483,20 +486,21 @@ def _evaluation(n: int, card_id: str, *, total: int, criteria: list[dict]) -> di
     """One scorecard's independent result."""
     return {
         "id": f"eval_{n}",
-        "card_id": card_id,
+        "scorecard_revision_id": card_id,
         "model": "fixture-grader",
-        "total": total,
+        "score": total,
+        "sample_scores": [total - 5, total, total + 4],
         "low": total - 5,
         "high": total + 4,
         "repeats": 3,
         "agreement": {"samples": 3, "sd": 4.6, "level": 1},
-        "criteria": criteria,
+        "criterion_results": criteria,
         "error": None,
     }
 
 
 _FAILED = API["/api/projects/proj_demo/score-runs/run_demo"]
-_ENTRY = _FAILED["cards"][0]
+_ENTRY = _FAILED["evaluation_summaries"][0]
 _FINISHED = _evaluation(
     1,
     "card_demo",
@@ -510,19 +514,23 @@ _DONE = {
     **_FAILED,
     "id": "run_done",
     "has_cover": True,
-    "cards": [
+    "evaluation_summaries": [
         {**_ENTRY, "score": 71, "low": 66, "high": 75, "evaluation_id": _FINISHED["id"], "agreement": _FINISHED["agreement"]}
     ],
     "evaluations": [_FINISHED],
-    "capture": {
-        "id": "cap_demo",
-        "url": _FAILED["url"],
-        "final_url": _FAILED["url"],
-        "viewport": "desktop",
+    "evidence": {
+        "id": "evd_demo",
+        "document_id": None,
+        "web_capture": {
+            "url": _FAILED["scoring_input"]["url"],
+            "final_url": _FAILED["scoring_input"]["url"],
+            "viewport": "desktop",
+            "frames_skipped": 0,
+        },
         "outcome": "ok",
         "detail": None,
-        "frames": 3,
-        "frames_skipped": 0,
+        "page_count": 3,
+        "pdf_sha256": None,
         "created_at": _FAILED["created_at"],
     },
     "job": {
@@ -534,21 +542,24 @@ _DONE = {
         "finished_at": "2026-03-07T09:01:40Z",
     },
 }
-API["/api/projects/proj_demo/documents/cap_aaaaaaaaaaaaaaaa"] = {
-    "id": "cap_aaaaaaaaaaaaaaaa",
+API["/api/projects/proj_demo/documents/doc_aaaaaaaaaaaaaaaa"] = {
+    "document_id": "doc_aaaaaaaaaaaaaaaa",
     "filename": "Pricing guide.docx",
     "state": "ready",
     "detail": None,
-    "pages": 3,
+    "page_count": 3,
+    "evidence_id": "evd_demo",
 }
 API["/api/projects/proj_demo/score-runs/run_done"] = _DONE
 API["/api/projects/proj_demo/scorecards"].append(
     {
         **API["/api/projects/proj_demo/scorecards"][0],
-        "id": "card_readiness",
-        "lineage": "scl_readiness",
+        "scorecard_revision_id": "card_readiness",
+        "scorecard_id": "scl_readiness",
+        "current_revision_id": "card_readiness",
+        "url_segment": "card_readiness",
         "name": "Buying readiness",
-        "source": {"kind": "none", "persona_ids": []},
+        "authoring_source": {"kind": "none", "persona_ids": []},
         "source_personas": [],
         "last_score": None,
     }
@@ -564,13 +575,13 @@ _READY = _evaluation(
 API["/api/projects/proj_demo/score-runs/run_panel"] = {
     **_DONE,
     "id": "run_panel",
-    "scorecard_ids": ["card_demo", "card_readiness"],
-    "cards": [
-        *_DONE["cards"],
+    "scorecard_revision_ids": ["card_demo", "card_readiness"],
+    "evaluation_summaries": [
+        *_DONE["evaluation_summaries"],
         {
             **_ENTRY,
-            "card_id": "card_readiness",
-            "lineage": "scl_readiness",
+            "scorecard_revision_id": "card_readiness",
+            "scorecard_id": "scl_readiness",
             "name": "Buying readiness",
             "score": 58,
             "low": 53,
@@ -594,17 +605,17 @@ def _revised(evaluation: dict, total: int, proof: int, next_step: int) -> dict:
     return {
         **evaluation,
         "id": evaluation["id"] + "_rev",
-        "total": evaluation["total"] + total,
+        "score": evaluation["score"] + total,
         "low": evaluation["low"] + total,
         "high": evaluation["high"] + total,
-        "criteria": [
+        "criterion_results": [
             {
                 **c,
                 "score": c["score"] + moves[c["criterion_id"]],
                 "low": c["low"] + moves[c["criterion_id"]],
                 "high": c["high"] + moves[c["criterion_id"]],
             }
-            for c in evaluation["criteria"]
+            for c in evaluation["criterion_results"]
         ],
     }
 
@@ -623,17 +634,17 @@ API["/api/projects/proj_demo/score-runs/run_active"] = {
 }
 
 # History tab shows a score, a failed run and the mark for an earlier version.
-API["/api/projects/proj_demo/score-runs?scorecard=card_demo"] = [
-    {k: v for k, v in API["/api/projects/proj_demo/score-runs/run_done"].items() if k not in ("evaluations", "capture")},
+API["/api/projects/proj_demo/score-runs?scorecard_id=scl_demo"] = [
+    {k: v for k, v in API["/api/projects/proj_demo/score-runs/run_done"].items() if k not in ("evaluations", "evidence")},
     {
         **{
             k: v
             for k, v in API["/api/projects/proj_demo/score-runs/run_demo"].items()
-            if k not in ("evaluations", "capture")
+            if k not in ("evaluations", "evidence")
         },
-        "url": "https://acme.example/pricing",
-        "scorecard_ids": ["card_demo_v0"],
-        "cards": [{**_ENTRY, "card_id": "card_demo_v0"}],
+        "scoring_input": {"kind": "web", "url": "https://acme.example/pricing", "viewport": "desktop"},
+        "scorecard_revision_ids": ["card_demo_v0"],
+        "evaluation_summaries": [{**_ENTRY, "scorecard_revision_id": "card_demo_v0"}],
         "created_at": "2026-03-05T09:00:00Z",
     },
 ]
@@ -644,16 +655,16 @@ _REVISION = {
     **_BASELINE,
     "id": "run_rev",
     "created_at": "2026-03-10T09:00:00Z",
-    "cards": [{**_BASELINE["cards"][0], "score": 84, "low": 79, "high": 88}],
+    "evaluation_summaries": [{**_BASELINE["evaluation_summaries"][0], "score": 84, "low": 79, "high": 88}],
     "evaluations": [_revised(_before, 13, 13, 5)],
 }
 API["/api/projects/proj_loop/score-runs/run_base"] = _BASELINE
 API["/api/projects/proj_loop/score-runs/run_rev"] = _REVISION
 API["/api/projects/proj_loop/score-runs"] = [
-    {k: v for k, v in run.items() if k not in ("capture", "evaluations")} for run in (_REVISION, _BASELINE)
+    {k: v for k, v in run.items() if k not in ("evidence", "evaluations")} for run in (_REVISION, _BASELINE)
 ]
-API["/api/projects/proj_loop/loops"] = [
-    {"id": "loop_demo", "goal": "Make the proof land for store owners", "baseline": "run_base", "outcome": None}
+API["/api/projects/proj_loop/improvement-loops"] = [
+    {"id": "loop_demo", "goal": "Make the proof land for store owners", "baseline_run_id": "run_base", "decision": None}
 ]
 
 
@@ -661,9 +672,9 @@ API["/api/projects/proj_loop/loops"] = [
 # ships; then one finished optimization of a hero, whose best candidate beat the founder's version.
 from personascore.optimizer.backend.templates import TEMPLATES  # noqa: E402  # after the fixtures it joins
 
-API["/api/projects/proj_demo/formats/templates"] = [t.model_dump(mode="json") for t in TEMPLATES]
-API["/api/projects/proj_demo/formats"] = []
-_HERO = next(t for t in API["/api/projects/proj_demo/formats/templates"] if t["id"] == "hero")
+API["/api/projects/proj_demo/content-formats/templates"] = [t.model_dump(mode="json") for t in TEMPLATES]
+API["/api/projects/proj_demo/content-formats"] = []
+_HERO = next(t for t in API["/api/projects/proj_demo/content-formats/templates"] if t["id"] == "hero")
 
 
 def _grading(check: int, total: int, proof: int, relevance: int) -> dict:
@@ -674,11 +685,17 @@ def _grading(check: int, total: int, proof: int, relevance: int) -> dict:
         (relevance, "The button asks for a look, not a commitment.", "Say what the shop owner sees first."),
     ]
     return {
-        "card_id": "card_demo",
+        "scorecard_revision_id": "card_demo",
         "check": check,
-        "total": total,
-        "questions": [
-            {"criterion_id": c["id"], "question": c["question"], "score": score, "noticed": noticed, "improvement": better}
+        "score": total,
+        "criterion_results": [
+            {
+                "criterion_id": c["id"],
+                "criterion_title": c["title"],
+                "score": score,
+                "evidence": noticed,
+                "improvement": better,
+            }
             for c, (score, noticed, better) in zip(card["criteria"], said, strict=True)
         ],
     }
@@ -713,12 +730,12 @@ _OPTIMIZATION = {
     "size": "quick",
     "rounds": 2,
     "rounds_done": 2,
-    "checked": True,
-    "scorecards": [{"card_id": "card_demo", "name": "First impression"}],
-    "best_id": "cand_1",
+    "final_check_completed": True,
+    "scorecards": [{"scorecard_revision_id": "card_demo", "name": "First impression"}],
+    "best_candidate_id": "cand_1",
     "best_score": 76,
     "best_agreement": {"samples": 2, "sd": 2.83, "level": 3},
-    "starting_id": "cand_4",
+    "baseline_candidate_id": "cand_4",
     "created_at": "2026-03-11T09:00:00Z",
     "job": {
         "id": "job_opt",
@@ -732,8 +749,9 @@ _OPTIMIZATION = {
         "finished_at": "2026-03-11T09:03:40Z",
     },
 }
-API["/api/projects/proj_demo/optimizations"] = [_OPTIMIZATION]
-API["/api/projects/proj_demo/optimizations/opt_demo"] = {
+API["/api/projects/proj_demo/content-optimizations"] = [_OPTIMIZATION]
+API["/api/projects/proj_loop/content-optimizations"] = []
+API["/api/projects/proj_demo/content-optimizations/opt_demo"] = {
     **_OPTIMIZATION,
     "fields": _HERO["fields"],
     "outcome": "better",
@@ -773,11 +791,11 @@ API["/api/projects/proj_demo/optimizations/opt_demo"] = {
 
 
 POSTS: dict[str, object] = {
-    "/api/orgs/org_demo/judges/preview": 1,
-    "/api/orgs/org_demo/api-keys": {
+    "/api/workspaces/workspace_demo/judges/preview": "1",
+    "/api/workspaces/workspace_demo/api-keys": {
         "key": {
             "id": "key_deploy",
-            "org_id": "org_demo",
+            "workspace_id": "workspace_demo",
             "project_id": None,
             "name": "Deploy bot",
             "grants": ["read"],
@@ -807,7 +825,7 @@ def stage(page: Page, scene: Scene) -> None:
     if scene.name == "personas" or scene.name.startswith("personas--"):
         view = "list" if scene.name.endswith("-list") else "grid"
         page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
-    if scene.name in ("project-overview--panel", "project-overview--pages"):
+    if scene.name in ("project-overview--personas", "project-overview--pages"):
         # The overview remembers its lens as Grid and List are remembered, so a stored choice opens that lens.
         lens = scene.name.rsplit("--", 1)[1]
         page.add_init_script(f"localStorage.setItem('personascore-overview-lens','{lens}')")
@@ -836,17 +854,17 @@ def serve(route: Route, build: Path) -> None:
         and route.request.method == "POST"
     ):
         terms = route.request.post_data_json
-        cards = len(terms.get("scorecard_ids", []))
+        cards = len(terms.get("scorecard_revision_ids", []))
         standard = 2 * cards
         premium = 6 * cards
         route.fulfill(
             json={
                 "id": "quote_demo",
-                "org_id": "org_demo",
-                "standard_scores": standard,
-                "premium_scores": premium,
-                "maximum": premium if terms["tier"] == "premium" else standard,
-                "shortfall": 0,
+                "workspace_id": "workspace_demo",
+                "standard_credits": str(standard),
+                "premium_credits": str(premium),
+                "maximum_credits": str(premium if terms.get("judge_id") == "premium" else standard),
+                "shortfall_credits": "0",
             }
         )
     elif url.hostname == "pscore.test" and route.request.method == "POST" and url.path in POSTS:
@@ -858,13 +876,13 @@ def serve(route: Route, build: Path) -> None:
         # A fixture for one query of a list, such as one scorecard's runs, before the list's own.
         route.fulfill(json=API[f"{url.path}?{url.query}"])
     elif url.path == "/api/me" and urlsplit(route.request.frame.url).path == "/cli-login":
-        route.fulfill(json={**API["/api/me"], "email": "alex@example.test", "uid": "user_demo"})
+        route.fulfill(json={**API["/api/me"], "email": "alex@example.test", "user_id": "user_demo"})
     elif url.path == "/api/me" and urlsplit(route.request.frame.url).path == "/agent-consent":
         # This fixture authorizes a real workspace owner, independently of the inventory scenes.
-        owner = {**API["/api/me"]["orgs"][0], "manage_api_keys": True}
-        route.fulfill(json={"orgs": [owner]})
+        owner = {**API["/api/me"]["workspaces"][0], "manage_api_keys": True}
+        route.fulfill(json={"workspaces": [owner]})
     elif url.path in {
-        "/api/projects/proj_demo/documents/cap_aaaaaaaaaaaaaaaa/cover",
+        "/api/projects/proj_demo/documents/doc_aaaaaaaaaaaaaaaa/cover",
         "/api/projects/proj_demo/score-runs/run_done/cover",
         "/api/projects/proj_demo/score-runs/run_panel/cover",
         "/api/projects/proj_demo/score-runs/run_active/cover",
@@ -996,7 +1014,16 @@ class Comparison:
     Writes each changed screen's before, after and diff images, and a report.md listing every change, to `report`.
     """
 
-    def __init__(self, browser: Browser, base_build: Path | None, cache: Path, report: Path, base_name: str) -> None:
+    def __init__(
+        self,
+        browser: Browser,
+        base_build: Path | None,
+        cache: Path,
+        report: Path,
+        base_name: str,
+        *,
+        base_driver: Path | None,
+    ) -> None:
         self.browser = browser
         self.base_build = base_build
         self.cache = cache
@@ -1008,11 +1035,23 @@ class Comparison:
         report.mkdir(parents=True, exist_ok=True)
         self.changes: list[str] = []
         self.context: BrowserContext | None = None
+        # A previous release needs its own routes, fixtures and labels after an intentional contract change.
+        scenes = SCENES
+        self.open_context = new_context
+        self.hold_loading = hold_loading_scene
+        self.stage_scene = stage
+        if base_driver is not None and not self.reuse:
+            driver = runpy.run_path(str(base_driver))
+            scenes = parse_scenes(base_driver.with_name("scenes.json").read_text())
+            self.open_context = driver["new_context"]
+            self.hold_loading = driver["hold_loading_scene"]
+            self.stage_scene = driver["stage"]
+        self.scenes = {scene.name: scene for scene in scenes}
 
     def open(self, width: int, theme: str) -> None:
         """Start the last version's browser context for one width and theme, unless its captures are reused."""
         if not self.reuse and self.base_build:
-            self.context = new_context(self.browser, width, theme, self.base_build)
+            self.context = self.open_context(self.browser, width, theme, self.base_build)
 
     def close(self) -> None:
         """End the last version's context for the width and theme just checked."""
@@ -1023,13 +1062,14 @@ class Comparison:
     def before(self, scene: Scene, label: str) -> tuple[bytes, list[Landmark]] | None:
         """The last version's capture of `scene`, or None when it could not show the scene."""
         image, marks, missing = self.cache / f"{label}.png", self.cache / f"{label}.json", self.cache / f"{label}.new"
-        if not self.reuse and self.context:
+        previous_scene = self.scenes.get(scene.name)
+        if not self.reuse and self.context and previous_scene is not None:
             page = self.context.new_page()
             page.set_default_timeout(BASE_TIMEOUT_MS)
-            hold_loading_scene(page, scene.name)
+            self.hold_loading(page, previous_scene.name)
             try:
-                stage(page, scene)
-                page.get_by_text(scene.ready, exact=True).first.wait_for()
+                self.stage_scene(page, previous_scene)
+                page.get_by_text(previous_scene.ready, exact=True).first.wait_for()
                 page.evaluate("document.fonts.ready")
                 image.write_bytes(page.screenshot(animations="disabled"))
                 write_marks(marks, [Landmark(**mark) for mark in page.evaluate(LANDMARK_SCRIPT)])
@@ -1122,14 +1162,15 @@ def new_context(browser: Browser, width: int, theme: str, build: Path) -> Browse
 
 def check_long_optimization(page: Page) -> bool:
     """Long candidate copy and grading text should stay inside expanded result panels."""
-    path = "/api/projects/proj_demo/optimizations/opt_demo"
+    path = "/api/projects/proj_demo/content-optimizations/opt_demo"
     result = API[path]
     best, *others = result["candidates"]
     gradings = [
         {
             **grading,
-            "questions": [
-                {**question, "question": "criterion" * 20, "noticed": "evidence" * 40} for question in grading["questions"]
+            "criterion_results": [
+                {**question, "criterion_title": "criterion" * 20, "evidence": "evidence" * 40}
+                for question in grading["criterion_results"]
             ],
         }
         for grading in best["gradings"]
@@ -1154,7 +1195,7 @@ def check_long_scorecard(page: Page, scene: Scene) -> bool:
     card = API[path]
     question = {
         **card["criteria"][0],
-        "question": "criterion" * 20,
+        "title": "criterion" * 20,
         "anchors": [{"score": 0, "text": "evidence" * 30}],
     }
     detail = {**card, "description": "description" * 20, "criteria": [question]}
@@ -1170,14 +1211,14 @@ def check_long_scorecard(page: Page, scene: Scene) -> bool:
 def check_long_result(page: Page, scene: Scene) -> bool:
     """A long captured address and unbroken evidence must stay within the paper on a phone."""
     question = {
-        **_FINISHED["criteria"][0],
-        "question": "criterion" * 20,
+        **_FINISHED["criterion_results"][0],
+        "criterion_title": "criterion" * 20,
         "evidence": "evidence" * 40,
     }
     result = {
         **_DONE,
-        "url": "https://acme.example/" + "pricing" * 30,
-        "evaluations": [{**_FINISHED, "criteria": [question]}],
+        "scoring_input": {**_DONE["scoring_input"], "url": "https://acme.example/" + "pricing" * 30},
+        "evaluations": [{**_FINISHED, "criterion_results": [question]}],
     }
     page.route(
         _at("/api/projects/proj_demo/score-runs/run_done"),
@@ -1193,11 +1234,16 @@ def check_long_result(page: Page, scene: Scene) -> bool:
 def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str]:
     """Keep long workspace labels inside the sidebar and project drafts inside their workspace."""
     name = "Example" * 16
-    org = {**API["/api/me"]["orgs"][0], "name": name}
-    other = {"id": "org_other", "name": "Second workspace", "role": "owner"}
-    other_project = {**PROJECT, "id": "proj_other", "name": "Project in the second workspace", "org_id": "org_other"}
-    page.route(_at("/api/me"), lambda route: route.fulfill(json={"orgs": [org, other]}))
-    page.route(_at("/api/orgs/org_other/projects"), lambda route: route.fulfill(json=[other_project]))
+    workspace = {**API["/api/me"]["workspaces"][0], "name": name}
+    other = {"id": "workspace_other", "name": "Second workspace", "role": "owner"}
+    other_project = {
+        **PROJECT,
+        "id": "proj_other",
+        "name": "Project in the second workspace",
+        "workspace_id": "workspace_other",
+    }
+    page.route(_at("/api/me"), lambda route: route.fulfill(json={"workspaces": [workspace, other]}))
+    page.route(_at("/api/workspaces/workspace_other/projects"), lambda route: route.fulfill(json=[other_project]))
     page.reload()
     page.get_by_text(scene.ready, exact=True).wait_for()
 
@@ -1222,7 +1268,7 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
         # Reopening the drawer on the projects list starts with its workspace group closed.
         sidebar.get_by_role("button", name="Workspace", exact=True).click()
     sidebar.get_by_role("link", name="Second workspace", exact=True).press("Enter")
-    page.wait_for_url("**/o/org_other")
+    page.wait_for_url("**/w/workspace_other")
     page.get_by_text(other_project["name"], exact=True).wait_for()
     try:
         page.wait_for_function("document.activeElement === document.getElementById('main')", timeout=1000)
@@ -1252,7 +1298,7 @@ def check_long_judge_name(page: Page) -> bool:
     name = "W" * 100
     standard, quick = JUDGE_LIBRARY["judges"]
     library = {**JUDGE_LIBRARY, "judges": [standard, {**quick, "name": name}]}
-    page.route(_at("/api/orgs/org_demo/judges"), lambda route: route.fulfill(json=library))
+    page.route(_at("/api/workspaces/workspace_demo/judges"), lambda route: route.fulfill(json=library))
     page.reload()
     edit = page.get_by_role("button", name=f"Edit {name}", exact=True)
     edit.wait_for()
@@ -1269,7 +1315,7 @@ def check_long_judge_name(page: Page) -> bool:
 
 def check_connection_endpoint(page: Page) -> bool:
     """Keep a valid long server URL inside the connection setup card."""
-    path = "/api/orgs/org_demo/agent-connections"
+    path = "/api/workspaces/workspace_demo/agent-connections"
     endpoint = f"https://{'a' * 63}.{'b' * 63}.example.test/api/mcp"
     page.route(_at(path), lambda route: route.fulfill(json={**API[path], "endpoint": endpoint}))
     page.reload()
@@ -1279,8 +1325,8 @@ def check_connection_endpoint(page: Page) -> bool:
 
 def check_mobile_focus_below_header(page: Page) -> bool:
     """Keep a focused purchase control visible when tabbing back toward the phone header."""
-    earlier = page.get_by_role("button", name="Buy pack of 100 scores", exact=True)
-    page.get_by_role("button", name="Buy pack of 500 scores", exact=True).focus()
+    earlier = page.get_by_role("button", name="Buy pack of 100 credits", exact=True)
+    page.get_by_role("button", name="Buy pack of 500 credits", exact=True).focus()
     # Put the previous control behind the sticky header, as when the buyer has scrolled down the page.
     earlier.evaluate("button => window.scrollBy(0, button.getBoundingClientRect().top)")
     page.keyboard.press("Shift+Tab")
@@ -1390,6 +1436,7 @@ def main() -> int:
     parser.add_argument("build", type=Path)
     parser.add_argument("--compare-cache", type=Path, help="The last version's captures, reused when complete.")
     parser.add_argument("--base-build", type=Path, help="The last version's build, when its captures are not cached.")
+    parser.add_argument("--base-driver", type=Path, help="The fixture driver from the last version.")
     parser.add_argument("--base-name", default="the last version")
     parser.add_argument("--report", type=Path, default=ROOT / ".local/ui-diffs")
     parser.add_argument("--review-dir", type=Path)
@@ -1404,6 +1451,7 @@ def main() -> int:
                 args.compare_cache,
                 args.report,
                 args.base_name,
+                base_driver=args.base_driver,
             )
             if args.compare_cache
             else None

@@ -10,7 +10,7 @@ shared_versions: []
 template: first_impression
 criteria:
 - id: relevance
-  question: Does this page speak to someone in my role, at a company like mine?
+  title: Does this page speak to someone in my role, at a company like mine?
   weight: 25.0
   anchors:
   - score: 0
@@ -70,7 +70,7 @@ criteria:
       and stakes. Subsequent examples anticipate conflicting stakeholder needs and
       let each reader verify the fit independently.
 - id: promise
-  question: Is it clear what the product does and what would change for me?
+  title: Is it clear what the product does and what would change for me?
   weight: 20.0
   anchors:
   - score: 0
@@ -133,7 +133,7 @@ criteria:
       with the category. Observable demonstrations corroborate the promise under ordinary
       and difficult conditions and disclose every material dependency.
 - id: proof
-  question: Is there evidence for the things I would need to believe?
+  title: Is there evidence for the things I would need to believe?
   weight: 25.0
   anchors:
   - score: 0
@@ -196,7 +196,7 @@ criteria:
       independently assess their applicability. All material claims are corroborated
       across relevant cases, including credible examples of failure.
 - id: objections
-  question: Are the doubts I would arrive with answered?
+  title: Are the doubts I would arrive with answered?
   weight: 20.0
   anchors:
   - score: 0
@@ -261,7 +261,7 @@ criteria:
       and resolves them with traceable specifics. It clearly identifies disqualifying
       cases and supplies independent ways to verify any material assurance.
 - id: next_step
-  question: Is the next step proportionate to a first visit?
+  title: Is the next step proportionate to a first visit?
   weight: 10.0
   anchors:
   - score: 0

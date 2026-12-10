@@ -19,7 +19,7 @@ import { scorecardsScreens } from "./screens";
 
 const PROJECT = "GET /api/projects/proj_1";
 const CARD = "GET /api/projects/proj_1/scorecards/card_1";
-const HISTORY = "GET /api/projects/proj_1/score-runs?scorecard=card_1";
+const HISTORY = "GET /api/projects/proj_1/score-runs?scorecard_id=scl_1";
 const START = "POST /api/projects/proj_1/score-runs";
 const RUNS = "/api/projects/proj_1/score-runs";
 const QUOTE = "POST /api/projects/proj_1/billing/quote";
@@ -29,9 +29,9 @@ const path = "/p/proj_1/scorecards/card_1?tab=score";
 function project(url: string | null = "https://acme.example"): ProjectOut {
   return {
     id: "proj_1",
-    org_id: "org_1",
+    workspace_id: "workspace_1",
     name: "Acme Analytics",
-    product: { url, brief: "", category: "", alternatives: [] },
+    product: { url, description: "", category: "", alternatives: [] },
     created_by: "u1",
     created_at: "2026-03-05T10:00:00Z",
   };
@@ -43,15 +43,22 @@ function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
     "GET /api/projects/proj_1/judges": () =>
       json({
         judges: [
-          { id: "standard", name: "Standard", scores: 1 },
-          { id: "judge_quick", name: "Quick", scores: 0.375 },
+          { id: "standard", name: "Standard", credits_per_scorecard: "1" },
+          { id: "judge_quick", name: "Quick", credits_per_scorecard: "0.375" },
         ],
       }),
     [PROJECT]: () => json(project()),
     [CARD]: () => json(cardDetail()),
     [HISTORY]: () => json([]),
     [QUOTE]: () =>
-      json({ id: "quote_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 0, org_id: "org_1" }),
+      json({
+        id: "quote_1",
+        maximum_credits: "6",
+        standard_credits: "6",
+        premium_credits: "18",
+        shortfall_credits: "0",
+        workspace_id: "workspace_1",
+      }),
     ...routes,
   });
 }
@@ -81,7 +88,11 @@ describe("ScorecardScoreTab", () => {
 
   it("prices and starts a run graded with this card, then opens it, keeping its loop", async () => {
     const api = fakeServer({
-      [START]: () => json(scoreRun({ id: "run_9", job: job({ state: "queued", done: 0, total: 3 }), cards: [] }), 201),
+      [START]: () =>
+        json(
+          scoreRun({ id: "run_9", job: job({ state: "queued", done: 0, total: 3 }), evaluation_summaries: [] }),
+          201,
+        ),
     });
     const { user, address } = await renderScreens(scorecardsScreens, path + "&loop=loop_1");
     const field = await addressField();
@@ -93,16 +104,20 @@ describe("ScorecardScoreTab", () => {
 
     await waitFor(() => expect(address(), "the new run opened").toBe("/p/proj_1/scores/run_9?loop=loop_1"));
     expect(api.sent("POST", "/api/projects/proj_1/billing/quote").at(-1)?.body, "the price is for this card").toEqual({
-      action: "score",
-      subject: "https://acme.example/pricing",
-      tier: "standard",
-      scorecard_ids: ["card_1"],
+      pricing_target: { kind: "score_run", scoring_input: { kind: "web", url: "https://acme.example/pricing" } },
+      judge_id: "standard",
+      scorecard_revision_ids: ["card_1"],
     });
     expect(
       api.sent("POST", RUNS).map((c) => c.body),
       "exactly one run was asked for, of the trimmed address, with this card",
     ).toEqual([
-      { url: "https://acme.example/pricing", scorecard_ids: ["card_1"], tier: "standard", quote_id: "quote_1" },
+      {
+        scoring_input: { kind: "web", url: "https://acme.example/pricing" },
+        scorecard_revision_ids: ["card_1"],
+        judge_id: "standard",
+        quote_id: "quote_1",
+      },
     ]);
     expect(await screen.findByRole("progressbar"), "the run opened on its progress").toBeTruthy();
     expect(api.sent("GET", `${RUNS}/run_9`), "drawn from the create response").toHaveLength(0);
@@ -111,8 +126,8 @@ describe("ScorecardScoreTab", () => {
   it("shows saved Judges and their per-card prices before starting a run", async () => {
     const server = fakeServer();
     const { user } = await renderScreens(scorecardsScreens, path);
-    await user.click(await screen.findByRole("button", { name: /Standard · 1 score per card/ }));
-    expect(await screen.findByRole("option", { name: /Quick · 0.375 scores per card/ })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: /Standard · 1 credit per card/ }));
+    expect(await screen.findByRole("option", { name: /Quick · 0.375 credits per card/ })).toBeTruthy();
     expect(server.sent("POST", RUNS)).toHaveLength(0);
   });
 
@@ -122,18 +137,18 @@ describe("ScorecardScoreTab", () => {
         const premium = (body as { judge_id: string }).judge_id === "judge_quick";
         return json({
           id: premium ? "quote_premium" : "quote_standard",
-          maximum: premium ? 18 : 6,
-          standard_scores: 6,
-          premium_scores: 18,
-          shortfall: 0,
-          org_id: "org_1",
+          maximum_credits: premium ? "18" : "6",
+          standard_credits: "6",
+          premium_credits: "18",
+          shortfall_credits: "0",
+          workspace_id: "workspace_1",
         });
       },
       [START]: () => json(scoreRun()),
     });
     const { user } = await renderScreens(scorecardsScreens, path);
-    await user.click(await screen.findByRole("button", { name: /Standard · 1 score per card/ }));
-    await user.click(await screen.findByRole("option", { name: /Quick · 0.375 scores per card/ }));
+    await user.click(await screen.findByRole("button", { name: /Standard · 1 credit per card/ }));
+    await user.click(await screen.findByRole("option", { name: /Quick · 0.375 credits per card/ }));
     await scorePage(user);
     expect(server.sent("POST", RUNS)[0]?.body).toMatchObject({ judge_id: "judge_quick", quote_id: "quote_premium" });
   });
@@ -143,36 +158,50 @@ describe("ScorecardScoreTab", () => {
     const server = fakeServer({
       [QUOTE]: () =>
         available
-          ? json({ id: "quote_1", maximum: 2, standard_scores: 2, premium_scores: 6, shortfall: 0, org_id: "org_1" })
+          ? json({
+              id: "quote_1",
+              maximum_credits: "2",
+              standard_credits: "2",
+              premium_credits: "6",
+              shortfall_credits: "0",
+              workspace_id: "workspace_1",
+            })
           : failure(503, "Pricing unavailable."),
     });
     const { user } = await renderScreens(scorecardsScreens, path);
     const retry = await screen.findByRole("button", { name: "Retry pricing" });
     available = true;
     await user.click(retry);
-    expect(await screen.findByText(/2 scores maximum/)).toBeTruthy();
+    expect(await screen.findByText(/2 credits maximum/)).toBeTruthy();
     expect(server.sent("POST", RUNS)).toHaveLength(0);
   });
 
   it("offers a cart for the missing scores and preserves the scoring destination", async () => {
     fakeServer({
       [QUOTE]: () =>
-        json({ id: "quote_1", org_id: "org_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 3 }),
+        json({
+          id: "quote_1",
+          workspace_id: "workspace_1",
+          maximum_credits: "6",
+          standard_credits: "6",
+          premium_credits: "18",
+          shortfall_credits: "3",
+        }),
     });
     await renderScreens(scorecardsScreens, path + "&loop=loop_1&url=https%3A%2F%2Facme.example");
-    const link = await screen.findByRole("link", { name: "Buy scores" });
+    const link = await screen.findByRole("link", { name: "Buy credits" });
     const cart = new URL(link.getAttribute("href")!, "https://app.example");
-    expect(cart.pathname).toBe("/o/org_1/billing");
-    expect(cart.searchParams.get("cart")).toBe("scores");
+    expect(cart.pathname).toBe("/w/workspace_1/billing");
+    expect(cart.searchParams.get("cart")).toBe("credits");
     expect(cart.searchParams.get("return")).toContain("loop=loop_1");
-    expect(screen.getByText("You need 3 more scores to start.")).toBeTruthy();
+    expect(screen.getByText("You need 3 more credits to start.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
   });
 
   it("uses the project website when the prefilled address is cleared", async () => {
     const api = fakeServer({
       [PROJECT]: () => json(project()),
-      [START]: () => json(scoreRun({ id: "run_9", job: job({ state: "queued" }), cards: [] }), 201),
+      [START]: () => json(scoreRun({ id: "run_9", job: job({ state: "queued" }), evaluation_summaries: [] }), 201),
     });
     const { user, address } = await renderScreens(scorecardsScreens, path);
     const field = await addressField();
@@ -183,20 +212,34 @@ describe("ScorecardScoreTab", () => {
     expect(
       api.sent("POST", RUNS).map((c) => c.body),
       "the project default is sent as null",
-    ).toEqual([{ url: null, scorecard_ids: ["card_1"], tier: "standard", quote_id: "quote_1" }]);
+    ).toEqual([
+      {
+        scoring_input: { kind: "web", url: null },
+        scorecard_revision_ids: ["card_1"],
+        judge_id: "standard",
+        quote_id: "quote_1",
+      },
+    ]);
   });
 
   it("preserves the project website fallback through checkout when a linked page is cleared", async () => {
     fakeServer({
       [QUOTE]: () =>
-        json({ id: "quote_1", org_id: "org_1", maximum: 6, standard_scores: 6, premium_scores: 18, shortfall: 3 }),
+        json({
+          id: "quote_1",
+          workspace_id: "workspace_1",
+          maximum_credits: "6",
+          standard_credits: "6",
+          premium_credits: "18",
+          shortfall_credits: "3",
+        }),
     });
     const { user } = await renderScreens(scorecardsScreens, path + "&url=https%3A%2F%2Facme.example%2Fpricing");
-    await screen.findByRole("link", { name: "Buy scores" });
+    await screen.findByRole("link", { name: "Buy credits" });
     await user.clear(await addressField());
-    const href = (await screen.findByRole("link", { name: "Buy scores" })).getAttribute("href")!;
+    const href = (await screen.findByRole("link", { name: "Buy credits" })).getAttribute("href")!;
     const cart = new URL(href, "https://app.example");
-    expect(cart.searchParams.get("return")).toBe(path + "&tier=standard");
+    expect(cart.searchParams.get("return")).toBe(path + "&judge=standard");
   });
 
   it("shows the server's reason when a run cannot start, and stays on the tab", async () => {
@@ -209,10 +252,10 @@ describe("ScorecardScoreTab", () => {
     expect(address()).toBe(path);
   });
 
-  it("offers the current card instead of a form on an earlier version", async () => {
-    fakeServer({ [CARD]: () => json(cardDetail({ current_id: "card_2" })) });
+  it("offers the current card instead of a form on an earlier revision", async () => {
+    fakeServer({ [CARD]: () => json(cardDetail({ current_revision_id: "card_2" })) });
     await renderScreens(scorecardsScreens, path);
-    expect(await screen.findByText("This is an earlier version")).toBeTruthy();
+    expect(await screen.findByText("This is an earlier revision")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start scoring" })).toBeNull();
     const links = screen.getAllByRole("link", { name: "Open current scorecard" });
     expect(links.map((l) => l.getAttribute("href"))).toContain("/p/proj_1/scorecards/card_2");
@@ -236,7 +279,12 @@ describe("ScorecardScoreTab", () => {
     fakeServer({
       [HISTORY]: () =>
         json([
-          scoreRun({ id: "run_2", url: "https://acme.example/new", job: job({ state: "running" }), cards: [] }),
+          scoreRun({
+            id: "run_2",
+            scoring_input: { kind: "web", url: "https://acme.example/new", viewport: "desktop" },
+            job: job({ state: "running" }),
+            evaluation_summaries: [],
+          }),
           scoreRun({ id: "run_1" }),
         ]),
     });
@@ -249,7 +297,7 @@ describe("ScorecardScoreTab", () => {
 });
 
 it("retries the scorecard's run history when its first request fails", async () => {
-  const history = `GET ${RUNS}?scorecard=card_1`;
+  const history = `GET ${RUNS}?scorecard_id=scl_1`;
   let attempts = 0;
   fakeServer({ [history]: () => (++attempts === 1 ? failure(500, "History is unavailable.") : json([])) });
   const { user } = await renderScreens(scorecardsScreens, path);
@@ -267,7 +315,7 @@ it("waits for a prepared document before enabling a document score", async () =>
   expect(screen.queryByRole("textbox", { name: "Page address" })).toBeNull();
 });
 
-it.each(["source=document", "document=cap_1234567890abcdef"])(
+it.each(["source=document", "document=doc_1234567890abcdef"])(
   "opens the web scoring form for %s when document scoring is unavailable",
   async (documentQuery) => {
     const server = fakeServer();
@@ -281,29 +329,44 @@ it.each(["source=document", "document=cap_1234567890abcdef"])(
     expect(screen.queryByLabelText("Choose a document")).toBeNull();
     await waitFor(() =>
       expect(server.sent("POST", "/api/projects/proj_1/billing/quote").at(-1)?.body).toMatchObject({
-        subject: "https://acme.example",
+        pricing_target: { kind: "score_run", scoring_input: { kind: "web", url: "https://acme.example" } },
       }),
     );
   },
 );
 
 it("restores a ready document after checkout, previews its cover, and submits its immutable version", async () => {
-  const id = "cap_1234567890abcdef";
+  const id = "doc_1234567890abcdef";
   const server = fakeServer({
     [`GET /api/projects/proj_1/documents/${id}`]: () =>
-      json({ id, filename: "Pricing v2.docx", pages: 3, state: "ready", detail: null }),
+      json({
+        document_id: id,
+        evidence_id: "evd_1234567890abcdef",
+        filename: "Pricing v2.docx",
+        page_count: 3,
+        state: "ready",
+        detail: null,
+      }),
     [`GET /api/projects/proj_1/documents/${id}/cover`]: () =>
       new Response(new Uint8Array([1]), { headers: { "content-type": "image/webp" } }),
-    [START]: () => json(scoreRun({ id: "run_doc", url: "Pricing v2.docx", job: job({ state: "queued" }) }), 201),
+    [START]: () =>
+      json(
+        scoreRun({
+          id: "run_doc",
+          scoring_input: { kind: "document", document_id: id, filename: "Pricing v2.docx" },
+          job: job({ state: "queued" }),
+        }),
+        201,
+      ),
   });
   const { user } = await renderScreens(scorecardsScreens, path + "&document=" + id);
   expect(await screen.findByText("3 pages ready")).toBeTruthy();
   expect(screen.getByText("Pricing v2.docx")).toBeTruthy();
   await scorePage(user);
   expect(server.sent("POST", RUNS).at(-1)?.body).toEqual({
-    document_id: id,
-    tier: "standard",
-    scorecard_ids: ["card_1"],
+    scoring_input: { kind: "document", document_id: id },
+    judge_id: "standard",
+    scorecard_revision_ids: ["card_1"],
     quote_id: "quote_1",
   });
 });

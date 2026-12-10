@@ -9,9 +9,9 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pymongo import ReturnDocument
 
-from personascore.general.backend.store.mongo import Db
-from personascore.ontology.backend.ids import OrgId, ProjectId, new_id
-from personascore.ontology.backend.scope import OrgScope
+from personascore.general.backend.store.database_types import Db
+from personascore.ontology.backend.ids import ProjectId, WorkspaceId, new_id
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.ontology.backend.stored import now
 
 type Grant = Literal["read", "write", "run", "create_projects"]
@@ -48,7 +48,7 @@ class KeyInfo(BaseModel):
     """Inventory and lifecycle audit record, safe to display after issuance."""
 
     id: str = Field(description="Public credential identifier.")
-    org_id: OrgId = Field(description="Owning workspace.")
+    workspace_id: WorkspaceId = Field(description="Owning workspace.")
     project_id: ProjectId | None = Field(description="Restricted project, or null for workspace reach.")
     name: str = Field(description="Integration name.")
     grants: list[AgentGrant] = Field(description="Operations the owner granted.")
@@ -79,11 +79,11 @@ class ApiKeys:
 
     async def ensure_indexes(self) -> None:
         """Support the owner inventory and unique workspace-scoped credential lookup."""
-        await self.keys.create_index([("org_id", 1), ("id", 1)], unique=True)
+        await self.keys.create_index([("workspace_id", 1), ("id", 1)], unique=True)
 
     async def issue(
         self,
-        scope: OrgScope,
+        scope: WorkspaceScope,
         data: KeyCreate,
         actor: str,
         *,
@@ -95,7 +95,7 @@ class ApiKeys:
         expires = issued_at + timedelta(days=data.expires_in_days)
         info = KeyInfo(
             id=new_id("key"),
-            org_id=scope.org_id,
+            workspace_id=scope.workspace_id,
             project_id=data.project_id,
             name=data.name,
             grants=list(data.grants),
@@ -105,24 +105,24 @@ class ApiKeys:
             replaces=replaces,
             parent_connection_id=parent.id if parent else None,
         )
-        secret = f"psk.{scope.org_id}.{info.id}.{secrets.token_urlsafe(32)}"
+        secret = f"psk.{scope.workspace_id}.{info.id}.{secrets.token_urlsafe(32)}"
         await self.keys.insert_one(
             {"_id": info.id, **info.model_dump(), "digest": hashlib.sha256(secret.encode()).hexdigest()}
         )
         return IssuedKey(key=info, secret=secret)
 
-    async def inventory(self, scope: OrgScope) -> list[KeyInfo]:
+    async def inventory(self, scope: WorkspaceScope) -> list[KeyInfo]:
         """Include revoked keys so the owner can audit their history."""
         return [
             KeyInfo.model_validate(d) async for d in self.keys.find(scope.filter(), {"digest": 0}).sort("created_at", -1)
         ]
 
-    async def active(self, scope: OrgScope, key_id: str) -> KeyInfo | None:
+    async def active(self, scope: WorkspaceScope, key_id: str) -> KeyInfo | None:
         """Find an active replacement source inside its owner's workspace."""
         doc = await self.keys.find_one({**scope.filter(), "id": key_id, "revoked_at": None, "expires_at": {"$gt": now()}})
         return KeyInfo.model_validate(doc) if doc else None
 
-    async def authenticate(self, scope: OrgScope, key_id: str, token: str) -> KeyInfo | None:
+    async def authenticate(self, scope: WorkspaceScope, key_id: str, token: str) -> KeyInfo | None:
         """Check the secret, expiry and revocation in the same operation that records use."""
         doc = await self.keys.find_one_and_update(
             {
@@ -137,7 +137,7 @@ class ApiKeys:
         )
         return KeyInfo.model_validate(doc) if doc else None
 
-    async def revoke(self, scope: OrgScope, key_id: str, actor: str) -> bool:
+    async def revoke(self, scope: WorkspaceScope, key_id: str, actor: str) -> bool:
         """Preserve the account and time of the first revocation."""
         result = await self.keys.update_one(
             {**scope.filter(), "id": key_id, "revoked_at": None}, {"$set": {"revoked_at": now(), "revoked_by": actor}}

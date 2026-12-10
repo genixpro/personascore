@@ -55,7 +55,7 @@ class _Transaction(MutableMapping[str, Collection]):
             return self.loaded.get(name, {})
         predicates: dict[str, LiteralString] = {
             "_id": " AND id = %s",
-            "org_id": " AND org_id = %s",
+            "workspace_id": " AND workspace_id = %s",
             "project_id": " AND project_id = %s",
         }
         statement: LiteralString = "SELECT id, document FROM pscore_records WHERE collection = %s"
@@ -100,11 +100,11 @@ class _Transaction(MutableMapping[str, Collection]):
                 data = BSON.encode(document, codec_options=_CODEC)
                 if original.get(key) != data:
                     self.query(
-                        "INSERT INTO pscore_records (collection, id, document, org_id, project_id) "
+                        "INSERT INTO pscore_records (collection, id, document, workspace_id, project_id) "
                         "VALUES (%s, %s, %s, %s, %s) "
                         "ON CONFLICT (collection, id) DO UPDATE SET document = excluded.document, "
-                        "org_id = excluded.org_id, project_id = excluded.project_id",
-                        (name, key, data, document.get("org_id"), document.get("project_id")),
+                        "workspace_id = excluded.workspace_id, project_id = excluded.project_id",
+                        (name, key, data, document.get("workspace_id"), document.get("project_id")),
                     )
 
 
@@ -146,18 +146,18 @@ def _initialize(connection: Connection) -> None:
         cursor.execute("SELECT version FROM pscore_schema")
         versions = cursor.fetchall()
         if versions:
-            if versions != [(1,)]:
-                raise ValueError("Unsupported Persona Score SQL schema version")
+            if versions != [(2,)]:
+                raise ValueError("Unsupported Persona Score SQL schema version. Configure a fresh record store.")
             return
         # Empty collections survive reopening, and their records disappear together on removal.
         cursor.execute("CREATE TABLE pscore_collections (name TEXT PRIMARY KEY)")
         cursor.execute(
             "CREATE TABLE pscore_records (collection TEXT NOT NULL REFERENCES pscore_collections(name) ON DELETE CASCADE, "
-            "id TEXT NOT NULL, document BYTEA NOT NULL, org_id TEXT, project_id TEXT, PRIMARY KEY (collection, id))"
+            "id TEXT NOT NULL, document BYTEA NOT NULL, workspace_id TEXT, project_id TEXT, PRIMARY KEY (collection, id))"
         )
-        cursor.execute("CREATE INDEX pscore_org_project ON pscore_records(collection, org_id, project_id, id)")
+        cursor.execute("CREATE INDEX pscore_workspace_project ON pscore_records(collection, workspace_id, project_id, id)")
         cursor.execute("CREATE INDEX pscore_project ON pscore_records(collection, project_id, id)")
-        cursor.execute("INSERT INTO pscore_schema (version) VALUES (1)")
+        cursor.execute("INSERT INTO pscore_schema (version) VALUES (2)")
 
 
 _LOCK_TIMEOUT = 15

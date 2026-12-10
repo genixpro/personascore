@@ -43,7 +43,7 @@ function Members({ initial, required }: { initial: string[]; required?: boolean 
   return (
     <Finder
       label="Members"
-      description="Each member's weight is how much their score counts."
+      description="Authoring weight sets the priority of each member’s needs when drafting a scorecard."
       selection="multiple"
       items={PEOPLE}
       value={value}

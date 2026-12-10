@@ -56,7 +56,7 @@ export interface PersonaFinderProps {
   errorMessage?: string;
   /** Chosen personas the lists do not have, listed only among the chosen so they can be removed. */
   missing?: MissingPersona[];
-  /** The screen's control for one chosen persona, by its picker key (a member's weight). */
+  /** The screen's control for one chosen persona, by its picker key (a member's authoring weight). */
   renderChosenControl?: (value: string) => ReactNode;
   /** Shown in place of the finder when there is nothing at all to choose from. */
   empty: ReactNode;
@@ -182,7 +182,7 @@ function committeeRow(projectId: string, c: CommitteeOut, projectRoles: Readonly
       details: (
         <Details
           about={c.description}
-          facts={c.members.map((m) => `${m.name} at weight ${m.weight}`).join(" · ")}
+          facts={c.members.map((m) => `${m.name} at authoring weight ${m.authoring_weight}`).join(" · ")}
           href={committeeHref(projectId, c.url_segment ?? c.id)}
         />
       ),
@@ -232,7 +232,7 @@ export function PersonaFinder({
   const usable = groups.filter((c) => c.members.length > 0 && !stale.includes(c));
 
   const value = committee ? [COMMITTEE + committee] : personas;
-  const copied = new Set(options.map((o) => (o.kind === "project" ? o.persona.listing_id : null)));
+  const copied = new Set(options.map((o) => (o.kind === "project" ? o.persona.copied_from_listing_id : null)));
   const projectRoles = new Map(
     options.flatMap((o) => (o.kind === "project" ? [[o.value, o.persona.buying_role]] : [])),
   );

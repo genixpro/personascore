@@ -12,7 +12,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, Field, model_validator
 from pymongo import ReturnDocument
 
-from personascore.general.backend.store.mongo import Db, Doc
+from personascore.general.backend.store.database_types import Db, Doc
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import BuyingRole
@@ -20,11 +20,11 @@ from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import SourceId, new_id
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.scope import ProjectScope
-from personascore.ontology.backend.sections import Sections, default_sections
+from personascore.ontology.backend.sections import ResearchModuleSelection, default_sections
 from personascore.ontology.backend.stored import StoredModel
 
 
-class SharedProfile(BaseModel):
+class SharedPersonaSnapshot(BaseModel):
     """Fields recipients may see and import. Publication never serializes a tenant document."""
 
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
@@ -32,7 +32,7 @@ class SharedProfile(BaseModel):
     segment: str = Field(description="Audience segment.")
     buying_role: BuyingRole = Field(description="Role in the purchase.")
     description: str = Field(description="Confirmed public description.")
-    version: str = Field(description="Immutable snapshot version.")
+    snapshot_version: str = Field(description="Immutable snapshot snapshot_version.")
     publisher: str = Field(description="Confirmed publisher display name.")
     origin: Literal["community", "editorial"] = Field(description="Who curated the entry.")
     researched_at: datetime | None = Field(description="Original evidence date.")
@@ -49,8 +49,8 @@ class SharedProfile(BaseModel):
         default=None, description="Structured demographic observations. Null on legacy research."
     )
     sources: list[Source] = Field(description="Only referenced sources, with excerpts removed.")
-    sections: Sections = Field(
-        default_factory=default_sections, description="The sections the persona chose and its research covered."
+    researched_modules: ResearchModuleSelection = Field(
+        default_factory=default_sections, description="The researched_modules the persona chose and its research covered."
     )
 
     @model_validator(mode="after")
@@ -68,21 +68,22 @@ class SharedProfile(BaseModel):
     def versioned(self) -> Self:
         """Hash the confirmed public content so an update invalidates earlier previews.
 
-        The default sections are left out of the hash, so a listing made before sections could be chosen keeps the
-        version its previews and reviews already name.
+        Omit default research modules from the hash to keep previews and reviews tied to the same snapshot version.
         """
-        exclude = {"version"} | ({"sections"} if self.sections == default_sections() else set[str]())
+        exclude = {"snapshot_version"} | (
+            {"researched_modules"} if self.researched_modules == default_sections() else set[str]()
+        )
         if self.demographics is None:
             exclude.add("demographics")
         content = self.model_dump_json(exclude=exclude)
-        return self.model_copy(update={"version": sha256(content.encode()).hexdigest()})
+        return self.model_copy(update={"snapshot_version": sha256(content.encode()).hexdigest()})
 
 
 LINK_PREFIX = "link_"
 
 
-def is_link_key(key: str) -> bool:
-    """Whether a directory key is an unlisted link's token (a capability) rather than an approved listing's id."""
+def is_share_token(key: str) -> bool:
+    """Whether a directory key is an unlisted link's share_token (a capability) rather than an approved listing's id."""
     return key.startswith(LINK_PREFIX)
 
 
@@ -90,10 +91,10 @@ class Publication(StoredModel):
     """One stable listing and its independently controlled versions."""
 
     origin_key: str = Field(description="Private grouping key, never returned to readers.")
-    published: SharedProfile | None = Field(default=None, description="Last approved version.")
-    pending: SharedProfile | None = Field(default=None, description="Version awaiting review.")
-    linked: SharedProfile | None = Field(default=None, description="Unlisted snapshot.")
-    token: str | None = Field(default=None, description="Revocable unlisted capability.")
+    published: SharedPersonaSnapshot | None = Field(default=None, description="Last approved snapshot_version.")
+    pending: SharedPersonaSnapshot | None = Field(default=None, description="Version awaiting review.")
+    linked: SharedPersonaSnapshot | None = Field(default=None, description="Unlisted snapshot.")
+    share_token: str | None = Field(default=None, description="Revocable unlisted capability.")
     link_owner: str | None = Field(default=None, description="User who shared the link.")
     reason: str = Field(default="", description="Review feedback visible to the originating team.")
 
@@ -107,11 +108,11 @@ class DirectoryRepository:
     async def ensure_indexes(self) -> None:
         """One stable listing per origin and indexed link resolution."""
         await self._coll.create_index("origin_key", unique=True)
-        await self._coll.create_index("token")
+        await self._coll.create_index("share_token")
 
     def _origin(self, scope: ProjectScope, persona_id: str) -> str:
         """A private key scoped to the source project."""
-        return f"{scope.org_id}/{scope.project_id}/{persona_id}"
+        return f"{scope.workspace_id}/{scope.project_id}/{persona_id}"
 
     async def own(self, scope: ProjectScope, persona_id: str) -> Publication | None:
         """Private status visible through the source project only."""
@@ -120,7 +121,7 @@ class DirectoryRepository:
 
     async def _save(self, origin: str, fields: Mapping[str, object]) -> Publication:
         """Atomically change one channel without disturbing the others."""
-        initial = Publication(id=new_id("listing"), origin_key=origin).to_mongo()
+        initial = Publication(id=new_id("listing"), origin_key=origin).to_record()
         for name in fields:
             initial.pop(name, None)
         found = await self._coll.find_one_and_update(
@@ -131,45 +132,54 @@ class DirectoryRepository:
         )
         return Publication.model_validate(found)
 
-    async def submit(self, scope: ProjectScope, persona_id: str, profile: SharedProfile) -> Publication:
-        """Stage a frozen version for the reviewer while serving the last approval."""
+    async def submit(self, scope: ProjectScope, persona_id: str, profile: SharedPersonaSnapshot) -> Publication:
+        """Stage a frozen snapshot_version for the reviewer while serving the last approval."""
         return await self._save(self._origin(scope, persona_id), {"pending": profile.model_dump(), "reason": ""})
 
-    async def install_reviewed(self, name: str, profile: SharedProfile) -> None:
+    async def install_reviewed(self, name: str, profile: SharedPersonaSnapshot) -> None:
         """Install an editorial listing once and fill missing artwork on still-published editions."""
         if profile.origin != "editorial" or not profile.claims or any(not c.source_ids for c in profile.claims):
             raise ValueError("editorial publication requires sourced findings")
         key = f"editorial/{name}"
         initial = Publication(id=new_id("listing"), origin_key=key, pending=profile)
-        await self._coll.update_one({"origin_key": key}, {"$setOnInsert": initial.to_mongo()}, upsert=True)
+        await self._coll.update_one({"origin_key": key}, {"$setOnInsert": initial.to_record()}, upsert=True)
 
-        # Promote through the same compare-and-set as a reviewer. A withdrawal has no pending version.
-        record = await self._coll.find_one({"origin_key": key, "pending.version": profile.version}, {"_id": 1})
+        # Promote through the same compare-and-set as a reviewer. A withdrawal has no pending snapshot_version.
+        record = await self._coll.find_one(
+            {"origin_key": key, "pending.snapshot_version": profile.snapshot_version}, {"_id": 1}
+        )
         if record:
-            await self.decide(str(record["_id"]), profile.version, "approve", "")
+            await self.decide(str(record["_id"]), profile.snapshot_version, "approve", "")
 
-        # Legacy editions can have different approved copy. Only enrich the version we actually read.
+        # Legacy editions can have different approved copy. Only enrich the snapshot_version we actually read.
         missing = {"origin_key": key, "published.origin": "editorial", "published.character": None}
         if profile.character and (legacy := await self._coll.find_one(missing, {"published": 1})):
-            approved = SharedProfile.model_validate(legacy["published"])
+            approved = SharedPersonaSnapshot.model_validate(legacy["published"])
             enriched = approved.model_copy(update={"character": profile.character}).versioned()
             await self._coll.update_one(
-                {**missing, "published.version": approved.version},
-                {"$set": {"published.character": profile.character.model_dump(), "published.version": enriched.version}},
+                {**missing, "published.snapshot_version": approved.snapshot_version},
+                {
+                    "$set": {
+                        "published.character": profile.character.model_dump(),
+                        "published.snapshot_version": enriched.snapshot_version,
+                    }
+                },
             )
 
-    async def create_link(self, scope: ProjectScope, persona_id: str, profile: SharedProfile, uid: str) -> Publication:
-        """Concurrent creates return the same frozen link until its creator or org owner revokes it."""
+    async def create_link(
+        self, scope: ProjectScope, persona_id: str, profile: SharedPersonaSnapshot, user_id: str
+    ) -> Publication:
+        """Concurrent creates return the same frozen link until its creator or workspace owner revokes it."""
         record = await self._save(self._origin(scope, persona_id), {})
-        token = LINK_PREFIX + token_urlsafe(32)
+        share_token = LINK_PREFIX + token_urlsafe(32)
         found = await self._coll.find_one_and_update(
             {"_id": record.id},
             [
                 {
                     "$set": {
-                        "token": {"$ifNull": ["$token", token]},
+                        "share_token": {"$ifNull": ["$share_token", share_token]},
                         "linked": {"$ifNull": ["$linked", {"$literal": profile.model_dump()}]},
-                        "link_owner": {"$ifNull": ["$link_owner", {"$literal": uid}]},
+                        "link_owner": {"$ifNull": ["$link_owner", {"$literal": user_id}]},
                     }
                 }
             ],
@@ -177,26 +187,28 @@ class DirectoryRepository:
         )
         return Publication.model_validate(found)
 
-    async def revoke(self, scope: ProjectScope, persona_id: str, uid: str, *, owner: bool) -> bool:
-        """Only the creator or an organization owner may remove a link."""
+    async def revoke(self, scope: ProjectScope, persona_id: str, user_id: str, *, owner: bool) -> bool:
+        """Only the creator or a workspace owner may remove a link."""
         query: Doc = {"origin_key": self._origin(scope, persona_id), "linked": {"$ne": None}}
         if not owner:
-            query["link_owner"] = uid
-        result = await self._coll.update_one(query, {"$set": {"linked": None, "token": None, "link_owner": None}})
+            query["link_owner"] = user_id
+        result = await self._coll.update_one(query, {"$set": {"linked": None, "share_token": None, "link_owner": None}})
         return result.matched_count == 1
 
-    async def visible(self, key: str) -> SharedProfile | None:
+    async def visible(self, key: str) -> SharedPersonaSnapshot | None:
         """Resolve precisely the channel addressed by this id."""
-        field = "linked" if is_link_key(key) else "published"
-        found = await self._coll.find_one({"token" if field == "linked" else "_id": key, field: {"$ne": None}}, {field: 1})
-        return SharedProfile.model_validate(found[field]) if found else None
+        field = "linked" if is_share_token(key) else "published"
+        found = await self._coll.find_one(
+            {"share_token" if field == "linked" else "_id": key, field: {"$ne": None}}, {field: 1}
+        )
+        return SharedPersonaSnapshot.model_validate(found[field]) if found else None
 
-    async def approved(self, ids: Collection[str]) -> dict[str, SharedProfile]:
+    async def approved(self, ids: Collection[str]) -> dict[str, SharedPersonaSnapshot]:
         """Read only current public versions; a private share link cannot resolve as a member."""
         if not ids:
             return {}
         rows = self._coll.find({"_id": {"$in": list(ids)}, "published": {"$ne": None}}, {"published": 1})
-        return {str(row["_id"]): SharedProfile.model_validate(row["published"]) async for row in rows}
+        return {str(row["_id"]): SharedPersonaSnapshot.model_validate(row["published"]) async for row in rows}
 
     async def listings(self, *, review: bool = False) -> list[Publication]:
         """Approved entries for readers, plus pending entries for authenticated reviewers."""
@@ -206,11 +218,11 @@ class DirectoryRepository:
         return [Publication.model_validate(d) async for d in self._coll.find(query).sort("_id", 1)]
 
     async def decide(
-        self, listing: str, version: str, decision: Literal["approve", "decline", "withdraw"], reason: str
+        self, listing: str, snapshot_version: str, decision: Literal["approve", "decline", "withdraw"], reason: str
     ) -> bool:
-        """Compare the reviewed version before changing visibility; an approval promotes only that snapshot."""
+        """Compare the reviewed snapshot_version before changing visibility; an approval promotes only that snapshot."""
         field = "published" if decision == "withdraw" else "pending"
-        query = {"_id": listing, f"{field}.version": version}
+        query = {"_id": listing, f"{field}.snapshot_version": snapshot_version}
         changes: Doc = {field: None, "reason": {"$literal": reason}}
         if decision == "approve":
             changes["published"] = "$pending"

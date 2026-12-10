@@ -18,26 +18,26 @@ from personascore.ontology.backend.enums import (
 )
 from personascore.ontology.backend.evidence import Claim, Source, backing_of
 from personascore.ontology.backend.ids import (
-    CaptureId,
     ClaimId,
     EvaluationId,
     JobId,
-    OrgId,
     PersonaId,
     ProjectId,
     ResearchId,
     ScorecardId,
+    ScorecardRevisionId,
     ScoreRunId,
+    ScoringEvidenceId,
     SourceId,
+    WorkspaceId,
     new_id,
 )
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import StoredDocument, StoredId, StoredModel, now, validated_fields
 
 __all__ = [
     "Backing",
     "BuyingRole",
-    "CaptureId",
     "CaptureOutcome",
     "CardTemplate",
     "Claim",
@@ -49,20 +49,22 @@ __all__ = [
     "JobKind",
     "JobState",
     "MemberRole",
-    "OrgId",
-    "OrgScope",
     "PersonaId",
     "ProjectId",
     "ProjectScope",
     "ResearchId",
     "ScoreRunId",
     "ScorecardId",
+    "ScorecardRevisionId",
+    "ScoringEvidenceId",
     "Source",
     "SourceId",
     "StoredDocument",
     "StoredId",
     "StoredModel",
     "Viewport",
+    "WorkspaceId",
+    "WorkspaceScope",
     "backing_of",
     "new_id",
     "now",

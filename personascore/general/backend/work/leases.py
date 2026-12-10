@@ -31,7 +31,7 @@ from personascore.ontology.backend import now
 from personascore.ontology.backend.stored import StoredDocument
 
 if TYPE_CHECKING:
-    from personascore.general.backend.store.mongo import Db
+    from personascore.general.backend.store.database_types import Db
 
 log = logging.getLogger(__name__)
 

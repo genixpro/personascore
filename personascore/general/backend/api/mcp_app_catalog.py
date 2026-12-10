@@ -12,23 +12,23 @@ from personascore.general.backend.api.schemas import JobOut
 from personascore.general.backend.billing.judge_routes import JudgeLibrary
 from personascore.general.backend.billing.routes import CheckoutOut, PackRequest, QuoteOut, WalletOut
 from personascore.general.backend.store.api_keys import KeyInfo
-from personascore.general.backend.store.formats import FormatContent
-from personascore.general.backend.store.loops import LoopDecision, LoopGoal
+from personascore.general.backend.store.formats import ContentFormatDefinition
+from personascore.general.backend.store.loops import ImprovementDecision, ImprovementLoopCreate
 from personascore.general.backend.store.optimizations import MAX_SCORECARDS
 from personascore.general.backend.tenancy.agent_oauth import AgentInventory
 from personascore.general.backend.tenancy.api_keys import AgentKeyCreate, KeyDeliveryOut
 from personascore.ontology.backend.enums import OptimizationSize
 from personascore.ontology.backend.ids import PersonaId, ScorecardId
 from personascore.ontology.backend.sids import ScorecardRevisionSid
-from personascore.optimizer.backend.runs import OptimizationRequest
+from personascore.optimizer.backend.runs import ContentOptimizationRequest
 from personascore.optimizer.backend.schemas import (
-    FormatCheckOut,
-    FormatOut,
-    FormatTemplateOut,
-    OptimizationDetailOut,
-    OptimizationOut,
-    OptimizationQuoteOut,
-    OptimizationQuoteRequest,
+    ContentFormatCheckOut,
+    ContentFormatOut,
+    ContentFormatTemplateOut,
+    ContentOptimizationDetailOut,
+    ContentOptimizationOut,
+    ContentOptimizationQuoteOut,
+    ContentOptimizationQuoteRequest,
 )
 from personascore.personas.backend.directory import (
     DirectoryDetail,
@@ -40,7 +40,7 @@ from personascore.personas.backend.directory import (
 )
 from personascore.personas.backend.schemas import CommitteeCreate, CommitteeEdit, CommitteeOut, NewPersona, PersonaOut
 from personascore.scorecards.backend.drafts import DraftRequest
-from personascore.scorecards.backend.loop_routes import LoopOut
+from personascore.scorecards.backend.loop_routes import ImprovementLoopOut
 from personascore.scorecards.backend.schemas import (
     ArchiveChange,
     CardCreate,
@@ -48,34 +48,37 @@ from personascore.scorecards.backend.schemas import (
     CardEdit,
     CardListing,
     DraftOut,
-    ScorecardRunOut,
+    ScoreRunOut,
     TemplateOut,
 )
 from personascore.workspace.backend.team import InviteAddress, RoleChange, TeamInvitation, TeamView, WorkspaceName
 
 _P = "/api/projects/{project_id}"
-_O = "/api/orgs/{org_id}"
+_O = "/api/workspaces/{workspace_id}"
 _COMMITTEES = _P + "/committees"
 _CARD = _P + "/scorecards"
 _PERSONA = _P + "/personas/{persona_id}"
 _SHARING = _PERSONA + "/sharing"
 _DIRECTORY = "/api/persona-directory"
 _TEAM = _O + "/team"
-_FORMATS = _P + "/formats"
-_OPTIMIZATIONS = _P + "/optimizations"
+_FORMATS = _P + "/content-formats"
+_OPTIMIZATIONS = _P + "/content-optimizations"
 
 _IDS = {
-    "org_id": "Workspace slug from get_connection.",
+    "workspace_slug": "Workspace slug from get_connection.",
     "project_id": "Project slug from get_connection or list_projects.",
     "persona_id": "Persona ID from list_personas or get_persona.",
     "committee_id": "Committee ID returned by list_committees.",
-    "card_id": "Scorecard ID from list_project_scorecards or list_scorecards.",
+    "card_id": "Scorecard ID from list_scorecards or a revision ID from list_runnable_scorecard_revisions.",
+    "scorecard_id": "Stable scorecard ID from list_scorecards.",
+    "scorecard_revision_id": "Pinned revision from list_runnable_scorecard_revisions or a score run.",
     "job_id": "Job ID returned by start_scorecard_draft.",
+    "draft_id": "Completed scorecard draft ID returned by get_scorecard_draft_for_job.",
     "loop_id": "Improvement loop ID from list_improvement_loops.",
     "format_id": "Saved format ID from list_content_formats.",
-    "optimization_id": "Optimization ID from start_content_optimization or list_content_optimizations.",
+    "optimization_id": "ContentOptimization ID from start_content_optimization or list_content_optimizations.",
     "key": "Directory listing ID or share link ID from Persona Score.",
-    "uid": "Member ID from get_workspace_team.",
+    "user_id": "Member ID from get_workspace_team.",
     "token": "Invitation code returned by get_workspace_team.",
     "key_id": "Credential ID returned by list_api_keys.",
     "connection": "Connection ID returned by list_agent_connections.",
@@ -83,7 +86,7 @@ _IDS = {
 
 _OPT_TERMS: dict[str, JsonValue] = {
     "project_id": "acme-onboarding",
-    "scorecard_ids": ["scorecard:first-impression@2"],
+    "scorecard_revision_ids": ["scorecard:first-impression@2"],
     "size": "quick",
 }
 _OPT_START: dict[str, JsonValue] = {
@@ -101,26 +104,26 @@ class Records[T](BaseModel):
     value: list[T] = Field(description="Records returned by this operation.")
 
 
-class AgentOptimizationQuote(OptimizationQuoteRequest):
+class AgentOptimizationQuote(ContentOptimizationQuoteRequest):
     """Price content generation and grading without starting a job."""
 
     model_config = ConfigDict(json_schema_extra={"examples": [_OPT_TERMS]})
-    scorecard_ids: list[ScorecardRevisionSid] = Field(
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
         max_length=MAX_SCORECARDS,
-        description="Distinct current scorecard revision IDs from list_scorecards.",
+        description="Distinct revision IDs from list_runnable_scorecard_revisions.",
     )
 
 
-class AgentOptimizationQuoteOut(OptimizationQuoteOut):
-    """Optimization pricing and the terms required by the submission tool."""
+class AgentOptimizationQuoteOut(ContentOptimizationQuoteOut):
+    """ContentOptimization pricing and the terms required by the submission tool."""
 
-    scorecard_ids: list[ScorecardRevisionSid] = Field(description="Quoted revision IDs.")
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(description="Quoted revision IDs.")
     size: OptimizationSize = Field(description="Quoted optimization size.")
     has_starting: bool = Field(description="Whether the quoted work includes scoring the original version.")
 
 
-class AgentOptimizationStart(OptimizationRequest):
+class AgentOptimizationStart(ContentOptimizationRequest):
     """Start paid optimization and optionally apply a previously obtained estimate."""
 
     model_config = ConfigDict(json_schema_extra={"examples": [_OPT_START]})
@@ -134,10 +137,10 @@ class AgentOptimizationStart(OptimizationRequest):
         max_length=64,
         description="Optional price from quote_content_optimization. Omit to price and start in one call.",
     )
-    scorecard_ids: list[ScorecardRevisionSid] = Field(
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
         max_length=MAX_SCORECARDS,
-        description="Current published scorecard revision IDs from list_scorecards.",
+        description="Current published revision IDs from list_runnable_scorecard_revisions.",
     )
 
 
@@ -177,7 +180,9 @@ def action(
 ) -> Operation:
     """Expose a specific app action without turning the route table into an executable tool."""
     fields: dict[str, Any] = {
-        key: (str, Field(description=_IDS[key])) for key in re.findall(r"{(\w+)}", path) if key in _IDS
+        public_key: (str, Field(description=_IDS[public_key]))
+        for key in re.findall(r"{(\w+)}", path)
+        if (public_key := "workspace_slug" if key == "workspace_id" else key) in _IDS
     }
     if "key" in fields:
         fields["key"] = (str, Field(pattern=r"^(?:listing|link)_[A-Za-z0-9_-]+$", description=_IDS["key"]))
@@ -217,7 +222,7 @@ def app_operations() -> tuple[Operation, ...]:
         action(
             "get_committee",
             "Read buying committee",
-            "Read a committee and its member weights.",
+            "Read a committee and its member authoring weights.",
             "GET",
             _COMMITTEES + "/{committee_id}",
             output=CommitteeOut,
@@ -272,9 +277,10 @@ def app_operations() -> tuple[Operation, ...]:
             open_world=True,
         ),
         action(
-            "start_persona_portrait",
-            "Generate persona portrait",
-            "Generate a missing fictional portrait or retry a failed portrait. Poll get_job_status, then read get_persona.",
+            "generate_persona_character",
+            "Generate persona character",
+            "Generate a fictional persona name and portrait or retry a failed generation. "
+            "Poll get_job, then read get_persona.",
             "POST",
             _PERSONA + "/character",
             output=JobOut,
@@ -332,7 +338,7 @@ def app_operations() -> tuple[Operation, ...]:
             _P + "/personas/import/{key}",
             output=PersonaOut,
             params={
-                "version": (str, Field(description="Version read from get_directory_persona.")),
+                "snapshot_version": (str, Field(description="Snapshot version read from get_directory_persona.")),
                 "request_id": (str, Field(description="Fresh UUID for this import. Reuse it on retry.")),
             },
         ),
@@ -363,7 +369,7 @@ def app_operations() -> tuple[Operation, ...]:
             output=JudgeLibrary,
         ),
         action(
-            "list_project_scorecards",
+            "list_scorecards",
             "List project scorecards",
             "Inspect current scorecards and their latest results.",
             "GET",
@@ -393,7 +399,7 @@ def app_operations() -> tuple[Operation, ...]:
             "start_scorecard_draft",
             "Draft scorecard criteria",
             "Draft and calibrate criteria for a brief, optionally informed by personas or a committee. "
-            "Poll get_job_status, then use get_scorecard_draft.",
+            "Poll get_job, then use get_scorecard_draft.",
             "POST",
             _CARD + "/drafts",
             output=JobOut,
@@ -404,7 +410,15 @@ def app_operations() -> tuple[Operation, ...]:
             "Read scorecard draft",
             "Read the proposed criteria after the draft job completes.",
             "GET",
-            _CARD + "/drafts/{job_id}",
+            _CARD + "/drafts/{draft_id}",
+            output=DraftOut,
+        ),
+        action(
+            "get_scorecard_draft_for_job",
+            "Find the draft produced by a scorecard job",
+            "Get the completed draft ID and criteria, or check if the job is still in progress.",
+            "GET",
+            _CARD + "/drafts/by-job/{job_id}",
             output=DraftOut,
         ),
         action(
@@ -413,22 +427,29 @@ def app_operations() -> tuple[Operation, ...]:
             "Find prior runs for this scorecard or its previous revisions.",
             "GET",
             _P + "/score-runs",
-            output=Records[ScorecardRunOut],
-            params={"scorecard": (ScorecardId, Field(description="Scorecard ID from list_scorecards or get_scorecard."))},
+            output=Records[ScoreRunOut],
+            params={"scorecard_id": (ScorecardId, Field(description=_IDS["scorecard_id"]))},
         ),
         action(
             "get_scorecard",
             "Read scorecard",
-            "Read a scorecard and its criteria, weights, and versions.",
+            "Read the current revision and library metadata for a scorecard.",
             "GET",
-            _CARD + "/{card_id}",
+            _CARD + "/{scorecard_id}",
             output=CardDetail,
         ),
         action(
-            "start_scorecard_portrait",
-            "Generate scorecard portrait",
-            "Generate a missing scorecard portrait or retry a failed portrait. "
-            "Poll get_job_status, then read get_scorecard.",
+            "get_scorecard_revision",
+            "Read a pinned scorecard revision",
+            "Read the immutable criteria, weights, and anchors used by a score run.",
+            "GET",
+            _CARD + "/{scorecard_id}/revisions/{scorecard_revision_id}",
+            output=CardDetail,
+        ),
+        action(
+            "generate_scorecard_avatar",
+            "Generate scorecard avatar",
+            "Generate a missing scorecard icon or retry a failed icon generation. Poll get_job, then read get_scorecard.",
             "POST",
             _CARD + "/{card_id}/avatar",
             output=JobOut,
@@ -438,7 +459,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Publish scorecard revision",
             "Create a revision by providing a new name or a completed draft job for the current revision.",
             "POST",
-            _CARD + "/{card_id}/versions",
+            _CARD + "/{scorecard_id}/revisions",
             output=CardDetail,
             body=CardEdit,
             destructive=True,
@@ -448,7 +469,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Archive or restore scorecard",
             "Set whether a scorecard is available for future runs.",
             "POST",
-            _CARD + "/{card_id}/archive",
+            _CARD + "/{scorecard_id}/archive",
             output=CardDetail,
             body=ArchiveChange,
             destructive=True,
@@ -458,26 +479,26 @@ def app_operations() -> tuple[Operation, ...]:
             "List improvement loops",
             "Read the project's planned improvements and decisions.",
             "GET",
-            _P + "/loops",
-            output=Records[LoopOut],
+            _P + "/improvement-loops",
+            output=Records[ImprovementLoopOut],
         ),
         action(
             "create_improvement_loop",
             "Create improvement loop",
             "Record an improvement goal using a completed single-scorecard run as the baseline.",
             "POST",
-            _P + "/loops",
-            output=LoopOut,
-            body=LoopGoal,
+            _P + "/improvement-loops",
+            output=ImprovementLoopOut,
+            body=ImprovementLoopCreate,
         ),
         action(
-            "decide_improvement_loop",
+            "record_improvement_decision",
             "Decide improvement loop",
             "Record a final decision using a later run of the same page, scorecard revision, and grading settings.",
             "POST",
-            _P + "/loops/{loop_id}/decision",
-            output=LoopOut,
-            body=LoopDecision,
+            _P + "/improvement-loops/{loop_id}/decision",
+            output=ImprovementLoopOut,
+            body=ImprovementDecision,
             destructive=True,
         ),
         action(
@@ -486,7 +507,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Find ready-made schemas for types of copy.",
             "GET",
             _FORMATS + "/templates",
-            output=Records[FormatTemplateOut],
+            output=Records[ContentFormatTemplateOut],
         ),
         action(
             "check_content_format",
@@ -494,8 +515,8 @@ def app_operations() -> tuple[Operation, ...]:
             "Validate the format and get the generated keys for its fields.",
             "POST",
             _FORMATS + "/check",
-            output=FormatCheckOut,
-            body=FormatContent,
+            output=ContentFormatCheckOut,
+            body=ContentFormatDefinition,
             read_only=True,
         ),
         action(
@@ -504,7 +525,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Find reusable formats saved in the project.",
             "GET",
             _FORMATS,
-            output=Records[FormatOut],
+            output=Records[ContentFormatOut],
         ),
         action(
             "save_content_format",
@@ -512,8 +533,8 @@ def app_operations() -> tuple[Operation, ...]:
             "Save a reusable schema for generated copy.",
             "POST",
             _FORMATS,
-            output=FormatOut,
-            body=FormatContent,
+            output=ContentFormatOut,
+            body=ContentFormatDefinition,
         ),
         action(
             "replace_content_format",
@@ -521,8 +542,8 @@ def app_operations() -> tuple[Operation, ...]:
             "Replace a saved format. Existing optimizations keep their copy.",
             "PUT",
             _FORMATS + "/{format_id}",
-            output=FormatOut,
-            body=FormatContent,
+            output=ContentFormatOut,
+            body=ContentFormatDefinition,
             destructive=True,
         ),
         action(
@@ -540,17 +561,17 @@ def app_operations() -> tuple[Operation, ...]:
             "POST",
             _OPTIMIZATIONS + "/quote",
             output=AgentOptimizationQuoteOut,
-            echoed_fields=frozenset({"scorecard_ids", "size", "has_starting"}),
+            echoed_fields=frozenset({"scorecard_revision_ids", "size", "has_starting"}),
             body=AgentOptimizationQuote,
             resolve_scorecards=True,
         ),
         action(
             "start_content_optimization",
             "Optimize content",
-            "Start paid content optimization. Poll get_job_status with job.id, then use get_content_optimization.",
+            "Start paid content optimization. Poll get_job with job.id, then use get_content_optimization.",
             "POST",
             _OPTIMIZATIONS,
-            output=OptimizationOut,
+            output=ContentOptimizationOut,
             body=AgentOptimizationStart,
             destructive=True,
             resolve_scorecards=True,
@@ -561,7 +582,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Find optimization jobs and their outcomes.",
             "GET",
             _OPTIMIZATIONS,
-            output=Records[OptimizationOut],
+            output=Records[ContentOptimizationOut],
         ),
         action(
             "get_content_optimization",
@@ -569,7 +590,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Read original content, generated candidates and their score evidence.",
             "GET",
             _OPTIMIZATIONS + "/{optimization_id}",
-            output=OptimizationDetailOut,
+            output=ContentOptimizationDetailOut,
         ),
         action(
             "get_workspace_team",
@@ -594,7 +615,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Change member role",
             "Set a member's role using their ID from get_workspace_team.",
             "PATCH",
-            _TEAM + "/members/{uid}",
+            _TEAM + "/members/{user_id}",
             output=Success,
             body=RoleChange,
             destructive=True,
@@ -604,7 +625,7 @@ def app_operations() -> tuple[Operation, ...]:
             "Remove member",
             "Remove a member or leave the workspace using the corresponding member ID.",
             "DELETE",
-            _TEAM + "/members/{uid}",
+            _TEAM + "/members/{user_id}",
             destructive=True,
         ),
         action(

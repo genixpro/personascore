@@ -20,8 +20,8 @@ knows the next step towards a first score and is never shown a finished checklis
 ## Behavior
 
 1. **The header names the project.** Under the name is the product's website, as a link that opens in a new tab
-   when it is a web address and as plain text otherwise. The product's brief is reference, not something to act
-   on, so it sits in full in a Product section at the foot of the page. A missing website or brief is left out:
+   when it is a web address and as plain text otherwise. The product description is reference, not something to act
+   on, so it sits in full in a Product section at the foot of the page. The section omits a missing website or description:
    nothing in the app edits them yet, so a "Not set" would lead nowhere.
 2. **A project with no score shows the path to one.** Four steps, each done by what the project holds, never by
    hand: add a persona, research one, build a scorecard, score a page. One step is next. It is the page's one
@@ -46,19 +46,19 @@ knows the next step towards a first score and is never shown a finished checklis
    With none of these, the card says the project is up to date and offers to score a page.
 5. **A loop's decision shows its two scores.** The baseline and the revision sit side by side with their ranges
    and dates, on one ruler, with the change and whether it is beyond noise, in the words the revision review uses.
-6. **Latest results has three lenses on the same scores.** Scores (one tile per scorecard), Panel (one per
+6. **Latest results has three lenses on the same scores.** Scores (one tile per scorecard), Personas (one per
    persona) and Pages (one per page or document). The switch sits on the section's heading, beside what it
    changes, and the browser remembers the choice as it does for the Grid and List switch. Scores is the
    default.
    - **Scores.** Each active scorecard with its latest score and range, the change from the previous run
      of the same card on the same page, and both on a ruler. A card never scored says so and offers to score a
      page.
-   - **Panel.** Each persona with the scorecards built from them and their latest scores. Under the lowest is that
-     run's weakest question and what to improve, quoted from the scorecard as a margin note. The portrait is
+   - **Personas.** Each persona with the scorecards that use them as their authoring source and their latest scores. Under the lowest is that
+     evaluation's weakest criterion and what to improve, quoted from the scorecard as a margin note. The portrait is
      the small profile portrait: it identifies the persona and does not lead the tile. A persona with nothing to
      show says what is missing and links to it: research, a scorecard, or a first score.
    - **Pages.** Each page or document the panel has graded, with its cover when the run has one, when it was last
-     scored, each card's score and change on that page, and the way to score it again. A failed or running latest
+     scored, each scorecard’s score and change on that page, and the way to score it again. A failed or running latest
      run is marked.
 7. **A score is never a bare number.** It is the shared score mark (the dial, the figure and the agreement
    diamond when the run has one, as in docs/design/visual-system.md) with its range. A change shows its sign and whether it
@@ -88,7 +88,7 @@ as Overview.
   Tufte on sparklines).
 - Recent work is offered for recognition, so nothing has to be recalled (NN/g, recognition and recall).
 - A face identifies; it should not carry the message. Human-like presentation of AI output can cost trust, so the
-  Panel lens leads with the scorecard's finding (NN/g on trust in AI; Yee, Bailenson and Rickertsen 2007).
+  Personas lens leads with the scorecard's finding (NN/g on trust in AI; Yee, Bailenson and Rickertsen 2007).
 
 Not established by anything we found: that an action-led home page outperforms a metric-led one. Leading with
 Next up rests on the principles above, and is the first thing to revisit if founders skip past it.

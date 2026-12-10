@@ -49,9 +49,9 @@ import "./ScorecardsScreen.css";
 /** Where the browser remembers Grid or List for this screen. */
 const VIEW_KEY = "personascore-scorecards-view";
 
-/** "5 questions · version 2": what a card asks and how often it has changed. */
+/** "5 questions · revision 2": what a card asks and how often it has changed. */
 function cardFacts(questions: number, version: number): string {
-  return `${questions} ${questions === 1 ? "criterion" : "criteria"} · version ${version}`;
+  return `${questions} ${questions === 1 ? "criterion" : "criteria"} · revision ${version}`;
 }
 
 /** The scorecards behind the dashed item that makes a new one, and the Grid · List switch. */
@@ -73,14 +73,16 @@ export function ScorecardsScreen() {
   // cannot supply names or choices to the panel form.
   const available = cards.error && !transientReadFailure(cards.error) ? undefined : cards.data;
   const panel = params.get("panel") === "1";
-  const selection = [...new Set(params.getAll("card"))].filter((id) => available?.some((card) => card.id === id));
+  const selection = [...new Set(params.getAll("card"))].filter((id) =>
+    available?.some((card) => card.scorecard_revision_id === id),
+  );
   useAvatarRequests(project, available);
   const info = useQuery({ queryKey: keys.project(project), queryFn: () => api.project(project) });
   const [view, setView] = useStoredView(VIEW_KEY);
   // A page and a loop sent here are passed on to whichever card scores it.
   const context = { url: params.get("url"), loop: params.get("loop") };
   const scoreHref = (card: CardListing) =>
-    scorecardTabHref(projectSegment, card.url_segment ?? card.id, "score", context);
+    scorecardTabHref(projectSegment, card.url_segment ?? card.scorecard_revision_id, "score", context);
   // The dashed item that leads the cards, in the shape of whichever view is showing.
   const add = (
     <AddTile view={view} href={scorecardWizardHref(project)}>
@@ -135,18 +137,18 @@ export function ScorecardsScreen() {
             <Stack gap="xs">
               {available.map((card) => (
                 <Checkbox
-                  key={card.id}
-                  isSelected={selection.includes(card.id)}
-                  isDisabled={selection.length >= 20 && !selection.includes(card.id)}
+                  key={card.scorecard_revision_id}
+                  isSelected={selection.includes(card.scorecard_revision_id)}
+                  isDisabled={selection.length >= 20 && !selection.includes(card.scorecard_revision_id)}
                   onChange={(checked) => {
                     // Append choices in selection order so the published result follows the same order.
                     const next = new URLSearchParams(params);
-                    if (checked) next.append("card", card.id);
-                    else next.delete("card", card.id);
+                    if (checked) next.append("card", card.scorecard_revision_id);
+                    else next.delete("card", card.scorecard_revision_id);
                     setParams(next, { replace: true });
                   }}
                 >
-                  {card.name} · version {card.version}
+                  {card.name} · revision {card.revision_number}
                 </Checkbox>
               ))}
             </Stack>
@@ -175,17 +177,17 @@ export function ScorecardsScreen() {
           <Rows as="ul" aria-label="Scorecards" data-view="list">
             {add}
             {available.map((card) => (
-              <li key={card.lineage} className="scorecard-row">
+              <li key={card.scorecard_id} className="scorecard-row">
                 <ScorecardAvatar card={card} size="thumb" />
                 <Stack gap="2xs" align="start" className="scorecard-row-text">
-                  <Link href={scorecardHref(projectSegment, card.url_segment ?? card.id)}>
+                  <Link href={scorecardHref(projectSegment, card.url_segment ?? card.scorecard_revision_id)}>
                     <Text weight="semibold">{card.name}</Text>
                   </Link>
                   <ScorecardSources {...card} />
                 </Stack>
                 <LastScore project={project} card={card} />
                 <Text tone="muted" size="sm">
-                  {cardFacts(card.criteria_count, card.version)}
+                  {cardFacts(card.criteria_count, card.revision_number)}
                 </Text>
                 <Link button="sec" size="sm" href={scoreHref(card)} aria-label={`Score a page with ${card.name}`}>
                   Score a page
@@ -199,12 +201,12 @@ export function ScorecardsScreen() {
           {add}
           {available.map((card) => (
             <ScorecardTile
-              key={card.lineage}
+              key={card.scorecard_id}
               card={card}
               href={
                 context.url || context.loop
                   ? scoreHref(card)
-                  : scorecardHref(projectSegment, card.url_segment ?? card.id)
+                  : scorecardHref(projectSegment, card.url_segment ?? card.scorecard_revision_id)
               }
             />
           ))}

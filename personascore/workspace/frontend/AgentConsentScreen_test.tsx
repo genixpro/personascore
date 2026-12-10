@@ -7,14 +7,14 @@ import { expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { workspaceScreens } from "./screens";
-import { me, org, project } from "./workspace_testing";
+import { me, workspace, project } from "./workspace_testing";
 
 it("defaults to project read access and removes creation permission when the owner narrows the grant", async () => {
-  const path = "/api/orgs/org_1/agent-connections";
+  const path = "/api/workspaces/workspace_1/agent-connections";
   const { calls } = fakeApi({
     "GET /api/agent-consent/ticket": () => json({ name: "Coding agent", callback: "https://agent.example/callback" }),
-    "GET /api/me": () => json(me([org({ manage_api_keys: true })])),
-    "GET /api/orgs/org_1/projects": () => json([project({ id: "proj_1", name: "Release review" })]),
+    "GET /api/me": () => json(me([workspace({ manage_api_keys: true })])),
+    "GET /api/workspaces/workspace_1/projects": () => json([project({ id: "proj_1", name: "Release review" })]),
     ["POST " + path]: () => failure(404, "This connection request has expired."),
   });
   const { user } = await renderScreens(workspaceScreens, "/agent-consent?request=ticket");

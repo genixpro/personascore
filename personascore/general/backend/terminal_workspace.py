@@ -16,41 +16,41 @@ from personascore.general.backend.llm.calls import LlmCall
 from personascore.general.backend.store.local_records import FileRepository, atomic_write
 from personascore.general.backend.store.local_scorecards import FileScorecards
 from personascore.general.backend.store.scoped import ProjectDocument
-from personascore.ontology.backend.ids import OrgId, new_id
+from personascore.ontology.backend.ids import WorkspaceId, new_id
 from personascore.ontology.backend.scope import ProjectScope
 
 
-class WorkspaceFile(BaseModel):
+class PortableWorkspaceFile(BaseModel):
     """On-disk marker for an initialized workspace."""
 
-    version: Literal[1] = Field(default=1, description="Workspace layout version.")
-    org_id: OrgId = Field(description="Stable scope of this workspace.")
+    version: Literal[1] = Field(default=1, description="Portable workspace layout version.")
+    workspace_id: WorkspaceId = Field(description="Stable scope of this workspace.")
 
 
 @dataclass(frozen=True)
-class Workspace:
+class PortableWorkspace:
     """Link local repositories to the directory chosen by the caller."""
 
     root: Path
-    data: WorkspaceFile
+    data: PortableWorkspaceFile
 
     @classmethod
-    def open(cls, directory: Path, *, create: bool = False) -> Workspace:
+    def open(cls, directory: Path, *, create: bool = False) -> PortableWorkspace:
         """Open an explicit directory, creating the marker only for workspace init."""
         root = directory.resolve() / ".personascore"
         marker = root / "workspace.json"
         if create:
             root.mkdir(parents=True, exist_ok=True)
-            data = WorkspaceFile(org_id=new_id("org"))
+            data = PortableWorkspaceFile(workspace_id=new_id("workspace"))
             with suppress(FileExistsError):
                 atomic_write(marker, data.model_dump_json(indent=2).encode() + b"\n")
         if not marker.is_file():
             raise ValueError(f"Initialize the workspace with pscore workspace init {directory}")
-        return cls(root=root, data=WorkspaceFile.model_validate_json(marker.read_bytes()))
+        return cls(root=root, data=PortableWorkspaceFile.model_validate_json(marker.read_bytes()))
 
     def scope(self, project_id: str) -> ProjectScope:
-        """Bind a project ID to this workspace's organization."""
-        return ProjectScope(org_id=self.data.org_id, project_id=project_id)
+        """Bind a project ID to this workspace's workspace."""
+        return ProjectScope(workspace_id=self.data.workspace_id, project_id=project_id)
 
     def records[M: ProjectDocument](self, name: str, model: type[M]) -> FileRepository[M]:
         """Open the named collection in this workspace."""
@@ -59,11 +59,11 @@ class Workspace:
     @property
     def scorecards(self) -> FileScorecards:
         """Open the workspace's scorecard library."""
-        return FileScorecards(self.root / "scorecards")
+        return FileScorecards(self.root)
 
     async def record_call(self, call: LlmCall) -> None:
         """Save one provider call in the workspace's usage ledger."""
-        if call.org_id != self.data.org_id:
+        if call.workspace_id != self.data.workspace_id:
             raise ValueError("Model call belongs to another workspace.")
         row = LlmCall.model_validate(call.model_dump())
         folder = self.root / "usage"

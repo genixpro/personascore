@@ -15,9 +15,9 @@ import { stubLayoutApis } from "./shell_testing";
 
 /** The session the sidebar reads, replaced per test: signed in through Firebase, or the local dev user. */
 const session = vi.hoisted(() => ({
-  current: { mode: "firebase", uid: "u1", email: "ada@example.com", signOut: null } as {
+  current: { mode: "firebase", user_id: "u1", email: "ada@example.com", signOut: null } as {
     mode: "dev" | "firebase";
-    uid: string;
+    user_id: string;
     email: string;
     signOut: (() => Promise<void>) | null;
   },
@@ -28,7 +28,7 @@ beforeEach(() => {
   stubLayoutApis();
   session.current = {
     mode: "firebase",
-    uid: "u1",
+    user_id: "u1",
     email: "ada@example.com",
     signOut: vi.fn<() => Promise<void>>(() => Promise.resolve()),
   };
@@ -42,7 +42,7 @@ function renderShell() {
         element={
           <Shell
             nav={
-              <NavItem href="/o/org_1" className="side-link">
+              <NavItem href="/w/workspace_1" className="side-link">
                 Projects
               </NavItem>
             }
@@ -68,7 +68,7 @@ describe("Shell", () => {
     expect(
       within(nav).getByRole("link", { name: "Projects" }).getAttribute("href"),
       "the links handed in are rendered in the sidebar's navigation",
-    ).toBe("/o/org_1");
+    ).toBe("/w/workspace_1");
   });
 
   it("renders the matched screen in the main column, which the skip link targets", () => {
@@ -90,7 +90,7 @@ describe("Shell", () => {
   });
 
   it("offers no sign-out for the local dev user, and says why", async () => {
-    session.current = { mode: "dev", uid: "dev", email: "dev@example.com", signOut: null };
+    session.current = { mode: "dev", user_id: "dev", email: "dev@example.com", signOut: null };
     const { side, user } = renderShell();
     expect(side.getByText("dev@example.com"), "the local user is named").toBeTruthy();
     await user.click(side.getByRole("button", { name: "Account menu" }));

@@ -7,7 +7,7 @@ import itertools
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID
+from personascore.conftest import PROJECT_ID, WORKSPACE_ID
 from personascore.general.backend.store import LocalFileStore, Store
 from personascore.general.backend.store.store_testing import SCOPE
 from personascore.ontology.backend.enums import CaptureOutcome, Viewport
@@ -45,27 +45,27 @@ def test_a_cap_of_one_frame_keeps_the_top():
     assert frame_stops(5000, 900, max_frames=1) == ([0], 6)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_successful_capture_is_stored_with_its_files(store: Store, files: LocalFileStore):
     capturer = FakeCapturer(captured(frames=3, frames_skipped=2))
     capture = await take_capture(store, files, SCOPE, capturer, url="https://acme.example", viewport=Viewport.desktop)
     assert capturer.asked == [("https://acme.example", Viewport.desktop)]
     assert capture.outcome == CaptureOutcome.ok
-    assert (capture.frames, capture.frames_skipped, capture.page_height) == (3, 2, 2400)
+    assert (capture.page_count, capture.frames_skipped, capture.page_height) == (3, 2, 2400)
     assert capture.final_url == "https://acme.example/"
-    assert capture.digest == hashlib.sha256(FAKE_PDF).hexdigest()
+    assert capture.pdf_sha256 == hashlib.sha256(FAKE_PDF).hexdigest()
     # Under the project's own folder, so deleting the project removes them and no other tenant's path can match.
     assert capture.pdf_path is not None
-    assert capture.pdf_path == f"orgs/{ORG_ID}/projects/{PROJECT_ID}/captures/{capture.id}/desktop.pdf"
+    assert capture.pdf_path == f"workspaces/{WORKSPACE_ID}/projects/{PROJECT_ID}/scoring-evidence/{capture.id}/desktop.pdf"
     assert capture.text_path is not None
     assert await files.get_bytes(capture.pdf_path) == FAKE_PDF
     assert (await files.get_bytes(capture.text_path)).decode() == "Acme. Dashboards for small shops."
-    assert await store.captures.get(SCOPE, capture.id) == capture
-    assert [e["topics"] for e in await store.events.since(PROJECT_ID, 0, 10)] == [["sites"]]
+    assert await store.scoring_evidence.get(SCOPE, capture.id) == capture
+    assert [e["topics"] for e in await store.events.since(PROJECT_ID, 0, 10)] == [["scoring_evidence"]]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_refused_capture_is_stored_with_the_reason_and_no_files(store: Store, files: LocalFileStore):
     refused = captured(outcome=CaptureOutcome.blocked, detail="The site turned the capture away (HTTP 403).", pdf=None)
@@ -73,11 +73,11 @@ async def test_a_refused_capture_is_stored_with_the_reason_and_no_files(store: S
         store, files, SCOPE, FakeCapturer(refused), url="https://acme.example", viewport=Viewport.desktop
     )
     assert (capture.outcome, capture.detail) == (CaptureOutcome.blocked, "The site turned the capture away (HTTP 403).")
-    assert (capture.pdf_path, capture.text_path, capture.frames, capture.digest) == (None, None, 0, None)
-    assert await store.captures.get(SCOPE, capture.id) == capture
+    assert (capture.pdf_path, capture.text_path, capture.page_count, capture.pdf_sha256) == (None, None, 0, None)
+    assert await store.scoring_evidence.get(SCOPE, capture.id) == capture
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_capturer_that_crashes_is_recorded_as_a_failed_capture(store: Store, files: LocalFileStore):
     crashing = FakeCapturer(error=RuntimeError("browser closed unexpectedly at /private/path"))

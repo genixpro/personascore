@@ -11,12 +11,12 @@ from personascore.general.backend.store.sql_engine import PostgreSQLEngine, SQLi
 
 def document_database(settings: Settings) -> DocumentDatabase:
     """Resolve on-disk paths from the installation, independently of the process working directory."""
-    match settings.selected_data_backend:
+    match settings.selected_record_store_backend:
         case "filesystem":
             # Local record locking uses POSIX flock. Server-backed installations can load independently.
             from personascore.general.backend.store.filesystem_engine import FilesystemEngine  # noqa: PLC0415
 
-            root = (REPO_ROOT / settings.data_root).resolve()
+            root = (REPO_ROOT / settings.record_store_root).resolve()
             return DocumentDatabase(FilesystemEngine(root), str(root))
         case "sqlite":
             path = (REPO_ROOT / settings.sqlite_path).resolve()

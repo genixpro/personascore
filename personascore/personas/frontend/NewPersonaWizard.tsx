@@ -7,7 +7,7 @@
  *    leaves the wizard for its own form (Committees.tsx); a persona carries on.
  * 2. Start: from scratch, from a persona the model suggests for the product, or from a directory listing.
  * 3. Who they are: job title, where they work, description.
- * 4. Their part in buying: buying role and weight.
+ * 4. Their part in buying: buying role and default committee weight.
  * 5. What to research: the sections, with the role always on and at least one more.
  * 6. Review and create: everything chosen, with Edit links, and one button that creates and researches.
  *
@@ -24,8 +24,8 @@ import type {
   BuyingRole,
   DirectoryEntry,
   PersonaOut,
-  PersonaSuggestionsOut,
-  ResearchSection,
+  PersonaSuggestionSetOut,
+  ResearchModule,
 } from "@/general/frontend/backend_api/types";
 import { QuotedAction } from "@/general/frontend/billing/QuotedAction";
 import { IconLink } from "@/general/frontend/ui/controls/IconButton";
@@ -42,7 +42,7 @@ import { Facts, Fact, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { StepStrip } from "@/general/frontend/ui/screen/StepStrip";
 import { useStepFocus } from "@/general/frontend/ui/screen/useStepFocus";
-import { RESEARCH_SECTIONS, ROLES, roleLabel, WEIGHTS, weightLabel } from "./format";
+import { RESEARCH_SECTIONS, ROLES, roleLabel, AUTHORING_WEIGHTS, authoringWeightLabel } from "./format";
 import { newCommitteeHref, newPersonaHref, personaHref, personasHref } from "./links";
 import { ResearchModules } from "./ResearchModules";
 
@@ -71,7 +71,7 @@ type StartKind = "scratch" | "suggest" | "directory";
 /** A listing chosen at the Start step: enough to copy it and to say what will be added. */
 export interface Listing {
   key: string;
-  version: string;
+  snapshot_version: string;
   name: string;
   segment: string;
 }
@@ -91,8 +91,8 @@ export interface Draft {
   segment: string;
   description: string;
   buying_role: BuyingRole;
-  weight: number;
-  sections: ResearchSection[];
+  default_committee_weight: number;
+  research_modules: ResearchModule[];
 }
 
 /** A fresh draft: every section on, and the API's own defaults for the role and weight. */
@@ -107,8 +107,8 @@ export function freshDraft(): Draft {
     segment: "",
     description: "",
     buying_role: "user",
-    weight: 2,
-    sections: RESEARCH_SECTIONS.map((s) => s.id),
+    default_committee_weight: 2,
+    research_modules: RESEARCH_SECTIONS.map((s) => s.id),
   };
 }
 
@@ -164,7 +164,7 @@ function complete(step: StepId, draft: Draft): boolean {
     case "buying":
       return true;
     case "research":
-      return draft.sections.some((s) => s !== "role");
+      return draft.research_modules.some((s) => s !== "role");
     case "review":
       return false;
   }
@@ -312,7 +312,7 @@ const KINDS = [
   {
     value: "committee",
     label: "A committee",
-    description: "A group of personas who judge a page together, each with a weight.",
+    description: "A group of personas whose needs guide scorecard drafting.",
   },
 ];
 
@@ -361,13 +361,13 @@ function StartStep({ projectId, draft, update }: StepProps & { projectId: string
   );
 }
 
-/** The model's suggestions for the product: the newest run's candidates, or a button that starts a run. */
+/** The model's suggestions for the product: the newest run's suggestions, or a button that starts a run. */
 function Suggestions({ projectId, draft, update }: StepProps & { projectId: string }) {
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: keys.personaSuggestions(projectId),
     queryFn: () => api.personaSuggestions(projectId),
-    // Ask again every two seconds while a run is under way, so its candidates appear when it ends.
+    // Ask again every two seconds while a run is under way, so its suggestions appear when it ends.
     refetchInterval: (q) => (q.state.data?.job && isActive(q.state.data.job.state) ? 2000 : false),
   });
   const run = useMutation({
@@ -375,8 +375,9 @@ function Suggestions({ projectId, draft, update }: StepProps & { projectId: stri
     onSuccess: (job) => {
       // The accepted job is authoritative. Keep the last completed suggestions until its replacements arrive.
       const queryKey = keys.personaSuggestions(projectId);
-      cache.setQueryData<PersonaSuggestionsOut>(queryKey, (previous) => ({
-        candidates: previous?.candidates ?? [],
+      cache.setQueryData<PersonaSuggestionSetOut>(queryKey, (previous) => ({
+        id: previous?.id ?? null,
+        suggestions: previous?.suggestions ?? [],
         created_at: previous?.created_at ?? null,
         job,
       }));
@@ -386,12 +387,12 @@ function Suggestions({ projectId, draft, update }: StepProps & { projectId: stri
   if (query.isPending) return <Loading layout="grid" label="Loading suggestions" />;
   if (!query.data || (query.error && !transientReadFailure(query.error)))
     return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  // A run under way shows as loading; otherwise its candidates, or a way to ask for some.
-  const { job, candidates } = query.data;
+  // A run under way shows as loading; otherwise its suggestions, or a way to ask for some.
+  const { job, suggestions } = query.data;
   const active = job && isActive(job.state);
   const ask = (
     <Button onPress={() => run.mutate()} isPending={run.isPending}>
-      {job?.state === "failed" ? "Retry suggestions" : candidates.length ? "Suggest again" : "Suggest personas"}
+      {job?.state === "failed" ? "Retry suggestions" : suggestions.length ? "Suggest again" : "Suggest personas"}
     </Button>
   );
   return (
@@ -408,7 +409,7 @@ function Suggestions({ projectId, draft, update }: StepProps & { projectId: stri
       )}
       {run.isError && <Text role="alert">{errorMessage(run.error)}</Text>}
       {job?.state === "failed" && <Text role="alert">{job.error || "The suggestions could not be made."}</Text>}
-      {candidates.length === 0 ? (
+      {suggestions.length === 0 ? (
         !active && (
           <Empty title="No suggestions yet" action={ask}>
             They come from your product&apos;s description.
@@ -419,11 +420,11 @@ function Suggestions({ projectId, draft, update }: StepProps & { projectId: stri
           <RadioCards
             label={active || job?.state === "failed" ? "Previous suggestions" : "Suggested personas"}
             description="Choose one. You can change everything on the next steps."
-            options={candidates.map((c) => ({ value: c.id, label: c.name, description: c.reason }))}
+            options={suggestions.map((c) => ({ value: c.id, label: c.name, description: c.reason }))}
             value={draft.candidate}
             onChange={(id) => {
               // Choosing a candidate fills the next two steps, which the user may still change.
-              const c = candidates.find((x) => x.id === id);
+              const c = suggestions.find((x) => x.id === id);
               if (c)
                 update({
                   candidate: c.id,
@@ -431,7 +432,7 @@ function Suggestions({ projectId, draft, update }: StepProps & { projectId: stri
                   segment: c.segment,
                   description: c.description,
                   buying_role: c.buying_role,
-                  weight: c.weight,
+                  default_committee_weight: c.weight,
                 });
             }}
           />
@@ -474,7 +475,10 @@ function Listings({ draft, update }: StepProps) {
           value={draft.listing?.key ?? null}
           onChange={(key) => {
             const e = shown.find((x) => x.id === key);
-            if (e) update({ listing: { key: e.id, version: e.version, name: e.name, segment: e.segment } });
+            if (e)
+              update({
+                listing: { key: e.id, snapshot_version: e.snapshot_version, name: e.name, segment: e.segment },
+              });
           }}
         />
       )}
@@ -527,7 +531,7 @@ const ROLE_CARDS = Object.entries(ROLES).map(([value, role]) => ({
   label: role.label,
   description: sentence(role.meaning),
 }));
-const WEIGHT_CARDS = WEIGHTS.map((label, weight) => {
+const AUTHORING_WEIGHT_CARDS = AUTHORING_WEIGHTS.map((label, weight) => {
   const [number, meaning] = label.split(" · ");
   return { value: String(weight), label: number ?? String(weight), description: sentence(meaning) };
 });
@@ -543,11 +547,11 @@ function BuyingStep({ draft, update }: StepProps) {
         isRequired
       />
       <RadioCards
-        label="How much their score counts"
-        description="Their default weight when added to a committee."
-        options={WEIGHT_CARDS}
-        value={String(draft.weight)}
-        onChange={(weight) => update({ weight: Number(weight) })}
+        label="Default committee weight"
+        description="Their starting authoring priority when added to a committee."
+        options={AUTHORING_WEIGHT_CARDS}
+        value={String(draft.default_committee_weight)}
+        onChange={(weight) => update({ default_committee_weight: Number(weight) })}
         isRequired
       />
     </Stack>
@@ -562,8 +566,8 @@ function ResearchStep({ draft, update }: StepProps) {
     <ResearchModules
       label="What to research"
       description="Research reads what people in this role say on the web, with a source for every finding."
-      sections={draft.sections}
-      onChange={(sections) => update({ sections })}
+      sections={draft.research_modules}
+      onChange={(sections) => update({ research_modules: sections })}
     />
   );
 }
@@ -598,8 +602,8 @@ function ReviewStep({
         segment: draft.segment.trim(),
         description: draft.description.trim(),
         buying_role: draft.buying_role,
-        weight: draft.weight,
-        sections: draft.sections,
+        default_committee_weight: draft.default_committee_weight,
+        research_modules: draft.research_modules,
         quote_id: quote,
       }),
     onSuccess: done,
@@ -607,7 +611,7 @@ function ReviewStep({
   // A directory copy instead brings the listing's frozen research, so nothing is priced or researched.
   const listing = draft.listing;
   const copy = useMutation({
-    mutationFn: (l: Listing) => api.importPersona(projectId, l.key, l.version, draft.request_id),
+    mutationFn: (l: Listing) => api.importPersona(projectId, l.key, l.snapshot_version, draft.request_id),
     onSuccess: done,
   });
   // A pencil beside each answer, named by the answer it reopens: several sit on this one screen.
@@ -634,7 +638,7 @@ function ReviewStep({
     );
   }
   // The sections in the registry's order, worded as on the persona's page.
-  const chosen = RESEARCH_SECTIONS.filter((s) => draft.sections.includes(s.id)).map((s) => s.title);
+  const chosen = RESEARCH_SECTIONS.filter((s) => draft.research_modules.includes(s.id)).map((s) => s.title);
   return (
     <Stack>
       <Heading level={2}>Review</Heading>
@@ -645,7 +649,8 @@ function ReviewStep({
         <Fact label="Where they work">{draft.segment.trim() || "Not given"}</Fact>
         <Fact label="Description">{draft.description.trim() || "Not given"}</Fact>
         <Fact label="Part in buying">
-          {roleLabel(draft.buying_role)} · Weight {weightLabel(draft.weight)} {edit("buying", "part in buying")}
+          {roleLabel(draft.buying_role)} · Default committee weight{" "}
+          {authoringWeightLabel(draft.default_committee_weight)} {edit("buying", "part in buying")}
         </Fact>
         <Fact label="Research">
           {chosen.join(", ")} {edit("research", "research")}
@@ -655,7 +660,7 @@ function ReviewStep({
       <Inline>
         <QuotedAction
           project={projectId}
-          request={{ action: "research", request_id: draft.request_id }}
+          request={{ pricing_target: { kind: "persona_research", authoring_request_id: draft.request_id } }}
           label="Create and research"
           onConfirm={async (quote) => {
             await create.mutateAsync(quote);

@@ -30,8 +30,8 @@ from pymongo.errors import PyMongoError
 from personascore.general.backend import work
 from personascore.general.backend.config import REPO_ROOT, Settings, get_settings
 from personascore.general.backend.store import LocalFileStore, Store
-from personascore.general.backend.store.orgs import Org
 from personascore.general.backend.store.projects import Product, Project
+from personascore.general.backend.store.workspaces import Workspace
 from personascore.ontology.backend.enums import MemberRole
 
 # Pydantic AI refuses every request to a real model while this is False; its test models (FunctionModel, TestModel)
@@ -41,7 +41,7 @@ models.ALLOW_MODEL_REQUESTS = False
 
 # Fixed ids are safe here: every test session has its own database, so no other run can see them.
 USER_ID = "user_test"
-ORG_ID = "org_test"
+WORKSPACE_ID = "workspace_test"
 PROJECT_ID = "proj_test"
 
 TEST_DB_PREFIX = "personascore_test_"
@@ -70,7 +70,7 @@ def _uri() -> str:
 async def fresh_store(suffix: str = "") -> AsyncIterator[Store]:
     """A Store on this session's test database (plus `suffix`), with every collection emptied."""
     name = SESSION_DB + suffix
-    _require_tag("mongo", "MongoDB")
+    _require_tag("record_store", "MongoDB")
     # A client of its own, closed when the block ends, rather than the app's shared per-loop client. tz_aware
     # matches the app's client. A 3 s server selection timeout turns "MongoDB is not running" into a quick failure
     # with the message below instead of pymongo's 30 s default wait.
@@ -178,7 +178,7 @@ def queue():
 
 # The standard gate exercises the new clone default and the existing hosted backend.
 # Each dedicated parity job supplies a single backend, including service-free SQLite runs.
-@pytest.fixture(params=os.environ.get("PERSONASCORE_TEST_DATA_BACKEND", "filesystem,mongodb").split(","))
+@pytest.fixture(params=os.environ.get("PSCORE_TEST_RECORD_STORE_BACKEND", "filesystem,mongodb").split(","))
 def installation_environment(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[dict[str, str]]:
     """Choose an isolated installation for the backend matrix and for subprocesses.
 
@@ -187,14 +187,14 @@ def installation_environment(tmp_path: Path, request: pytest.FixtureRequest) -> 
     """
     backend = request.param
     if backend == "filesystem":
-        yield {"DATA_BACKEND": backend, "DATA_ROOT": str(tmp_path / "records")}
+        yield {"RECORD_STORE_BACKEND": backend, "RECORD_STORE_ROOT": str(tmp_path / "records")}
     elif backend == "sqlite":
-        yield {"DATA_BACKEND": backend, "SQLITE_PATH": str(tmp_path / "records.sqlite3")}
+        yield {"RECORD_STORE_BACKEND": backend, "SQLITE_PATH": str(tmp_path / "records.sqlite3")}
     elif backend == "mongodb":
         # Subprocesses get an isolated database; the ordinary store fixture empties its reusable session DB.
         name = SESSION_DB if "store" in request.fixturenames else f"{SESSION_DB}_{uuid.uuid4().hex[:8]}"
         _used.add(name)
-        yield {"DATA_BACKEND": backend, "MONGODB_URI": _uri(), "MONGODB_DB": name}
+        yield {"RECORD_STORE_BACKEND": backend, "MONGODB_URI": _uri(), "MONGODB_DB": name}
     elif backend == "postgresql":
         import psycopg
         from psycopg import sql
@@ -212,25 +212,25 @@ def installation_environment(tmp_path: Path, request: pytest.FixtureRequest) -> 
                 parameters = dict(parse_qsl(url.query))
                 parameters["options"] = f"{parameters.get('options', '')} -c search_path={schema}".strip()
                 yield {
-                    "DATA_BACKEND": backend,
+                    "RECORD_STORE_BACKEND": backend,
                     "POSTGRESQL_URL": urlunsplit(url._replace(query=urlencode(parameters, quote_via=quote))),
                 }
             finally:
                 connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
     else:
-        pytest.fail(f"Unknown PERSONASCORE_TEST_DATA_BACKEND: {backend}", pytrace=False)
+        pytest.fail(f"Unknown PSCORE_TEST_RECORD_STORE_BACKEND: {backend}", pytrace=False)
 
 
 @pytest.fixture
 async def store(installation_environment, monkeypatch) -> AsyncIterator[Store]:
     """Exercise the same repository and route tests against the selected isolated backend."""
-    _require_tag("mongo", "the storage fixture")
+    _require_tag("record_store", "the storage fixture")
     for key, value in installation_environment.items():
         monkeypatch.setenv(key, value)
     # Make factory opens and fixture-injected Store objects agree on the test installation.
     get_settings.cache_clear()
     try:
-        if installation_environment["DATA_BACKEND"] == "mongodb":
+        if installation_environment["RECORD_STORE_BACKEND"] == "mongodb":
             async with fresh_store() as s:
                 yield s
         else:
@@ -246,21 +246,21 @@ def files(tmp_path) -> LocalFileStore:
 
 
 @pytest.fixture
-async def org(store: Store) -> Org:
-    """An organization with the test user as its owner."""
-    org = await store.orgs.insert(Org(id=ORG_ID, name="Test workspace", created_by=USER_ID))
-    await store.memberships.add(org.id, USER_ID, MemberRole.owner)
-    return org
+async def workspace(store: Store) -> Workspace:
+    """A workspace with the test user as its owner."""
+    workspace = await store.workspaces.insert(Workspace(id=WORKSPACE_ID, name="Test workspace", created_by=USER_ID))
+    await store.memberships.add(workspace.id, USER_ID, MemberRole.owner)
+    return workspace
 
 
 @pytest.fixture
-async def project(store: Store, org: Org) -> Project:
-    """A project in the test organization, reachable by the test user."""
+async def project(store: Store, workspace: Workspace) -> Project:
+    """A project in the test workspace, reachable by the test user."""
     project = Project(
         id=PROJECT_ID,
-        org_id=org.id,
+        workspace_id=workspace.id,
         name="Acme onboarding",
-        product=Product(url="https://acme.example", brief="Onboarding software for small teams."),
+        product=Product(url="https://acme.example", description="Onboarding software for small teams."),
         created_by=USER_ID,
     )
-    return await store.projects.insert(project.scope.org, project)
+    return await store.projects.insert(project.scope.workspace, project)

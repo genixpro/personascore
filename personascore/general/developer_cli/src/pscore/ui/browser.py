@@ -59,6 +59,11 @@ def run(*, compare: bool = False, base: str | None = None, design_review: bool =
                         options = []
                     else:
                         options += ["--base-build", str(Path(temp) / "base")]
+                        historical_driver = (
+                            Path(temp) / "base-source" / Path(__file__).with_name("browser_driver.py").relative_to(root)
+                        )
+                        if historical_driver.is_file():
+                            options += ["--base-driver", str(historical_driver)]
         report = env.LOCAL_DIR / "ui-diffs"
         shutil.rmtree(report, ignore_errors=True)
         captures = Path(temp) / "review"

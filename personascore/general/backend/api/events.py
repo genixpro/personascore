@@ -163,11 +163,11 @@ async def _authorized_body(stream: AsyncGenerator[str], project: Project, user: 
     """Recheck the caller's membership after each wait, immediately before yielding an event.
 
     `load_project` checked it when the stream opened, but a stream lives for most of a minute: a member removed
-    from the organization meanwhile must stop receiving its projects' events at once, not at the next reconnect.
+    from the workspace meanwhile must stop receiving its projects' events at once, not at the next reconnect.
     """
     try:
         async for message in stream:
-            if await store.memberships.get(project.org_id, user.uid) is None:
+            if await store.memberships.get(project.workspace_id, user.user_id) is None:
                 return
             yield message
     finally:

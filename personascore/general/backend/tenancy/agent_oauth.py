@@ -37,9 +37,9 @@ from personascore.general.backend.store.references import reference
 from personascore.general.backend.tenancy.agent_access import BROWSER_COOKIE, active_agent_owner, within_parent
 from personascore.general.backend.tenancy.api_keys import bearer, charge_api_request, check_key_data, owner, rotation_data
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
-from personascore.general.backend.tenancy.scope import OrgAccess
+from personascore.general.backend.tenancy.scope import WorkspaceAccess
 from personascore.ontology.backend.ids import new_id
-from personascore.ontology.backend.scope import OrgScope
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.ontology.backend.sids import SidKind
 from personascore.ontology.backend.stored import now
 
@@ -184,8 +184,8 @@ class OAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshT
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
         """End the underlying owner consent when the client disconnects."""
-        org, connection, _secret = token.token.split(".")
-        await self.store().agent_connections.revoke(OrgScope(org), connection, token.client_id)
+        workspace, connection, _secret = token.token.split(".")
+        await self.store().agent_connections.revoke(WorkspaceScope(workspace), connection, token.client_id)
 
 
 async def exchange_parent(
@@ -194,11 +194,11 @@ async def exchange_parent(
     store: Store,
 ) -> VerifiedCredential:
     """Validate the MCP OAuth bearer before minting a separate audience credential."""
-    provider = OAuthProvider(settings.agent_origin, lambda: store)
+    provider = OAuthProvider(settings.resolved_public_origin, lambda: store)
     parent = await provider.active("access", credentials.credentials) if credentials else None
     if parent is None:
         raise HTTPException(401, "An active MCP access token is required.", headers={"WWW-Authenticate": "Bearer"})
-    await charge_api_request(store, settings, OrgScope(parent.grant.org_id))
+    await charge_api_request(store, settings, WorkspaceScope(parent.grant.workspace_id))
     return parent
 
 
@@ -212,7 +212,9 @@ async def exchange_rest(
     """Exchange a connection bearer directly with a client, outside model-visible tool results."""
     parent = await exchange_parent(credentials, settings, store)
     response.headers["Cache-Control"] = "no-store"
-    token, expires = await store.agent_connections.issue_delegated(OrgScope(parent.grant.org_id), parent.grant, "rest")
+    token, expires = await store.agent_connections.issue_delegated(
+        WorkspaceScope(parent.grant.workspace_id), parent.grant, "rest"
+    )
     return RestCredential(access_token=token, expires_in=expires)
 
 
@@ -235,7 +237,7 @@ async def redeem_key(
     key = parent.grant
     if key.project_id or "credentials" not in key.grants:
         raise HTTPException(403, "Managing credentials requires the workspace credential permission.")
-    scope = OrgScope(key.org_id)
+    scope = WorkspaceScope(key.workspace_id)
     delivery = await store.agent_connections.consume_key(scope, key, body.delivery_id)
     if not delivery:
         raise HTTPException(404, "The key delivery has expired or was already used.")
@@ -270,7 +272,9 @@ async def issue_browser(
     """Create a one-time browser handoff with exactly the connection's approved permissions."""
     parent = await exchange_parent(credentials, settings, store)
     response.headers["Cache-Control"] = "no-store"
-    token, _expires = await store.agent_connections.issue_delegated(OrgScope(parent.grant.org_id), parent.grant, "handoff")
+    token, _expires = await store.agent_connections.issue_delegated(
+        WorkspaceScope(parent.grant.workspace_id), parent.grant, "handoff"
+    )
     return BrowserHandoff(code=token)
 
 
@@ -283,14 +287,14 @@ async def redeem_browser(
     store: Store = Depends(get_store),
 ) -> BrowserEntry:
     """Consume a one-time code and set a cookie in the isolated browser."""
-    if request.headers.get("Origin") != settings.agent_origin or request.headers.get("Authorization"):
+    if request.headers.get("Origin") != settings.resolved_public_origin or request.headers.get("Authorization"):
         raise HTTPException(403, "Redeem the handoff from the Persona Score browser origin.")
-    key = await store.agent_connections.delegated_grant("handoff", body.code, settings.agent_origin + "/api/mcp")
-    if not key or not await active_agent_owner(store, key, settings.agent_origin + "/api/mcp"):
+    key = await store.agent_connections.delegated_grant("handoff", body.code, settings.resolved_public_origin + "/api/mcp")
+    if not key or not await active_agent_owner(store, key, settings.resolved_public_origin + "/api/mcp"):
         raise HTTPException(401, "The browser handoff has expired or was already used.")
     # Derive the entry path from signed scope, never a return URL supplied by the client.
-    scope = OrgScope(key.org_id)
-    kind, owner_id = (SidKind.project, key.project_id) if key.project_id else (SidKind.workspace, key.org_id)
+    scope = WorkspaceScope(key.workspace_id)
+    kind, owner_id = (SidKind.project, key.project_id) if key.project_id else (SidKind.workspace, key.workspace_id)
     name = await reference(store, scope, kind, owner_id, segment=True)
     token, expires = await store.agent_connections.issue_delegated(scope, key, "browser")
     response.headers["Cache-Control"] = "no-store"
@@ -298,7 +302,7 @@ async def redeem_browser(
         BROWSER_COOKIE,
         token,
         max_age=expires,
-        secure=settings.agent_origin.startswith("https://"),
+        secure=settings.resolved_public_origin.startswith("https://"),
         httponly=True,
         samesite="strict",
         path="/api",
@@ -314,7 +318,7 @@ async def end_browser(
     store: Store = Depends(get_store),
 ) -> None:
     """Revoke the current browser cookie without ending the underlying MCP connection."""
-    if request.headers.get("Origin") != settings.agent_origin:
+    if request.headers.get("Origin") != settings.resolved_public_origin:
         raise HTTPException(403, "End the session from the Persona Score browser origin.")
     await store.agent_connections.end_browser(request.cookies.get(BROWSER_COOKIE, ""))
     response.headers["Cache-Control"] = "no-store"
@@ -330,9 +334,9 @@ async def consent(ticket: str, store: Store = Depends(get_store), _user: User = 
     return ConsentInfo(name=pending.name, callback=str(pending.params.redirect_uri))
 
 
-@router.post("/orgs/{org_id}/agent-connections")
+@router.post("/workspaces/{workspace_id}/agent-connections")
 async def approve(
-    body: AgentApproval, response: Response, access: OrgAccess = Depends(owner), store: Store = Depends(get_store)
+    body: AgentApproval, response: Response, access: WorkspaceAccess = Depends(owner), store: Store = Depends(get_store)
 ) -> str:
     """Consume the pending request only after verifying the chosen project and owner."""
     if body.project_id and not await store.projects.get(access.scope, body.project_id):
@@ -347,10 +351,10 @@ async def approve(
     key = KeyInfo(
         id=new_id("agent"),
         name=pending.name,
-        org_id=access.scope.org_id,
+        workspace_id=access.scope.workspace_id,
         project_id=body.project_id,
         grants=body.grants,
-        created_by=access.membership.uid,
+        created_by=access.membership.user_id,
         expires_at=(
             min(parent.expires_at, now() + timedelta(days=body.expires_in_days))
             if parent
@@ -363,19 +367,20 @@ async def approve(
     return construct_redirect_uri(str(pending.params.redirect_uri), code=code, state=pending.params.state)
 
 
-@router.get("/orgs/{org_id}/agent-connections")
+@router.get("/workspaces/{workspace_id}/agent-connections")
 async def inventory(
-    access: OrgAccess = Depends(owner), store: Store = Depends(get_store), settings: Settings = Depends(get_settings)
+    access: WorkspaceAccess = Depends(owner), store: Store = Depends(get_store), settings: Settings = Depends(get_settings)
 ) -> AgentInventory:
     """List the owner's connections without any redeemable credential."""
     return AgentInventory(
-        endpoint=settings.agent_origin + "/api/mcp", connections=await store.agent_connections.inventory(access.scope)
+        endpoint=settings.resolved_public_origin + "/api/mcp",
+        connections=await store.agent_connections.inventory(access.scope),
     )
 
 
-@router.delete("/orgs/{org_id}/agent-connections/{connection}", status_code=204)
-async def revoke(connection: str, access: OrgAccess = Depends(owner), store: Store = Depends(get_store)) -> Response:
+@router.delete("/workspaces/{workspace_id}/agent-connections/{connection}", status_code=204)
+async def revoke(connection: str, access: WorkspaceAccess = Depends(owner), store: Store = Depends(get_store)) -> Response:
     """Revocation ends token use and refresh on every server instance."""
-    if not await store.agent_connections.revoke(access.scope, connection, access.membership.uid):
+    if not await store.agent_connections.revoke(access.scope, connection, access.membership.user_id):
         raise HTTPException(404, "Active connection not found.")
     return Response(status_code=204)

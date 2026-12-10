@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, errorMessage, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import type {
-  ScorecardSource,
+  ScorecardAuthoringSource,
   ScorecardSourceKind,
   CardDetail,
   CardTemplate,
@@ -53,9 +53,9 @@ const DESCRIPTION_MAX = 2000;
 
 export const STEPS = [
   { id: "start", label: "How to start" },
-  { id: "judges", label: "Based on" },
+  { id: "authoring-source", label: "Based on" },
   { id: "describe", label: "Describe it" },
-  { id: "questions", label: "Criteria" },
+  { id: "criteria", label: "Criteria" },
   { id: "review", label: "Review" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
@@ -77,6 +77,8 @@ export interface Draft {
   // The questions, once the Questions step has filled them; null until then, and again when the start changes.
   criteria: Criterion[] | null;
   baseId: string | null;
+  scorecardId?: string;
+  draftId?: string | null;
   // The proposal job under way or last run, for a described card.
   job: string | null;
 }
@@ -125,17 +127,18 @@ function loadDraft(projectId: string, persona: string | null, committee: string 
   const initial = freshDraft();
   if (base) {
     Object.assign(initial, {
-      baseId: base.id,
+      baseId: base.scorecard_revision_id,
+      scorecardId: base.scorecard_id,
       origin: "described",
-      kind: base.source.kind ?? "none",
-      persona_ids: sourceIds(base.source),
-      committee_id: base.source.committee_id ?? null,
+      kind: base.authoring_source.kind ?? "none",
+      persona_ids: sourceIds(base.authoring_source),
+      committee_id: base.authoring_source.committee_id ?? null,
       name: base.name,
       description: base.description ?? "",
     } satisfies Partial<Draft>);
   }
   try {
-    const saved = sessionStorage.getItem(draftKey(projectId, base?.id));
+    const saved = sessionStorage.getItem(draftKey(projectId, base?.scorecard_revision_id));
     if (saved) return { ...initial, ...(JSON.parse(saved) as Partial<Draft>) };
   } catch {
     // Storage blocked or a draft from an older build: start again.
@@ -152,7 +155,7 @@ function forgetDraft(projectId: string, baseId: string | null) {
 }
 
 /** The source as the API takes it. */
-function audienceOf(draft: Draft): ScorecardSource {
+function audienceOf(draft: Draft): ScorecardAuthoringSource {
   const kind = draft.kind ?? "none";
   if (kind === "personas") return personaSource(draft.persona_ids);
   return kind === "committee" ? { kind, persona_ids: [], committee_id: draft.committee_id } : { kind, persona_ids: [] };
@@ -163,12 +166,12 @@ function complete(step: StepId, draft: Draft): boolean {
   switch (step) {
     case "start":
       return draft.origin !== null;
-    case "judges":
+    case "authoring-source":
       if (draft.kind === "committee") return draft.committee_id !== null;
       return draft.kind !== null && (draft.kind !== "personas" || draft.persona_ids.length > 0);
     case "describe":
       return draft.name.trim() !== "" && (draft.origin !== "described" || draft.description.trim() !== "");
-    case "questions":
+    case "criteria":
       return !!draft.criteria?.length && (draft.origin === "template" ? draft.template !== null : draft.job !== null);
     case "review":
       return false;
@@ -259,7 +262,9 @@ function WizardFlow({ base }: { base?: CardDetail }) {
         // A regeneration is reached from its scorecard, so the trail goes back through it.
         trail={[
           { label: "Scoring", href: scoringHref(projectId) },
-          ...(base ? [{ label: base.name, href: scorecardHref(projectId, base.url_segment ?? base.id) }] : []),
+          ...(base
+            ? [{ label: base.name, href: scorecardHref(projectId, base.url_segment ?? base.scorecard_revision_id) }]
+            : []),
         ]}
         title={draft.baseId ? "Regenerate scorecard" : "New scorecard"}
         explain="Define what the card measures and choose an optional source for its criteria."
@@ -270,9 +275,9 @@ function WizardFlow({ base }: { base?: CardDetail }) {
           {/* The step's own content, apart from Back and Next, so useStepFocus can tell where focus is. */}
           <div ref={stepArea}>
             {step === "start" && <StartStep draft={draft} update={update} />}
-            {step === "judges" && <JudgesStep projectId={projectId} draft={draft} update={update} />}
+            {step === "authoring-source" && <JudgesStep projectId={projectId} draft={draft} update={update} />}
             {step === "describe" && <DescribeStep draft={draft} update={update} />}
-            {step === "questions" && <QuestionsStep projectId={projectId} draft={draft} update={update} />}
+            {step === "criteria" && <QuestionsStep projectId={projectId} draft={draft} update={update} />}
             {step === "review" && <ReviewStep projectId={projectId} draft={draft} />}
           </div>
           <Inline justify="between">
@@ -389,7 +394,7 @@ function JudgesStep({ projectId, draft, update }: StepProps & { projectId: strin
           chosenLabel="Chosen source"
           emptyChosen="Nothing chosen yet."
           searchLabel="Find a persona or committee"
-          errorMessage={complete("judges", draft) ? undefined : "Choose a persona or a committee."}
+          errorMessage={complete("authoring-source", draft) ? undefined : "Choose a persona or a committee."}
           empty={
             <Empty
               title="No personas or committees yet"
@@ -403,7 +408,7 @@ function JudgesStep({ projectId, draft, update }: StepProps & { projectId: strin
             </Empty>
           }
           // The draft survives the trip to the committee form, which sends the founder back with it chosen.
-          newCommitteeHref={newCommitteeHref(projectId, wizardHref(projectId, "judges", draft))}
+          newCommitteeHref={newCommitteeHref(projectId, wizardHref(projectId, "authoring-source", draft))}
         />
       )}
     </Stack>
@@ -489,10 +494,10 @@ function Proposed({ projectId, draft, update }: StepProps & { projectId: string 
         request_id: requestId,
         name: draft.name.trim(),
         description: draft.description.trim(),
-        source: audienceOf(draft),
-        base_id: draft.baseId,
+        authoring_source: audienceOf(draft),
+        base_scorecard_revision_id: draft.baseId,
       }),
-    onSuccess: (started, requestId) => update({ job: started.id, criteria: null }, requestId),
+    onSuccess: (started, requestId) => update({ job: started.id, draftId: null, criteria: null }, requestId),
   });
   const query = useQuery({
     queryKey: keys.scorecardDraft(projectId, job ?? ""),
@@ -502,9 +507,10 @@ function Proposed({ projectId, draft, update }: StepProps & { projectId: string 
     refetchInterval: (q) => (q.state.data && isActive(q.state.data.job.state) ? 2000 : false),
   });
   const proposed = query.data?.criteria ?? null;
+  const draftId = query.data?.draft_id ?? null;
   // Keep the finished preview when navigating back to Review.
   useEffect(() => {
-    if (proposed && draft.criteria === null) update({ criteria: proposed }, draft.request_id);
+    if (proposed && draft.criteria === null) update({ criteria: proposed, draftId }, draft.request_id);
   });
   // With no proposal yet, one is started as the step opens; the button asks again after a failure.
   const { mutate, isIdle } = propose;
@@ -572,22 +578,25 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
   // The draft's request id makes a repeated press find the card the first one made, not make a second.
   const create = useMutation({
     mutationFn: () =>
-      draft.baseId
-        ? api.saveScorecard(projectId, draft.baseId, { draft_job_id: draft.job })
+      draft.baseId && draft.scorecardId
+        ? api.saveScorecard(projectId, draft.scorecardId, {
+            base_scorecard_revision_id: draft.baseId,
+            draft_id: draft.draftId,
+          })
         : api.createScorecard(projectId, {
             request_id: draft.request_id,
             origin: draft.origin ?? "described",
             name: draft.name.trim(),
             description: draft.description.trim() || null,
-            source: audienceOf(draft),
+            authoring_source: audienceOf(draft),
             template: draft.origin === "template" ? draft.template : null,
-            draft_job_id: draft.origin === "described" ? draft.job : null,
+            draft_id: draft.origin === "described" ? draft.draftId : null,
           }),
     onSuccess: (card: CardDetail) => {
       forgetDraft(projectId, draft.baseId);
       void cache.invalidateQueries({ queryKey: keys.scorecards(projectId) });
-      cache.setQueryData(keys.scorecard(projectId, card.id), card);
-      void navigate(scorecardHref(projectId, card.url_segment ?? card.id));
+      cache.setQueryData(keys.scorecard(projectId, card.scorecard_revision_id), card);
+      void navigate(scorecardHref(projectId, card.url_segment ?? card.scorecard_revision_id));
     },
   });
   // A pencil beside each answer, named by the answer it reopens: several sit on this one screen.
@@ -618,7 +627,7 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
           </Fact>
         )}
         <Fact label="Based on">
-          {sourceName} {edit("judges", "what it is based on")}
+          {sourceName} {edit("authoring-source", "what it is based on")}
         </Fact>
         <Fact label="Name">
           {draft.name.trim()} {edit("describe", "name")}
@@ -627,9 +636,9 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
         <Fact label="Criteria">
           <Stack gap="2xs" as="span">
             {questions.map((q) => (
-              <span key={q.id}>{q.question.trim()}</span>
+              <span key={q.id}>{q.title.trim()}</span>
             ))}
-            <Link href={wizardHref(projectId, "questions", draft)} iconEnd="forward">
+            <Link href={wizardHref(projectId, "criteria", draft)} iconEnd="forward">
               Review anchors
             </Link>
           </Stack>
@@ -638,7 +647,7 @@ function ReviewStep({ projectId, draft }: { projectId: string; draft: Draft }) {
       {create.isError && <Text role="alert">{errorMessage(create.error)}</Text>}
       <Inline>
         <Button variant="pri" isPending={create.isPending} onPress={() => create.mutate()}>
-          {draft.baseId ? "Publish new version" : "Create scorecard"}
+          {draft.baseId ? "Publish revision" : "Create scorecard"}
         </Button>
       </Inline>
     </Stack>

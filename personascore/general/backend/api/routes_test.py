@@ -28,8 +28,8 @@ async def test_health_answers_without_a_token(monkeypatch: pytest.MonkeyPatch):
 
 async def test_config_carries_what_the_web_app_needs_to_sign_in(monkeypatch: pytest.MonkeyPatch):
     settings = Settings(
-        mcp_origin="https://app.example",
-        env="cloud",
+        public_origin="https://app.example",
+        runtime_environment="cloud",
         gcp_project="pscore-proj",
         firebase_api_key="key",
         firebase_auth_domain="pscore.example",
@@ -51,11 +51,13 @@ async def test_config_carries_what_the_web_app_needs_to_sign_in(monkeypatch: pyt
 
 
 async def test_the_dev_user_is_announced_only_by_a_local_process(monkeypatch: pytest.MonkeyPatch):
-    local = await _get(monkeypatch, "/api/config", Settings(env="local", auth_dev_user="dev@example.com"))
+    local = await _get(monkeypatch, "/api/config", Settings(runtime_environment="local", auth_dev_user="dev@example.com"))
     assert local.json()["auth_dev_user"] == "dev@example.com"
     # A cloud process with the variable set by mistake must not tell browsers to skip sign-in.
     cloud = await _get(
-        monkeypatch, "/api/config", Settings(mcp_origin="https://app.example", env="cloud", auth_dev_user="dev@example.com")
+        monkeypatch,
+        "/api/config",
+        Settings(public_origin="https://app.example", runtime_environment="cloud", auth_dev_user="dev@example.com"),
     )
     assert cloud.json()["auth_dev_user"] is None
 

@@ -2,8 +2,8 @@
 """Personas: the `Persona` model and its repository, `store.personas`, for the `personas` collection.
 
 A persona is one kind of person the product is for, as the project's owner described them: who they are, what
-part they play when the product is bought, and how much their verdict counts. Research about a persona is stored
-separately, later, and points back here.
+part they play when the product is bought, and their default authoring weight on committees. Persona research
+is stored separately and points back here.
 """
 
 from __future__ import annotations
@@ -14,21 +14,21 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.persona_colors import PersonaColors
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.enums import BuyingRole, PersonaColor
 from personascore.ontology.backend.ids import id_pattern
 from personascore.ontology.backend.scope import ProjectScope
-from personascore.ontology.backend.sections import Sections, default_sections
+from personascore.ontology.backend.sections import ResearchModuleSelection, default_sections
 from personascore.ontology.backend.stored import StoredId
 
 COLLECTION = "personas"
 
 # Default and maximum committee authoring weights.
-MAX_WEIGHT = 4
-DEFAULT_WEIGHT = 2
+MAX_AUTHORING_WEIGHT = 4
+DEFAULT_COMMITTEE_WEIGHT = 2
 
 
 def draft_persona_id(scope: ProjectScope, request_id: UUID) -> str:
@@ -37,7 +37,7 @@ def draft_persona_id(scope: ProjectScope, request_id: UUID) -> str:
     Known before the persona exists, so its research can be priced first, and the same on every retry, so a
     repeated submission finds the persona it already made instead of adding a second.
     """
-    return "per_" + sha256(f"{scope.org_id}/{scope.project_id}/wizard/{request_id}".encode()).hexdigest()
+    return "per_" + sha256(f"{scope.workspace_id}/{scope.project_id}/wizard/{request_id}".encode()).hexdigest()
 
 
 class Persona(ProjectDocument):
@@ -50,32 +50,39 @@ class Persona(ProjectDocument):
         default="", description="Who they are and what they care about, in the user's words. Put in front of the grader."
     )
     buying_role: BuyingRole = Field(default=BuyingRole.user, description="The part they play when the product is bought.")
-    weight: int = Field(
-        default=DEFAULT_WEIGHT, ge=0, le=MAX_WEIGHT, description="Default weight when added to a committee, from 0 to 4."
+    default_committee_weight: int = Field(
+        default=DEFAULT_COMMITTEE_WEIGHT,
+        ge=0,
+        le=MAX_AUTHORING_WEIGHT,
+        description="Default authoring weight when added to a committee, from 0 to 4.",
     )
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
     favorited: bool = Field(default=False, description="Whether the persona is a favorite in its project.")
-    catalog_version: str | None = Field(default=None, description="The directory snapshot this persona came from.")
-    listing_id: str | None = Field(
+    source_snapshot_version: str | None = Field(default=None, description="The directory snapshot this persona came from.")
+    copied_from_listing_id: str | None = Field(
         default=None,
         description="The approved directory listing it was copied from. Never an unlisted link's key, which is a "
         "capability; null for a persona made in the project or copied from a link.",
     )
-    sections: Sections = Field(
+    research_modules: ResearchModuleSelection = Field(
         default_factory=default_sections,
         description="The parts of the persona its research covers: the role and at least one more.",
     )
-    created_by: str = Field(description="The uid of the user who added it.")
+    created_by: str = Field(description="The ID of the user who added it.")
 
 
 class PersonaPatch(BaseModel):
     """Fields that a validated persona edit may change."""
 
     name: str = Field(default="", description="Updated display name.")
-    weight: int = Field(default=DEFAULT_WEIGHT, ge=0, le=MAX_WEIGHT, description="Updated committee weight.")
+    default_committee_weight: int = Field(
+        default=DEFAULT_COMMITTEE_WEIGHT, ge=0, le=MAX_AUTHORING_WEIGHT, description="Updated default committee weight."
+    )
     character: PersonaCharacter | None = Field(default=None, description="Updated fictional identity.")
-    sections: Sections = Field(default_factory=default_sections, description="Updated research module selection.")
+    research_modules: ResearchModuleSelection = Field(
+        default_factory=default_sections, description="Updated research module selection."
+    )
     favorited: bool = Field(default=False, description="Updated project favorite status.")
 
 
@@ -89,7 +96,7 @@ class PersonaRepository(ScopedRepository[Persona]):
     async def ensure_indexes(self) -> None:
         """Index keyset reads beside the existing roster-order index."""
         await super().ensure_indexes()
-        await self._coll.create_index([("org_id", 1), ("project_id", 1), ("_id", 1)])
+        await self._coll.create_index([("workspace_id", 1), ("project_id", 1), ("_id", 1)])
 
     async def page(self, scope: ProjectScope, cursor: str | None, limit: int) -> tuple[list[Persona], str | None]:
         """Legacy colors must match the web roster on the first public page as well."""

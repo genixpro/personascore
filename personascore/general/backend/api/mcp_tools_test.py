@@ -15,9 +15,16 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
     by_route.update(
         {
             ("get", "/api/me"),  # get_connection is the corresponding discovery tool.
-            ("get", "/api/orgs/{org_id}/projects"),  # list_projects applies the connection's project reach.
-            ("post", "/api/orgs/{org_id}/api-keys"),  # Prepared and redeemed through private credential delivery.
-            ("post", "/api/orgs/{org_id}/api-keys/{key_id}/rotate"),  # Uses the same delivery boundary as issuance.
+            ("post", "/api/workspaces/{workspace_id}/projects"),  # Public create_project handles the same action.
+            ("get", "/api/workspaces/{workspace_id}/projects"),  # list_projects applies the connection's project reach.
+            (
+                "post",
+                "/api/workspaces/{workspace_id}/api-keys",
+            ),  # Prepared and redeemed through private credential delivery.
+            (
+                "post",
+                "/api/workspaces/{workspace_id}/api-keys/{key_id}/rotate",
+            ),  # Uses the same delivery boundary as issuance.
         }
     )
     handoffs = {
@@ -33,30 +40,30 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         ("get", "/api/projects/{project_id}/cli/research"),
         ("get", "/api/projects/{project_id}/cli/research/{research_id}"),
         ("post", "/api/projects/{project_id}/cli/scorecards"),
-        ("put", "/api/projects/{project_id}/cli/scorecards/{card_id}"),
+        ("put", "/api/projects/{project_id}/cli/scorecards/{scorecard_id}/revisions/{scorecard_revision_id}"),
         ("get", "/api/projects/{project_id}/cli/jobs/{job_id}"),
-        ("put", "/api/projects/{project_id}/documents/{upload_id}/content"),  # Host or browser transfers binary bytes.
-        ("post", "/api/projects/{project_id}/documents/{upload_id}/transfer"),  # Authenticated transfer handoff.
-        ("get", "/api/projects/{project_id}/documents/{upload_id}/original"),  # Private download.
-        ("get", "/api/projects/{project_id}/documents/{upload_id}/cover"),  # Picker preview.
+        ("put", "/api/projects/{project_id}/documents/{document_id}/content"),  # Host or browser transfers binary bytes.
+        ("post", "/api/projects/{project_id}/documents/{document_id}/transfer"),  # Authenticated transfer handoff.
+        ("get", "/api/projects/{project_id}/documents/{document_id}/original"),  # Private download.
+        ("get", "/api/projects/{project_id}/documents/{document_id}/cover"),  # Picker preview.
         ("get", "/api/projects/{project_id}/score-runs/{run_id}/cover"),  # History preview.
         # Workspace Judge management opens in the owner's Judges screen. Agents read the project library.
-        ("get", "/api/orgs/{org_id}/judges"),
-        ("post", "/api/orgs/{org_id}/judges/preview"),
-        ("post", "/api/orgs/{org_id}/judges"),
-        ("put", "/api/orgs/{org_id}/judges/{judge_id}"),
+        ("get", "/api/workspaces/{workspace_id}/judges"),
+        ("post", "/api/workspaces/{workspace_id}/judges/preview"),
+        ("post", "/api/workspaces/{workspace_id}/judges"),
+        ("put", "/api/workspaces/{workspace_id}/judges/{judge_id}"),
         ("post", "/api/auth/login"),  # Human login and logout always belong to the browser.
         ("post", "/api/auth/logout"),
         ("get", "/api/auth/oidc/start"),
         ("get", "/api/auth/oidc/callback"),
         ("get", "/api/config"),  # Browser bootstrap.
-        ("get", "/api/orgs/{org_id}/address"),  # Browser address normalization.
+        ("get", "/api/workspaces/{workspace_id}/address"),  # Browser address normalization.
         ("get", "/api/projects/{project_id}/address"),
         ("patch", "/api/projects/{project_id}/personas/{persona_id}/favorite"),  # Browser roster action.
         ("get", "/api/invitations/{token}"),  # Requires the invitee's verified identity.
         ("post", "/api/invitations/{token}"),
         ("get", "/api/agent-consent/{ticket}"),  # OAuth consent is an interactive browser handoff.
-        ("post", "/api/orgs/{org_id}/agent-connections"),
+        ("post", "/api/workspaces/{workspace_id}/agent-connections"),
         ("post", "/api/billing/stripe/webhook"),  # Stripe callback, never a user action.
     }
     actual = {(method, path) for path, actions in create_app().openapi()["paths"].items() for method in actions}
@@ -84,7 +91,7 @@ def test_paid_tools_allow_a_direct_start_or_an_optional_estimate():
     tools = {name: operation.tool for name, operation in operations().items()}
     assert "create_quote" not in tools
     assert "post_run" not in tools
-    for task, field in [("website_score", "scorecard_ids"), ("persona_research", "persona_id")]:
+    for task, field in [("website_score", "scorecard_revision_ids"), ("persona_research", "persona_id")]:
         quote = tools[f"quote_{task}"]
         start = tools[f"start_{task}"]
         assert field in quote.input_schema["required"]
@@ -94,7 +101,7 @@ def test_paid_tools_allow_a_direct_start_or_an_optional_estimate():
         assert quote.input_schema["examples"]
         assert start.input_schema["examples"]
         assert quote.output_schema is not None
-        assert "maximum" in quote.output_schema["properties"]
+        assert "maximum_credits" in quote.output_schema["properties"]
         assert start.output_schema
         assert start.annotations is not None
         assert start.annotations.destructive_hint

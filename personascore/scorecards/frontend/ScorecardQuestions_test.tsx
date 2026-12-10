@@ -11,7 +11,7 @@ import { ScorecardQuestions, weightShares } from "./ScorecardQuestions";
 const criteria: Criterion[] = [
   {
     id: "price",
-    question: "Is the price clear?",
+    title: "Is the price clear?",
     weight: 3,
     anchors: [
       { score: 0, text: "No prices." },
@@ -19,7 +19,7 @@ const criteria: Criterion[] = [
       { score: 100, text: "Every price." },
     ],
   },
-  { id: "tiers", question: "Are the tiers distinct?", weight: 1, anchors: [{ score: 0, text: "Vague tiers." }] },
+  { id: "tiers", title: "Are the tiers distinct?", weight: 1, anchors: [{ score: 0, text: "Vague tiers." }] },
 ];
 
 describe("ScorecardQuestions", () => {

@@ -9,7 +9,7 @@ export function scorecardsHref(project: string) {
   return `/p/${encodeURIComponent(project)}/scorecards`;
 }
 
-/** A stable link to an immutable scorecard version. */
+/** A stable link to an immutable scorecard revision. */
 export function scorecardHref(project: string, card: string) {
   return `${scorecardsHref(project)}/${encodeURIComponent(card).replace("%40", "@")}`;
 }
@@ -20,7 +20,7 @@ export function scoringHref(project: string): string {
 }
 
 /** The sections of a scorecard's page, kept in its address as `?tab=`. */
-export type ScorecardTab = "questions" | "score" | "history";
+export type ScorecardTab = "criteria" | "score" | "history";
 
 /**
  * A scorecard's page at one of its tabs, with optional context beside it: the page to score (`url`) and the

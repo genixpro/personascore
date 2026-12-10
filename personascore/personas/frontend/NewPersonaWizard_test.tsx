@@ -13,7 +13,7 @@ import { Link } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { keys } from "@/general/frontend/backend_api/client";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
-import type { DirectoryEntry, PersonaSuggestionsOut } from "@/general/frontend/backend_api/types";
+import type { DirectoryEntry, PersonaSuggestionSetOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
 import { draftKey, NewPersonaWizard } from "./NewPersonaWizard";
@@ -23,11 +23,11 @@ import { personasScreens } from "./screens";
 const WIZARD = "POST /api/projects/proj_1/personas/wizard";
 const SUGGESTIONS = "GET /api/projects/proj_1/personas/suggestions";
 const DIRECTORY = "GET /api/persona-directory";
-const IMPORT = /^\/api\/projects\/proj_1\/personas\/import\/lst_1\?version=v7&request_id=/;
+const IMPORT = /^\/api\/projects\/proj_1\/personas\/import\/lst_1\?snapshot_version=v7&request_id=/;
 
 const QUOTE = "POST /api/projects/proj_1/billing/quote";
-/** The server's price for the research: six scores, all affordable. */
-const QUOTED = () => json({ id: "quote_1", maximum: 6, shortfall: 0, org_id: "org_1" });
+/** The server's price for the research: six credits, all affordable. */
+const QUOTED = () => json({ id: "quote_1", maximum_credits: "6", shortfall_credits: "0", workspace_id: "workspace_1" });
 
 /**
  * Open the wizard at `step` and wait for its step strip. By default that is Start, with a persona already chosen on
@@ -107,7 +107,7 @@ describe("NewPersonaWizard", () => {
     expect(address()).toBe("/p/proj_1/personas/new/review");
     expect(screen.getByText(/Pains, Tools & workflow/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create and research" }));
-    const confirm = await screen.findByRole("button", { name: "Confirm · 6 scores" });
+    const confirm = await screen.findByRole("button", { name: "Confirm · 6 credits" });
     expect(
       api.sent("POST", "/api/projects/proj_1/personas/wizard"),
       "nothing is created before the price is accepted",
@@ -119,8 +119,8 @@ describe("NewPersonaWizard", () => {
       name: "Head of Product",
       segment: "B2B software",
       buying_role: "evaluator",
-      weight: 3,
-      sections: ["role", "pains", "tools"],
+      default_committee_weight: 3,
+      research_modules: ["role", "pains", "tools"],
       quote_id: "quote_1",
     });
     expect(sessionStorage.getItem(draftKey("proj_1")), "a finished draft is forgotten").toBeNull();
@@ -203,7 +203,7 @@ describe("NewPersonaWizard", () => {
       [SUGGESTIONS]: () =>
         json({
           job: researchJob({ state: "running", stage: "Reading the brief" }),
-          candidates: [{ id: "cand_1", name: "Buyer", reason: "Chooses the product" }],
+          suggestions: [{ id: "suggestion_1", name: "Buyer", reason: "Chooses the product" }],
         }),
     });
     const { user } = await open();
@@ -215,7 +215,7 @@ describe("NewPersonaWizard", () => {
 
   it("tracks an accepted suggestion job through failure and retry", async () => {
     const queued = researchJob({ state: "queued", total: 0, stage: "", error: null });
-    let suggestions: PersonaSuggestionsOut = { job: null, created_at: null, candidates: [] };
+    let suggestions: PersonaSuggestionSetOut = { id: null, job: null, created_at: null, suggestions: [] };
     const server = fakeApi({
       [SUGGESTIONS]: () => json(suggestions),
       "POST /api/projects/proj_1/personas/suggestions": () => {
@@ -237,12 +237,13 @@ describe("NewPersonaWizard", () => {
   });
 
   it("fills the next steps from a suggested persona the user chooses", async () => {
-    const suggestions: PersonaSuggestionsOut = {
+    const suggestions: PersonaSuggestionSetOut = {
+      id: "sug_1",
       job: null,
       created_at: "2026-12-08T10:00:00Z",
-      candidates: [
+      suggestions: [
         {
-          id: "cand_1",
+          id: "suggestion_1",
           name: "Head of Customer Success",
           segment: "SaaS with 50 to 500 customers",
           description: "Answers for churn.",
@@ -265,7 +266,7 @@ describe("NewPersonaWizard", () => {
   it("copies a directory persona from Review without starting research", async () => {
     const entry = {
       id: "lst_1",
-      version: "v7",
+      snapshot_version: "v7",
       name: "Security lead",
       segment: "Fintech",
       buying_role: "gatekeeper",
@@ -289,7 +290,7 @@ describe("NewPersonaWizard", () => {
     sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ kind: "persona", start: "scratch", name: "CFO" }));
     const { user } = await open("review");
     await user.click(screen.getByRole("button", { name: "Create and research" }));
-    await user.click(await screen.findByRole("button", { name: "Confirm · 6 scores" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm · 6 credits" }));
     expect((await screen.findByRole("alert")).textContent).toContain("12 personas");
     expect(sessionStorage.getItem(draftKey("proj_1"))).toContain("CFO");
   });

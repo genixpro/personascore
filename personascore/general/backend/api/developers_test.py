@@ -20,14 +20,16 @@ pytestmark = [pytest.mark.integration, pytest.mark.subprocess, pytest.mark.netwo
 def test_published_examples_submit_the_quoted_url_and_read_its_finished_score():
     """Execute the exact guide blocks with a fixture origin and synthetic credentials."""
     requests = []
-    cards = [{"card_id": "card_ci", "score": 72}]
+    summaries = [{"scorecard_revision_id": "scorecard:pricing@1", "score": 72}]
     resources = {
         ("GET", "/projects/proj_ci"): {"id": "proj_ci"},
-        ("GET", "/projects/proj_ci/scorecards"): [{"id": "card_ci", "name": "Pricing", "version": 1}],
-        ("POST", "/projects/proj_ci/quotes"): {"id": "quote_ci", "maximum": 2, "shortfall": 0},
+        ("GET", "/projects/proj_ci/runnable-scorecard-revisions"): [
+            {"scorecard_revision_id": "scorecard:pricing@1", "name": "Pricing", "revision_number": 1}
+        ],
+        ("POST", "/projects/proj_ci/quotes"): {"id": "quote_ci", "maximum_credits": "2", "shortfall_credits": "0"},
         ("POST", "/projects/proj_ci/score-runs"): {"id": "run_ci", "job": {"id": "job_ci", "state": "queued"}},
         ("GET", "/projects/proj_ci/jobs/job_ci"): {"id": "job_ci", "state": "done"},
-        ("GET", "/projects/proj_ci/score-runs/run_ci"): {"cards": cards, "evaluations": []},
+        ("GET", "/projects/proj_ci/score-runs/run_ci"): {"evaluation_summaries": summaries, "evaluations": []},
     }
 
     class Fixture(BaseHTTPRequestHandler):
@@ -80,7 +82,9 @@ def test_published_examples_submit_the_quoted_url_and_read_its_finished_score():
         (json.loads(body), UUID(headers["Idempotency-Key"])) for method, _, body, headers in requests if method == "POST"
     ]
     (quote, quote_request), (score, score_request) = submissions
-    assert quote["subject"] == score["url"] == "https://example.com"
+    assert (
+        quote["pricing_target"]["scoring_input"] == score["scoring_input"] == {"kind": "web", "url": "https://example.com"}
+    )
     assert score["quote_id"] == "quote_ci"
-    assert quote["scorecard_ids"] == score["scorecard_ids"] == ["card_ci"]
+    assert quote["scorecard_revision_ids"] == score["scorecard_revision_ids"] == ["scorecard:pricing@1"]
     assert quote_request != score_request

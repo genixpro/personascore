@@ -22,7 +22,7 @@ from personascore.ontology.backend import now
 
 # Every test writes the event log in a real MongoDB, and each exercises the log, the hub or the stream through
 # its public interface.
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
 APP_ORIGIN = "https://app.personascore.example"
 
@@ -47,8 +47,8 @@ def parse(body: str) -> list[tuple[str, dict | None, str | None]]:
 
 async def test_append_numbers_events_per_project_and_keeps_only_known_topics(store: Store):
     a1 = await events.append(store.db, "proj_a", ["jobs", "users", "jobs"])
-    a2 = await events.append(store.db, "proj_a", ["scores"])
-    b1 = await events.append(store.db, "proj_b", ["sites"])
+    a2 = await events.append(store.db, "proj_a", ["score_runs"])
+    b1 = await events.append(store.db, "proj_b", ["scoring_evidence"])
     assert (a1["seq"], a2["seq"], b1["seq"]) == (1, 2, 1)
     assert a1["topics"] == ["jobs"]
     assert await events.latest_seq(store.db, "proj_a") == 2 and await events.latest_seq(store.db, "nope") == 0
@@ -62,12 +62,12 @@ async def test_project_events_coalesce_a_burst_into_one_notice(store: Store):
     ev = events.ProjectEvents(store.db, PROJECT_ID, interval=0.2)
     for _ in range(500):
         ev.touch_collection("personas")
-        ev.touch_collection("evaluations")
+        ev.touch_collection("scorecard_evaluations")
         ev.touch_collection("llm_calls")  # never reaches a browser
     await ev.flush()
     await ev.flush()  # nothing pending: writes nothing
     logged = await events.since(store.db, PROJECT_ID, 0, 10)
-    assert [e["topics"] for e in logged] == [["personas", "scores"]]
+    assert [e["topics"] for e in logged] == [["personas", "score_runs"]]
 
     ev.touch("jobs")  # the timer writes it without an explicit flush
     deadline = time.monotonic() + 2
@@ -87,9 +87,9 @@ async def test_hub_follows_the_log_and_fans_out_only_to_that_projects_streams(st
     hub = EventHub(lambda: store.events, mode="auto")
     mine, also_mine, other = hub.subscribe("proj_a"), hub.subscribe("proj_a"), hub.subscribe("proj_b")
     await asyncio.sleep(0.3)
-    await events.append(store.db, "proj_a", ["scores"])
+    await events.append(store.db, "proj_a", ["score_runs"])
     got = await asyncio.wait_for(mine.get(), 3)
-    assert got == {"project_id": "proj_a", "seq": 1, "topics": ["scores"]}
+    assert got == {"project_id": "proj_a", "seq": 1, "topics": ["score_runs"]}
     assert (await asyncio.wait_for(also_mine.get(), 3))["seq"] == 1
     await asyncio.sleep(1.2)  # several more polls over the same window: no repeats
     assert mine.empty() and other.empty()
@@ -114,7 +114,7 @@ async def test_a_stream_that_falls_far_behind_is_told_to_reset(store: Store):
     hub = EventHub(lambda: store.events, mode="poll")
     q = hub.subscribe("proj_a")
     for i in range(1, 400):
-        hub.publish({"project_id": "proj_a", "seq": i, "topics": ["scores"]})
+        hub.publish({"project_id": "proj_a", "seq": i, "topics": ["score_runs"]})
     items = [q.get_nowait() for _ in range(q.qsize())]
     assert RESET in items and len(items) < 300
     await hub.stop()
@@ -171,7 +171,7 @@ async def client(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
     app = create_app()
     app.state.hub = EventHub(lambda: store.events, mode="poll")
     app.dependency_overrides[get_store] = lambda: store
-    app.dependency_overrides[current_user] = lambda: User(uid=USER_ID, email="t@example.com")
+    app.dependency_overrides[current_user] = lambda: User(user_id=USER_ID, email="t@example.com")
     # Asked per request, so a test that hangs up itself gets the long lifetime (Wire).
     app.dependency_overrides[get_settings] = lambda: settings.model_copy(
         update={"events_stream_seconds": wire.stream_seconds()}
@@ -229,19 +229,19 @@ async def test_a_fresh_stream_says_hello_then_delivers_live_changes(client, stor
 
     async def later():
         await asyncio.wait_for(wire.hello.wait(), timeout=10)
-        await events.append(store.db, PROJECT_ID, ["jobs", "scores"])
+        await events.append(store.db, PROJECT_ID, ["jobs", "score_runs"])
 
     task = asyncio.create_task(later())
     got = await stream(client)
     await task
     assert got[0] == ("hello", {"seq": 1}, "1")
-    assert ("change", {"seq": 2, "topics": ["jobs", "scores"]}, "2") in got
+    assert ("change", {"seq": 2, "topics": ["jobs", "score_runs"]}, "2") in got
     assert all(kind != "reset" for kind, _, _ in got)
 
 
 @pytest.mark.slow
 async def test_a_reconnect_replays_what_it_missed(client, store: Store):
-    for topics in (["jobs"], ["sites"], ["scores"]):
+    for topics in (["jobs"], ["scoring_evidence"], ["score_runs"]):
         await events.append(store.db, PROJECT_ID, topics)
     got = await stream(client, last=1)
     assert [(k, d["seq"]) for k, d, _ in got] == [("hello", 3), ("change", 2), ("change", 3)]
@@ -259,7 +259,7 @@ async def test_a_reconnect_ahead_of_the_log_gets_a_reset_and_then_new_changes(cl
 
     async def later():
         await asyncio.wait_for(wire.hello.wait(), timeout=10)
-        await events.append(store.db, PROJECT_ID, ["scores"])
+        await events.append(store.db, PROJECT_ID, ["score_runs"])
 
     task = asyncio.create_task(later())
     got = await stream(client, last=50)
@@ -272,18 +272,18 @@ async def test_a_reconnect_ahead_of_the_log_gets_a_reset_and_then_new_changes(cl
 @pytest.mark.slow
 async def test_a_reconnect_too_far_behind_gets_a_reset(client, store: Store):
     for _ in range(205):
-        await events.append(store.db, PROJECT_ID, ["scores"])
+        await events.append(store.db, PROJECT_ID, ["score_runs"])
     got = await stream(client, last=2)
     assert [k for k, _, _ in got] == ["hello", "reset"]
     assert got[1][1] == {"seq": 205}
 
 
 async def test_streams_are_only_for_members_of_the_projects_organization(client, store: Store):
-    """A project in an organization the caller does not belong to answers 404, as if it did not exist."""
-    private = Project(id="proj_private", org_id="org_other", name="P", created_by="someone_else")
-    await store.projects.insert(private.scope.org, private)
+    """A project in a workspace the caller does not belong to answers 404, as if it did not exist."""
+    private = Project(id="proj_private", workspace_id="workspace_other", name="P", created_by="someone_else")
+    await store.projects.insert(private.scope.workspace, private)
     r = await client.get("/api/projects/proj_private/events")
-    assert r.status_code == 404, f"expected 404 for another organization's project, got {r.status_code}"
+    assert r.status_code == 404, f"expected 404 for another workspace's project, got {r.status_code}"
 
 
 async def test_only_the_app_may_open_streams_cross_origin(client):

@@ -7,14 +7,14 @@ import pytest
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sids import SidKind
 
-pytestmark = [pytest.mark.integration, pytest.mark.mongo]
+pytestmark = [pytest.mark.integration, pytest.mark.record_store]
 
 
 async def test_duplicate_labels_allocate_once_per_target_and_scope(store):
     """A retry retains its original name, and a different project can use the same name."""
     await store.sids.ensure_indexes()
-    scope = ProjectScope("org_demo", "proj_demo")
-    other = ProjectScope("org_other", "proj_other")
+    scope = ProjectScope("workspace_demo", "proj_demo")
+    other = ProjectScope("workspace_other", "proj_other")
 
     async def reserve(target):
         return await store.sids.reserve(scope, SidKind.persona, target, "Head of Product")
@@ -28,7 +28,7 @@ async def test_duplicate_labels_allocate_once_per_target_and_scope(store):
 
 
 async def test_scorecard_revision_names_keep_historical_rubrics_addressable(store):
-    """A stable reference follows the lineage and its pinned form retains the exact revision."""
+    """A stable reference follows the scorecard_id and its pinned form retains the exact revision."""
     from personascore.general.backend.store.references import reference, target
     from personascore.general.backend.store.store_testing import SCOPE, scorecard
 

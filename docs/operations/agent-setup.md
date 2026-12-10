@@ -67,7 +67,7 @@ Run `pscore auth status` and `pscore workspace list` to check the account and ac
 If several workspaces are listed, select the intended workspace before checking its projects.
 
 ```sh
-pscore context use --org WORKSPACE
+pscore context use --workspace WORKSPACE
 pscore project list
 ```
 
@@ -76,7 +76,7 @@ Service or another configured keyring to store the session. See the
 [hosted CLI guide](../design/cli.md#personal-hosted-sessions) for context selection and logout.
 
 When the person asks to score a draft, use `pscore score run --file DRAFT --project PROJECT --card SCORECARD`.
-Without `--max-scores` it shows the price and asks before spending credits. For an explicitly requested
+Without `--max-credits` it shows the price and asks before spending credits. For an explicitly requested
 unattended workflow, have the person issue a project key with read and run grants in **Workspace → API keys**.
 Use `pscore score submit` with the key stored as `PERSONASCORE_API_KEY` in the job's secret store
 or as a mounted secret. See the [native document CLI guide](../design/cli.md#scoring-a-native-document)

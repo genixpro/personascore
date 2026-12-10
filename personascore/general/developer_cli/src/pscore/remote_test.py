@@ -30,7 +30,7 @@ def test_connected_score_run_gets_quote_then_starts_one_job(tmp_path, monkeypatc
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     host = "https://example.test"
     with session.lock():
-        session.save({"active": host, "hosts": {host: {"key": "terminal", "org": "one", "project": "demo"}}})
+        session.save({"active": host, "hosts": {host: {"key": "terminal", "workspace": "one", "project": "demo"}}})
     monkeypatch.setattr(session, "token", lambda *_: "private")
     paths = []
 
@@ -41,8 +41,8 @@ def test_connected_score_run_gets_quote_then_starts_one_job(tmp_path, monkeypatc
         assert options["json"]["judge_id"] == "judge_demo"
         paths.append(path)
         if path.endswith("quote"):
-            assert options["json"]["scorecard_ids"] == ["card_demo"]
-            return httpx.Response(200, json={"id": "quote", "maximum": 2, "shortfall": 0})
+            assert options["json"]["scorecard_revision_ids"] == ["card_demo"]
+            return httpx.Response(200, json={"id": "quote", "maximum_credits": "2", "shortfall_credits": "0"})
         assert options["json"]["quote_id"] == "quote"
         return httpx.Response(201, json={"id": "run_demo", "job": {"id": "job_demo"}})
 
@@ -52,11 +52,11 @@ def test_connected_score_run_gets_quote_then_starts_one_job(tmp_path, monkeypatc
         [
             "score",
             "run",
-            "--card",
+            "--scorecard-revision",
             "card_demo",
             "--url",
             "https://product.example",
-            "--max-scores",
+            "--max-credits",
             "2",
             "--judge",
             "judge_demo",
@@ -72,13 +72,13 @@ def test_connected_score_run_gets_quote_then_starts_one_job(tmp_path, monkeypatc
         [
             "score",
             "run",
-            "--card",
+            "--scorecard-revision",
             "card_demo",
             "--url",
             "https://product.example",
             "--quote-id",
             "quote",
-            "--max-scores",
+            "--max-credits",
             "0",
         ],
     )
@@ -126,8 +126,10 @@ def test_browser_callback_and_subsequent_commands_share_only_keychain_secrets(tm
             return httpx.Response(204)
         assert kwargs["token"] == "pscli.sid.secret"
         if path == "/api/me":
-            return httpx.Response(200, json={"uid": "u", "email": "user@example.test", "orgs": [{"id": "org_one"}]})
-        assert path == "/api/orgs/org_one/projects"
+            return httpx.Response(
+                200, json={"user_id": "u", "email": "user@example.test", "workspaces": [{"id": "workspace_one"}]}
+            )
+        assert path == "/api/workspaces/workspace_one/projects"
         return httpx.Response(200, json=[{"id": "p", "name": "Pricing"}])
 
     monkeypatch.setattr(session, "request", send)
@@ -149,7 +151,7 @@ def test_logout_erases_a_session_already_revoked_from_the_web(tmp_path, monkeypa
     host = "https://example.test"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     with session.lock():
-        session.save({"active": host, "hosts": {host: {"key": "original", "uid": "me"}}})
+        session.save({"active": host, "hosts": {host: {"key": "original", "user_id": "me"}}})
     monkeypatch.setattr(session, "stored_pair", lambda *_: {"refresh_token": "revoked"})
     monkeypatch.setattr(session.httpx, "request", lambda *_a, **_k: httpx.Response(204))
     removed = []
@@ -168,10 +170,10 @@ def test_show_downloads_evidence_and_keeps_report_on_stdout(tmp_path, monkeypatc
     monkeypatch.setattr(session, "token", lambda *_: "private")
 
     def send(origin, method, path, **unused):
-        if path.endswith("/evidence/pdf"):
+        if path.endswith("/scoring-evidence/evd_test/pdf"):
             return httpx.Response(200, content=b"pdf")
         assert path == "/api/projects/p/score-runs/run_demo"
-        return httpx.Response(200, json={"id": "run_demo", "capture": {"id": "evidence"}})
+        return httpx.Response(200, json={"id": "run_demo", "evidence": {"id": "evd_test"}})
 
     monkeypatch.setattr(session, "request", send)
     dest = tmp_path / "evidence.pdf"
@@ -185,9 +187,11 @@ def test_context_rejects_a_project_in_a_different_workspace(tmp_path, monkeypatc
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     host = "https://example.test"
     with session.lock():
-        session.save({"active": "local", "hosts": {host: {"key": "k", "org": "first", "project": None}}})
+        session.save({"active": "local", "hosts": {host: {"key": "k", "workspace": "first", "project": None}}})
     monkeypatch.setattr(session, "token", lambda *_: "private")
-    monkeypatch.setattr(session, "request", lambda *a, **kw: httpx.Response(200, json={"id": "project", "org_id": "second"}))
+    monkeypatch.setattr(
+        session, "request", lambda *a, **kw: httpx.Response(200, json={"id": "project", "workspace_id": "second"})
+    )
     result = CliRunner().invoke(app, ["context", "use", host, "--project", "project"])
     assert result.exit_code != 0
     assert session.config()["active"] == "local"
@@ -208,14 +212,14 @@ def test_document_upload_preserves_reserved_version_after_interruption(tmp_path,
     def send(_host, method, path, **options):
         if path.endswith("/documents"):
             assert options["headers"]["Idempotency-Key"] == identifier
-            return httpx.Response(201, json={"id": "cap_demo", "upload_url": None})
+            return httpx.Response(201, json={"document_id": "doc_demo", "upload_url": None})
         if path.endswith("/content"):
             writes.append(options["content"])
             return httpx.Response(204)
-        return httpx.Response(200, json={"id": "cap_demo", "state": "ready" if writes else "waiting"})
+        return httpx.Response(200, json={"document_id": "doc_demo", "state": "ready" if writes else "waiting"})
 
     monkeypatch.setattr(session, "request", send)
-    args = ["document", "upload", str(document), "--request-id", identifier]
+    args = ["document", "upload", str(document), "--idempotency-key", identifier]
     for _ in range(2):
         result = CliRunner().invoke(app, args)
         assert result.exit_code == 0, result.output
@@ -227,7 +231,7 @@ def hosted_calls(tmp_path, monkeypatch):
     host = "https://example.test"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     with session.lock():
-        session.save({"active": host, "hosts": {host: {"key": "k", "org": "o", "project": "p"}}})
+        session.save({"active": host, "hosts": {host: {"key": "k", "workspace": "o", "project": "p"}}})
     monkeypatch.setattr(session, "token", lambda *_: "private")
     calls = []
 
@@ -240,7 +244,7 @@ def hosted_calls(tmp_path, monkeypatch):
         assert origin == host
         calls.append((method, path, options))
         if path.endswith("/billing/quote"):
-            return httpx.Response(200, json={"id": "quote", "maximum": 0.5, "shortfall": 0})
+            return httpx.Response(200, json={"id": "quote", "maximum_credits": "0.5", "shortfall_credits": "0"})
         return httpx.Response(201, json=[{"id": "item", "name": "Example"}])
 
     monkeypatch.setattr(session, "request", send)
@@ -277,15 +281,19 @@ def test_project_analysis_uses_selected_hosted_project(hosted_calls, website):
     ("payload", "flags", "message"),
     [
         (
-            {"url": "https://example.test", "scorecard_ids": ["card_1"]},
+            {"scoring_input": {"kind": "web", "url": "https://example.test"}, "scorecard_revision_ids": ["card_1"]},
             ["--document-id", "cap_example"],
             "Choose one scoring source",
         ),
-        ({"scorecard_ids": None}, ["--url", "https://example.test"], "scorecard_ids must be a list"),
+        ({"scorecard_revision_ids": None}, ["--url", "https://example.test"], "scorecard_revision_ids must be a list"),
         ({}, ["--url", "https://example.test"], "Select at least one"),
-        ({"scorecard_ids": ["card_1"]}, ["--max-scores", "-1"], "non-negative"),
-        ({"scorecard_ids": ["card_1"]}, ["--card", "card_1", "--card", "card_1"], "each scorecard only once"),
-        ({"scorecard_ids": ["card_1"]}, ["--request-id", str(uuid4())], "requires --file, --pdf or --html"),
+        ({"scorecard_revision_ids": ["card_1"]}, ["--max-credits", "-1"], "non-negative"),
+        (
+            {"scorecard_revision_ids": ["card_1"]},
+            ["--scorecard-revision", "card_1", "--scorecard-revision", "card_1"],
+            "each scorecard only once",
+        ),
+        ({"scorecard_revision_ids": ["card_1"]}, ["--idempotency-key", str(uuid4())], "requires --file, --pdf or --html"),
     ],
 )
 def test_invalid_hosted_score_inputs_fail_before_api_work(tmp_path, hosted_calls, payload, flags, message):
@@ -299,7 +307,7 @@ def test_invalid_hosted_score_inputs_fail_before_api_work(tmp_path, hosted_calls
 
 def test_hosted_score_accepts_fractional_maximum(hosted_calls):
     result = CliRunner().invoke(
-        app, ["score", "run", "--card", "card_1", "--url", "https://example.test", "--max-scores", "0.5"]
+        app, ["score", "run", "--scorecard-revision", "card_1", "--url", "https://example.test", "--max-credits", "0.5"]
     )
     assert result.exit_code == 0, result.output
     assert [path for _, path, _ in hosted_calls] == ["/api/projects/p/billing/quote", "/api/projects/p/score-runs"]

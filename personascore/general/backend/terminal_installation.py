@@ -15,19 +15,19 @@ from personascore.general.backend.store import Store
 from personascore.general.backend.store.contracts import ProjectRecords
 from personascore.general.backend.store.projects import Product
 from personascore.general.backend.store.scoped import ProjectDocument
-from personascore.general.backend.store.scorecards import CardContent, Scorecard
+from personascore.general.backend.store.scorecards import CardContent, ScorecardRevision
 from personascore.general.backend.tenancy.auth import User, human_user
-from personascore.general.backend.tenancy.scope import ensure_personal_org, load_project_access
-from personascore.general.backend.terminal_workspace import Workspace
+from personascore.general.backend.tenancy.scope import ensure_personal_workspace, load_project_access
+from personascore.general.backend.terminal_workspace import PortableWorkspace
 from personascore.general.backend.work.jobs import expire_lost_jobs
 from personascore.general.backend.work.queue import LocalQueue, enqueue, get_queue
 from personascore.ontology.backend.enums import CardOrigin, JobState
 from personascore.ontology.backend.ids import new_id
-from personascore.ontology.backend.scope import OrgScope
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.scorecards.backend.drafts import resolve_authoring_inputs
 from personascore.scorecards.backend.runs import TASK
 from personascore.workspace.backend.projects import ProjectCapReachedError, create_project
-from personascore.workspace.backend.schemas import ProductUpdate, ProjectCreate
+from personascore.workspace.backend.schemas import ProductDefinition, ProjectCreate
 
 if TYPE_CHECKING:
     from personascore.general.backend.llm.calls import LlmCall
@@ -55,28 +55,31 @@ class Installation:
     async def open(cls) -> Installation:
         """Open configured storage only for an explicitly configured local identity."""
         settings = get_settings()
-        if settings.env != "local" or not settings.shared_email:
-            raise ValueError("Set ENV=local and AUTH_DEV_USER to use installation data from the CLI.")
+        if settings.runtime_environment != "local" or not settings.shared_email:
+            raise ValueError("Set RUNTIME_ENVIRONMENT=local and AUTH_DEV_USER to use installation data from the CLI.")
         store = Store()
         await store.ensure_indexes()
         return cls(store, await human_user(None, settings, store))
 
     async def create(self, name: str, product: Product) -> Project:
-        """Use the personal organization and the same project cap as the web application."""
-        product = Product.model_validate(ProductUpdate.model_validate(product.model_dump()).model_dump())
-        org = await ensure_personal_org(self.user, self.store)
-        scope = OrgScope(org.id)
-        body = ProjectCreate(name=name, product_url=product.url, **product.model_dump(exclude={"url"}))
+        """Use the personal workspace and the same project cap as the web application."""
+        workspace = await ensure_personal_workspace(self.user, self.store)
+        scope = WorkspaceScope(workspace.id)
+        body = ProjectCreate(name=name, product=ProductDefinition.model_validate(product.model_dump()))
         try:
-            return await create_project(self.store, get_settings(), scope, self.user.uid, body)
+            return await create_project(self.store, get_settings(), scope, self.user.user_id, body)
         except ProjectCapReachedError as error:
             raise ValueError("This workspace has reached its project limit.") from error
 
     async def projects(self) -> list[Project]:
         """List projects across the caller's own memberships."""
-        await ensure_personal_org(self.user, self.store)
-        memberships = await self.store.memberships.for_user(self.user.uid)
-        return [project for member in memberships for project in await self.store.projects.list(OrgScope(member.org_id))]
+        await ensure_personal_workspace(self.user, self.store)
+        memberships = await self.store.memberships.for_user(self.user.user_id)
+        return [
+            project
+            for member in memberships
+            for project in await self.store.projects.list(WorkspaceScope(member.workspace_id))
+        ]
 
 
 @dataclass(frozen=True)
@@ -102,25 +105,25 @@ class InstalledProject(Installation):
             "personas": self.store.personas,
             "committees": self.store.committees,
             "research": self.store.research,
-            "scorecards": self.store.scorecards,
-            "formats": self.store.formats,
-            "loops": self.store.loops,
+            "scorecard_revisions": self.store.scorecards,
+            "content_formats": self.store.content_formats,
+            "improvement_loops": self.store.improvement_loops,
         }
         repository = repositories.get(name)
         if repository is None:
             raise ValueError(f"No installation inventory for {model.__name__}.")
         return cast("ProjectRecords[M]", repository)
 
-    async def publish_card(self, card: CardContent, *, reuse_import: bool = False) -> Scorecard:
-        """Pin a portable rubric once for jobs; explicit library additions each start their own lineage."""
+    async def publish_card(self, card: CardContent, *, reuse_import: bool = False) -> ScorecardRevision:
+        """Pin a portable rubric once for jobs; explicit library additions each start their own scorecard_id."""
         card = await self.validate_card(card)
         scope = self.project.scope
         if reuse_import:
             # Hash validated content, including resolved source versions. JSON key order and paths are immaterial.
             canonical = json.dumps(card.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
             request_id = f"file:{sha256(canonical).hexdigest()}"
-            lineage = self.scorecards.request_lineage(scope, request_id)
-            existing = await self.scorecards.get(scope, self.scorecards.version_id(scope, lineage, 1))
+            scorecard_id = self.scorecards.request_scorecard_id(scope, request_id)
+            existing = await self.scorecards.get(scope, self.scorecards.revision_id_for(scope, scorecard_id, 1))
             if existing is not None:
                 return existing
         else:
@@ -132,12 +135,12 @@ class InstalledProject(Installation):
 
     async def validate_card(self, card: CardContent) -> CardContent:
         """Bind authoring sources to this project and refresh any shared version pins."""
-        inputs = await resolve_authoring_inputs(self.store, self.project.scope, card.source)
+        inputs = await resolve_authoring_inputs(self.store, self.project.scope, card.authoring_source)
         return card.model_copy(update={"shared_versions": inputs.shared_versions})
 
     async def record_call(self, call: LlmCall) -> None:
         """Keep provider usage visible to the installation."""
-        if (call.org_id, call.project_id) != (self.project.org_id, self.project.id):
+        if (call.workspace_id, call.project_id) != (self.project.workspace_id, self.project.id):
             raise ValueError("Provider call is outside the selected project.")
         await self.store.llm_calls.record(call)
 
@@ -152,7 +155,7 @@ class InstalledProject(Installation):
                 next_check = current + 60
                 await expire_lost_jobs(self.store, self.project.scope)
                 if job.batch_deadline and isinstance(get_queue(), LocalQueue):
-                    await enqueue(TASK, {**self.project.scope.filter(), "run_id": job.subject_id}, dedupe=f"{job.id}-retry")
+                    await enqueue(TASK, {**self.project.scope.filter(), "run_id": job.target_id}, dedupe=f"{job.id}-retry")
             # Read fresh state after the worker or the expiry sweep has had a chance to finish.
             latest = await self.store.jobs.get(self.project.scope, job.id)
             if latest is None:
@@ -166,10 +169,10 @@ class InstalledProject(Installation):
             raise ValueError(job.error or "The job failed.")
 
 
-async def open_project(directory: Path | None, project_id: str) -> Workspace | InstalledProject:
+async def open_project(directory: Path | None, project_id: str) -> PortableWorkspace | InstalledProject:
     """An explicit directory selects portable storage, otherwise authorize the installation project."""
     if directory is not None:
-        return Workspace.open(directory)
+        return PortableWorkspace.open(directory)
     installation = await Installation.open()
     project = (await load_project_access(project_id, installation.user, installation.store)).project
     return InstalledProject(installation.store, installation.user, project)

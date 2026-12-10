@@ -4,7 +4,7 @@ import pytest
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_weekly_refresh_requires_enough_requests_and_independent_runs(store):
     from datetime import timedelta
 

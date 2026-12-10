@@ -9,7 +9,7 @@ import { afterEach, vi } from "vitest";
 export interface ApiCall {
   /** Upper case, e.g. "POST". */
   method: string;
-  /** As requested, e.g. "/api/orgs/org_1/projects". */
+  /** As requested, e.g. "/api/workspaces/workspace_1/projects". */
   path: string;
   /** The JSON body, parsed; undefined when the request had none. */
   body: unknown;

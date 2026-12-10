@@ -21,7 +21,7 @@ from personascore.general.backend.api.developers import PUBLIC
 from personascore.general.backend.api.mcp_app_catalog import app_operations
 from personascore.general.backend.api.mcp_catalog import ConnectionOut, Inputs, Operation, output_schema
 from personascore.general.backend.api.mcp_catalog import operations as rest_operations
-from personascore.general.backend.api.public_contract import resolve_scorecard_ids
+from personascore.general.backend.api.public_contract import resolve_scorecard_revision_ids
 from personascore.general.backend.api.public_references import schema_kind, schema_options
 from personascore.general.backend.billing.judge_routes import router as judge_router
 from personascore.general.backend.billing.routes import router as billing_router
@@ -29,7 +29,7 @@ from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.references import reference, target
-from personascore.general.backend.store.sids import legacy_kind
+from personascore.general.backend.store.sids import storage_id_kind
 from personascore.general.backend.store.teams import TeamError
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.tenancy.agent_access import mcp_connection, require_action
@@ -38,7 +38,8 @@ from personascore.general.backend.tenancy.api_keys import charge_api_request, se
 from personascore.general.backend.tenancy.api_keys import router as key_router
 from personascore.general.backend.tenancy.auth import get_store
 from personascore.general.backend.tenancy.references import PATH_KINDS
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.ids import id_pattern
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.sids import SidKind, parse_sid, sid
 from personascore.optimizer.backend.routes import router as optimizer_router
 from personascore.personas.backend.committee_routes import router as committee_router
@@ -74,7 +75,7 @@ def principal() -> KeyInfo:
 async def budget(store: Store = Depends(get_store), settings: Settings = Depends(get_settings)) -> KeyInfo:
     """Charge the same workspace request budget used by API keys."""
     key = principal()
-    await charge_api_request(store, settings, OrgScope(key.org_id))
+    await charge_api_request(store, settings, WorkspaceScope(key.workspace_id))
     return key
 
 
@@ -88,7 +89,7 @@ def result(data: dict[str, Any], *, error: bool = False) -> types.CallToolResult
 async def resolve_input_references(
     schema: dict[str, Any],
     arguments: dict[str, JsonValue],
-    resolve: Callable[[SidKind, str], Awaitable[str]],
+    resolve: Callable[[SidKind, str, bool], Awaitable[str]],
 ) -> dict[str, JsonValue]:
     """Translate semantic references only in fields declared as project resource IDs."""
     definitions = schema.get("$defs", {})
@@ -96,7 +97,8 @@ async def resolve_input_references(
     async def visit(spec: dict[str, Any], value: JsonValue) -> JsonValue:
         for option in schema_options(spec, definitions):
             if isinstance(value, str) and (kind := schema_kind(option)) and value.startswith(f"{kind}:"):
-                return await resolve(kind, value)
+                is_scorecard_family = option.get("pattern") == id_pattern("scl").pattern
+                return await resolve(kind, value, is_scorecard_family)
             if isinstance(value, list) and "items" in option:
                 return [await visit(option["items"], item) for item in cast("list[JsonValue]", value)]
             # A project persona and a shared listing have different reference fields.
@@ -114,7 +116,7 @@ async def resolve_input_references(
 
 async def app_project_scope(store: Store, key: KeyInfo, project_ref: str) -> ProjectScope:
     """Resolve an app tool's project inside the delegated reach."""
-    scope = OrgScope(key.org_id)
+    scope = WorkspaceScope(key.workspace_id)
     project_id = await target(store, scope, SidKind.project, project_ref)
     project = await store.projects.get(scope, project_id) if project_id else None
     if project is None or key.project_id not in (None, project.id):
@@ -175,10 +177,10 @@ class AgentTools:
             if params.arguments:
                 return result({"code": "invalid_request", "detail": "get_connection takes no arguments."}, error=True)
             store = await get_store()
-            scope = OrgScope(key.org_id)
-            workspace = await reference(store, scope, SidKind.workspace, key.org_id)
+            scope = WorkspaceScope(key.workspace_id)
+            workspace = await reference(store, scope, SidKind.workspace, key.workspace_id)
             project = await reference(store, scope, SidKind.project, key.project_id) if key.project_id else None
-            return result({"org_id": workspace, "project_id": project, "grants": key.grants})
+            return result({"workspace_slug": workspace, "project_id": project, "grants": key.grants})
         # Only resolve a specific catalog entry. The caller never supplies a URL or HTTP method.
         operation = operations().get(params.name)
         if not operation:
@@ -201,12 +203,13 @@ class AgentTools:
         path = operation.path
         project_ref = args.get("project_id")
         for field in re.findall(r"{(\w+)}", path):
-            value = args.pop(field, None)
+            input_name = "workspace_slug" if field == "workspace_id" else field
+            value = args.pop(input_name, None)
             if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+(?::[a-z0-9-]+)?(?:@[1-9][0-9]*)?", value):
-                return result({"code": "invalid_request", "detail": f"Invalid {field}."}, error=True)
+                return result({"code": "invalid_request", "detail": f"Invalid {input_name}."}, error=True)
             # Keep bare slugs from matching static routes such as personas/suggestions.
-            kind = PATH_KINDS.get(field)
-            if kind not in (None, SidKind.workspace, SidKind.project) and legacy_kind(value) != kind:
+            kind = SidKind.scorecard if field == "scorecard_id" else PATH_KINDS.get(field)
+            if kind not in (None, SidKind.workspace, SidKind.project) and storage_id_kind(value) != kind:
                 parsed = parse_sid(value, kind)
                 if parsed is None:
                     return result({"code": "not_found", "detail": f"No matching {kind}."}, error=True)
@@ -218,10 +221,12 @@ class AgentTools:
         echoed = supplied.model_dump(mode="json", include=set(operation.echoed_fields))
         if operation.name == "begin_document_upload" and response.is_success:
             session = response.json()
+            upload = session["document_id"]
+            origin = self.settings.resolved_public_origin
             handoff = result(
                 {
-                    "id": session["id"],
-                    "browser_url": f"{self.settings.agent_origin}/p/{project_ref}/scorecards?upload={session['id']}",
+                    "document_id": session["document_id"],
+                    "browser_url": f"{origin}/p/{project_ref}/scorecards?upload={upload}",
                 }
             )
             handoff.meta = {"upload_url": session["upload_url"]}
@@ -240,12 +245,6 @@ class AgentTools:
             return types.CallToolResult(content=[types.EmbeddedResource(type="resource", resource=content)])
         data: JsonValue = response.json() if response.content else {"success": True}
         answer = data if isinstance(data, dict) else {operation.response_list: data}
-        # The v1 REST endpoint retains whole-score ceilings for legacy clients; agent quotes show the exact price.
-        if operation.quote_action and isinstance(answer.get("maximum_milliscores"), int):
-            for field in ("maximum", "shortfall"):
-                amount = answer.get(field + "_milliscores")
-                if isinstance(amount, int):
-                    answer[field] = amount / 1000
         if not response.is_error and echoed:
             answer.update(echoed)
         # App routes use FastAPI errors; keep the same stable codes as public domain routes.
@@ -272,21 +271,36 @@ class AgentTools:
     ) -> httpx.Response:
         """Adapt arguments once, then run the same domain authorization and action as the other surfaces."""
         headers: dict[str, str] = {}
-        if not operation.uses_app_route and "request_id" in args:
-            headers["Idempotency-Key"] = str(args.pop("request_id"))
+        if not operation.uses_app_route and "idempotency_key" in args:
+            headers["Idempotency-Key"] = str(args.pop("idempotency_key"))
         # This adapter splits the flat tool inputs into the existing handler arguments.
         body = {name: args.pop(name) for name in sorted(operation.body_fields & args.keys())}
-        if operation.quote_action:
-            body["action"] = operation.quote_action
-            body["subject"] = body.pop("document_id", None) or body.pop(
-                "persona_id" if operation.quote_action == "research" else "url", None
+        if operation.quote_action == "research":
+            persona = (
+                {"authoring_request_id": body.pop("request_id")}
+                if operation.uses_app_route
+                else {"persona_id": body.pop("persona_id")}
             )
-        # Optimization accepts pinned revisions in MCP and uses their storage IDs in the app handler.
+            body["pricing_target"] = {"kind": "persona_research", **persona}
+        elif operation.quote_action == "score":
+            document = body.pop("document_id", None)
+            scoring_input = (
+                {"kind": "document", "document_id": document} if document else {"kind": "web", "url": body.pop("url", None)}
+            )
+            body["pricing_target"] = {"kind": "score_run", "scoring_input": scoring_input}
+        # The scoring tools collect only the fields their selected input needs.
+        if operation.name == "start_document_score":
+            body["scoring_input"] = {"kind": "document", "document_id": body.pop("document_id")}
+        elif operation.name == "start_website_score":
+            body["scoring_input"] = {"kind": "web", "url": body.pop("url", None)}
+        # ContentOptimization accepts pinned revisions in MCP and uses their storage IDs in the app handler.
         try:
             if operation.resolve_scorecards and project_ref:
                 store = await get_store()
                 scope = await app_project_scope(store, key, project_ref)
-                body["scorecard_ids"] = await resolve_scorecard_ids(store, scope, body["scorecard_ids"])
+                body["scorecard_revision_ids"] = await resolve_scorecard_revision_ids(
+                    store, scope, body["scorecard_revision_ids"]
+                )
             return await self.request(operation, key, path, args, body=body, headers=headers)
         except HTTPException as error:
             return http_error(error)
@@ -299,7 +313,7 @@ class AgentTools:
     ) -> dict[str, Any]:
         """Apply the workspace budget and tool grant before resolving project IDs."""
         store = await get_store()
-        await charge_api_request(store, self.settings, OrgScope(key.org_id))
+        await charge_api_request(store, self.settings, WorkspaceScope(key.workspace_id))
         require_action(operation.method, operation.path, key)
         project_ref = arguments.get("project_id")
         if not isinstance(project_ref, str):
@@ -307,11 +321,16 @@ class AgentTools:
         scope: ProjectScope | None = None
 
         # Resolve the project only when there is a reference that needs translation.
-        async def resolve(kind: SidKind, value: str) -> str:
+        async def resolve(kind: SidKind, value: str, is_scorecard_family: bool) -> str:
             nonlocal scope
             if scope is None:
                 scope = await app_project_scope(store, key, project_ref)
-            resolved = await target(store, scope, kind, value)
+            if is_scorecard_family:
+                # History follows the stable scorecard. Resolving a revision here would narrow the identifier contract.
+                parsed = parse_sid(value, kind)
+                resolved = await store.sids.resolve(scope, kind, parsed[0]) if parsed and parsed[1] is None else None
+            else:
+                resolved = await target(store, scope, kind, value)
             if resolved is None:
                 raise HTTPException(404, f"No matching {kind} in this project.")
             return resolved

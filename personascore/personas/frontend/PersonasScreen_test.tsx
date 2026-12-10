@@ -54,8 +54,21 @@ describe("PersonasScreen", () => {
     fakeApi({
       [LIST]: () =>
         json([
-          persona({ id: "pers_1", name: "Head of Product", description: "", buying_role: "evaluator", weight: 3 }),
-          persona({ id: "pers_2", name: "CFO", segment: "", description: "", buying_role: "budget_owner", weight: 0 }),
+          persona({
+            id: "pers_1",
+            name: "Head of Product",
+            description: "",
+            buying_role: "evaluator",
+            default_committee_weight: 3,
+          }),
+          persona({
+            id: "pers_2",
+            name: "CFO",
+            segment: "",
+            description: "",
+            buying_role: "budget_owner",
+            default_committee_weight: 0,
+          }),
         ]),
     });
     await renderPersonas();
@@ -64,10 +77,10 @@ describe("PersonasScreen", () => {
     expect(within(first).getByRole("link", { name: "Head of Product" })).toBeTruthy();
     expect(within(first).getByRole("presentation").getAttribute("src")).toBe("data:image/webp;base64,V0VCUA==");
     expect(within(first).getByText("20 to 80 person B2B software companies")).toBeTruthy();
-    expect(within(first).getByText("Evaluator · Weight 3 · counts more")).toBeTruthy();
+    expect(within(first).getByText("Evaluator · Default committee weight 3 · high priority")).toBeTruthy();
     expect(within(second).getByText("CFO")).toBeTruthy();
     expect(within(second).getByText("Where they work · Not set")).toBeTruthy();
-    expect(within(second).getByText("Budget owner · Weight 0 · shown but not counted")).toBeTruthy();
+    expect(within(second).getByText("Budget owner · Default committee weight 0 · no priority")).toBeTruthy();
     expect(document.title, "the browser tab names the screen").toContain("Personas");
   });
 
@@ -309,12 +322,12 @@ describe("PersonasScreen views", () => {
     const card = entriesOf(roster)[0];
     expect(within(card).getByRole("heading", { name: "Head of Product" })).toBeTruthy();
     expect(within(card).getByText("Jim · Project persona")).toBeTruthy();
-    expect(within(card).queryByText(/Weight|Not researched|Owns the roadmap/)).toBeNull();
+    expect(within(card).queryByText(/Default committee weight|Not researched|Owns the roadmap/)).toBeNull();
     expect(within(card).queryByRole("button", { name: /Remove/ })).toBeNull();
 
     await user.click(screen.getByRole("radio", { name: "List" }));
     const row = entriesOf(screen.getByRole("list", { name: "Personas" }))[0];
-    expect(within(row).getByText(/Weight/)).toBeTruthy();
+    expect(within(row).getByText(/Default committee weight/)).toBeTruthy();
     expect(within(row).getByRole("button", { name: /Remove/ })).toBeTruthy();
   });
 
@@ -325,7 +338,7 @@ describe("PersonasScreen views", () => {
       entries: [
         {
           id: "listing_1",
-          version: "v1",
+          snapshot_version: "v1",
           publisher: "Persona Score",
           origin: "editorial",
           character: { first_name: "Rosa", portrait: "data:image/webp;base64,Uk9TQQ==" },

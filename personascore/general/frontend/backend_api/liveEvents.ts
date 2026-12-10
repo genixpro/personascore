@@ -13,15 +13,22 @@ import type { Query, QueryKey } from "@tanstack/react-query";
  * What a "change" notice says changed. Must match the topics personascore/general/backend/events/log.py sends
  * (`TOPIC_OF`); a module that adds a topic there adds it here and names its query-key parts in PARTS.
  */
-export type Topic = "project" | "personas" | "scores" | "jobs" | "sites" | "scorecards" | "optimizations";
+export type Topic =
+  | "project"
+  | "personas"
+  | "score_runs"
+  | "jobs"
+  | "scoring_evidence"
+  | "scorecards"
+  | "content_optimizations";
 const TOPICS: ReadonlySet<string> = new Set<Topic>([
   "project",
   "personas",
-  "scores",
+  "score_runs",
   "jobs",
-  "sites",
+  "scoring_evidence",
   "scorecards",
-  "optimizations",
+  "content_optimizations",
 ]);
 
 /** One parsed server message; the three kinds are described in personascore/general/backend/api/events.py. */
@@ -156,17 +163,17 @@ const PARTS: Record<Topic, readonly string[]> = {
   personas: ["personas", "scorecards"],
   // A scoring run is shown with its job's progress and its capture, so a change to any of the three refreshes the
   // runs: the list and every open run share the "score-runs" part (client.ts `keys.scoreRuns`, `keys.scoreRun`).
-  scores: ["score-runs"],
+  score_runs: ["score-runs"],
   // A job is a scoring run's, a persona's research or an optimization's, and the notice does not say which. A
   // research run's progress is shown on its persona (`research_job`), and a new stage writes only the job, so
   // "jobs" must reach the personas and the optimizations as well as the runs.
-  jobs: ["score-runs", "personas", "optimizations"],
-  sites: ["score-runs"],
+  jobs: ["score-runs", "personas", "content-optimizations"],
+  scoring_evidence: ["score-runs"],
   // A new revision changes both the list and the current-version link on an older card.
   scorecards: ["scorecards"],
   // Each candidate written or judged: the list (its best score) and every open optimization share the part
   // (client.ts `keys.optimizations`, `keys.optimization`).
-  optimizations: ["optimizations"],
+  content_optimizations: ["content-optimizations"],
 };
 
 /** The `<part>` of a query key under this project: undefined for another project's or a global key, null for the project. */
@@ -181,10 +188,10 @@ function projectPart(key: QueryKey, projectId: string): string | null | undefine
  */
 export function matchesAction(action: LiveAction, projectId: string, openedAt: number): (q: Query) => boolean {
   return (q) => {
-    // A list of projects belongs to its organisation (["org", id, "projects"]), not to this project, so it is
+    // A list of projects belongs to its workspace (["workspace", id, "projects"]), not to this project, so it is
     // matched here: only a "project" change (a write to the projects collection) touches it. The stream does not
-    // say which organisation, so every cached list is marked; only the ones on screen refetch.
-    if (action.type === "invalidate" && q.queryKey[0] === "org" && q.queryKey[2] === "projects") {
+    // say which workspace, so every cached list is marked; only the ones on screen refetch.
+    if (action.type === "invalidate" && q.queryKey[0] === "workspace" && q.queryKey[2] === "projects") {
       return action.topics.includes("project");
     }
     const part = projectPart(q.queryKey, projectId);

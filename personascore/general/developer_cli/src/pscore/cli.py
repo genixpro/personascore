@@ -499,27 +499,16 @@ def generate_api_types() -> None:
     finish(run_steps([("api types", tool(["uv", "run", "python", "-m", module]))]), "Generate")
 
 
-@db_app.command("backfill-sids")
-def db_backfill_sids(
-    apply: Annotated[bool, typer.Option("--apply", help="Write missing identities. By default report only.")] = False,
-) -> None:
-    """Audit semantic IDs in the configured database and optionally allocate missing names."""
-    command = ["uv", "run", "python", "-m", "personascore.general.backend.store.sid_backfill"]
-    if apply:
-        command.append("--apply")
-    raise typer.Exit(env.run(command))
-
-
 @db_app.command("calibrate-scorecards")
 def db_calibrate_scorecards(
-    org: Annotated[str | None, typer.Option(help="Only inspect this organization.")] = None,
+    workspace: Annotated[str | None, typer.Option(help="Only inspect this workspace.")] = None,
     limit: Annotated[int, typer.Option(min=1, help="Maximum number of jobs to enqueue.")] = 20,
     apply: Annotated[bool, typer.Option(help="Queue calibration. By default, report pending cards only.")] = False,
 ) -> None:
     """Inventory or calibrate current scorecards in the configured database."""
     command = ["uv", "run", "python", "-m", "personascore.scorecards.backend.backfill", "--limit", str(limit)]
-    if org:
-        command.extend(["--org", org])
+    if workspace:
+        command.extend(["--workspace", workspace])
     if apply:
         command.append("--apply")
     raise typer.Exit(env.run(command))

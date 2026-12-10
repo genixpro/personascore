@@ -49,7 +49,7 @@ it("shows the three entry types in one alphabetical collection in either view", 
 function listing(overrides: Partial<DirectoryEntry> = {}): DirectoryEntry {
   return {
     id: "listing_one",
-    version: "v1",
+    snapshot_version: "v1",
     publisher: "Persona Score",
     origin: "editorial",
     character: null,
@@ -87,7 +87,10 @@ describe("the unified Personas view", () => {
   it("keeps an editable copy and its shared original independently browsable", async () => {
     fakeApi({
       [LIST]: () =>
-        json([persona({ id: "pers_1" }), persona({ id: "pers_2", name: "Buyer", listing_id: "listing_one" })]),
+        json([
+          persona({ id: "pers_1" }),
+          persona({ id: "pers_2", name: "Buyer", copied_from_listing_id: "listing_one" }),
+        ]),
       [DIRECTORY]: () =>
         json({ reviewer: false, entries: [listing(), listing({ id: "listing_two", name: "Analyst", segment: "IT" })] }),
     });
@@ -176,7 +179,7 @@ describe("matchesPersona", () => {
 
 it("includes a committee in a buying-role filter when any of its members has that role", async () => {
   const approver = persona({ id: "per_1", name: "Finance lead", buying_role: "budget_owner" });
-  const member = { persona_id: approver.id, name: approver.name, weight: 3 };
+  const member = { persona_id: approver.id, name: approver.name, authoring_weight: 3 };
   fakeApi({
     [LIST]: () => json([approver]),
     [DIRECTORY]: () => json({ reviewer: false, entries: [] }),

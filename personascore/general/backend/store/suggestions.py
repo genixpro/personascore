@@ -1,8 +1,8 @@
 # pyright: strict
 """What the model proposed for a project to confirm: a product description, personas, and a scorecard's questions.
 
-Three collections, `product_analyses`, `persona_suggestions` and `scorecard_drafts`, on `store.product_analyses`,
-`store.persona_suggestions` and `store.scorecard_drafts`. A document is one run's proposal and is never changed:
+Three collections, `product_analyses`, `persona_suggestion_sets` and `scorecard_drafts`, on `store.product_analyses`,
+`store.persona_suggestion_sets` and `store.scorecard_drafts`. A document is one run's proposal and is never changed:
 nothing in it is the project's own data until the user accepts it, which writes the project's product, adds
 personas or creates a scorecard through the ordinary routes. Running again writes a new document; the newest
 analysis and suggestions are the ones shown, and a scorecard's proposal is read by the job that made it.
@@ -14,16 +14,21 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
-from personascore.general.backend.store.scorecards import CalibrationRecord, Criterion, ScorecardSource, SharedPersonaVersion
+from personascore.general.backend.store.scorecards import (
+    CalibrationRecord,
+    Criterion,
+    ScorecardAuthoringSource,
+    SharedPersonaVersion,
+)
 from personascore.ontology.backend.enums import BuyingRole
-from personascore.ontology.backend.ids import JobId, ScorecardId, id_pattern
+from personascore.ontology.backend.ids import JobId, ScorecardRevisionId, id_pattern
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.stored import StoredId
 
 ANALYSES = "product_analyses"
-SUGGESTIONS = "persona_suggestions"
+SUGGESTIONS = "persona_suggestion_sets"
 DRAFTS = "scorecard_drafts"
 
 
@@ -34,18 +39,18 @@ class ProductAnalysis(ProjectDocument):
     job_id: JobId = Field(description="The job that produced it, which carries its cost.")
     model: str = Field(description="The model that read the site.")
     url: str = Field(description="The website that was read.")
-    brief: str = Field(description="What the product is, who it is for and what it does for them.")
+    description: str = Field(description="What the product is, who it is for and what it does for them.")
     category: str = Field(default="", description="The kind of product in a few words.")
     alternatives: list[str] = Field(
         default_factory=list[str], description="The named products a buyer would compare it with."
     )
-    created_by: str = Field(description="The uid of the user who asked for it.")
+    created_by: str = Field(description="The ID of the user who asked for it.")
 
 
-class SuggestedPersona(BaseModel):
+class PersonaSuggestion(BaseModel):
     """One persona the model proposed. It becomes a persona only when the user adds it."""
 
-    id: str = Field(description="Its place in the suggestions, `cand_1` on, for the screen to tell them apart.")
+    id: str = Field(description="Its place in the suggestions, `suggestion_1` on, for the screen to tell them apart.")
     name: str = Field(min_length=1, description='A role: "Head of Product".')
     segment: str = Field(default="", description="Where they work.")
     description: str = Field(default="", description="What they are responsible for, want and worry about.")
@@ -54,14 +59,14 @@ class SuggestedPersona(BaseModel):
     reason: str = Field(default="", description="Why this person matters for this product, in a sentence.")
 
 
-class PersonaSuggestions(ProjectDocument):
+class PersonaSuggestionSet(ProjectDocument):
     """The personas one run proposed for a project. `created_at` is when it finished."""
 
     id: Annotated[StoredId, id_pattern("sug")] = Field(description="The set's id, stored as MongoDB's `_id`.")
     job_id: JobId = Field(description="The job that produced it, which carries its cost.")
     model: str = Field(description="The model that proposed them.")
-    candidates: list[SuggestedPersona] = Field(description="The personas proposed, the most important first.")
-    created_by: str = Field(description="The uid of the user who asked for them.")
+    suggestions: list[PersonaSuggestion] = Field(description="The personas proposed, the most important first.")
+    created_by: str = Field(description="The ID of the user who asked for them.")
 
 
 class _Latest[M: ProjectDocument](ScopedRepository[M]):
@@ -80,11 +85,11 @@ class ProductAnalysisRepository(_Latest[ProductAnalysis]):
         super().__init__(db, ANALYSES, ProductAnalysis)
 
 
-class PersonaSuggestionsRepository(_Latest[PersonaSuggestions]):
+class PersonaSuggestionSetRepository(_Latest[PersonaSuggestionSet]):
     """Reads and writes a project's persona suggestions."""
 
     def __init__(self, db: Db) -> None:
-        super().__init__(db, SUGGESTIONS, PersonaSuggestions)
+        super().__init__(db, SUGGESTIONS, PersonaSuggestionSet)
 
 
 class ScorecardDraft(ProjectDocument):
@@ -100,13 +105,17 @@ class ScorecardDraft(ProjectDocument):
     criteria: list[Criterion] = Field(description="The checked questions, empty if no round was usable.")
     name: str | None = Field(default=None, description="The name the author entered before generating.")
     description: str | None = Field(default=None, description="The purpose used when generating the rubric.")
-    source: ScorecardSource | None = Field(default=None, description="The authoring source used in the draft.")
-    base_id: ScorecardId | None = Field(default=None, description="The exact revision this proposal will replace.")
+    authoring_source: ScorecardAuthoringSource | None = Field(
+        default=None, description="The authoring source used in the draft."
+    )
+    base_scorecard_revision_id: ScorecardRevisionId | None = Field(
+        default=None, description="The exact revision this proposal will replace."
+    )
     calibration: CalibrationRecord | None = Field(default=None, description="Private results of the quality checks.")
     shared_versions: list[SharedPersonaVersion] = Field(
         default_factory=list, description="Approved versions read by the job."
     )
-    created_by: str = Field(description="The uid of the user who asked for them.")
+    created_by: str = Field(description="The ID of the user who asked for them.")
 
 
 class ScorecardDraftRepository(ScopedRepository[ScorecardDraft]):

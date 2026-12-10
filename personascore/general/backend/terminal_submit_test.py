@@ -1,6 +1,7 @@
 """Hosted CLI upload, quote approval and retry semantics with an offline service."""
 
 import hashlib
+from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -28,7 +29,7 @@ def test_unattended_submission_uses_a_configured_origin_and_mounted_key(tmp_path
     monkeypatch.setattr(cli.httpx, "Client", client)
     monkeypatch.setattr(cli, "_submit", lambda *_args, **_kwargs: {"id": "run_1"})
 
-    cli.submit(file=tmp_path / "draft.md", project="study", card=["rubric"])
+    cli.submit(file=tmp_path / "draft.md", project="study", scorecard_revision=["rubric"])
 
     options = client.call_args.kwargs
     assert options["base_url"] == "https://team.invalid/api/v1/projects/study/"
@@ -47,28 +48,28 @@ def test_hosted_submit_pins_the_file_and_refuses_over_budget(tmp_path, price, sh
         calls.append(req)
         if req.url.path == "/documents":
             assert loads(req.content)["sha256"] == hashlib.sha256(file.read_bytes()).hexdigest()
-            return httpx.Response(200, json={"id": "doc", "upload_url": None})
+            return httpx.Response(200, json={"document_id": "doc_aaaaaaaaaaaaaaaa", "upload_url": None})
         if req.url.path.endswith("/content"):
             assert req.content == file.read_bytes()
             return httpx.Response(204)
         if req.url.path.endswith("/complete"):
             return httpx.Response(200, json={"state": "ready"})
         if req.url.path == "/quotes":
-            assert loads(req.content)["subject"] == "doc"
-            return httpx.Response(201, json={"maximum": price, "shortfall": shortfall, "id": "q"})
+            assert loads(req.content)["pricing_target"]["scoring_input"]["document_id"] == "doc_aaaaaaaaaaaaaaaa"
+            return httpx.Response(201, json={"maximum_credits": str(price), "shortfall_credits": str(shortfall), "id": "q"})
         if req.url.path == "/score-runs":
-            assert loads(req.content)["document_id"] == "doc"
+            assert loads(req.content)["scoring_input"]["document_id"] == "doc_aaaaaaaaaaaaaaaa"
             return httpx.Response(201, json={"id": "run_1"})
         return httpx.Response(200, json={"state": "waiting"})
 
     with httpx.Client(transport=httpx.MockTransport(handle), base_url="https://ps.invalid") as client:
         retry = uuid4()
         if allowed:
-            assert _submit(client, file, ["card"], "standard", retry, maximum=2)["id"] == "run_1"
+            assert _submit(client, file, ["card"], "standard", retry, maximum=Decimal(2))["id"] == "run_1"
             assert calls[-1].headers["Idempotency-Key"] == str(retry)
         else:
             with pytest.raises(ValueError, match="maximum"):
-                _submit(client, file, ["card"], "standard", retry, maximum=2)
+                _submit(client, file, ["card"], "standard", retry, maximum=Decimal(2))
             assert all(req.url.path != "/score-runs" for req in calls)
 
 
@@ -89,10 +90,10 @@ def test_cloud_cli_finishes_existing_object_after_a_lost_upload_acknowledgment(t
     def handle(req):
         received.append(req.url.path)
         responses = {
-            "/documents": {"id": "doc", "upload_url": url},
-            "/documents/doc": {"state": "waiting"},
-            "/documents/doc/complete": {"state": "ready"},
-            "/quotes": {"id": "q", "maximum": 1, "shortfall": 0},
+            "/documents": {"document_id": "doc_aaaaaaaaaaaaaaaa", "upload_url": url},
+            "/documents/doc_aaaaaaaaaaaaaaaa": {"state": "waiting"},
+            "/documents/doc_aaaaaaaaaaaaaaaa/complete": {"state": "ready"},
+            "/quotes": {"id": "q", "maximum_credits": "1", "shortfall_credits": "0"},
             "/score-runs": {"id": "run_existing"},
         }
         return httpx.Response(200, json=responses[req.url.path])
@@ -102,8 +103,8 @@ def test_cloud_cli_finishes_existing_object_after_a_lost_upload_acknowledgment(t
         headers={"Authorization": "Bearer project-key"},
         transport=httpx.MockTransport(handle),
     ) as client:
-        assert _submit(client, file, ["card"], "standard", uuid4(), maximum=1)["id"] == "run_existing"
-    assert received.count("/documents/doc/complete") == 1
+        assert _submit(client, file, ["card"], "standard", uuid4(), maximum=Decimal(1))["id"] == "run_existing"
+    assert received.count("/documents/doc_aaaaaaaaaaaaaaaa/complete") == 1
 
 
 @pytest.fixture
@@ -121,7 +122,7 @@ def submission_command(monkeypatch):
 
     def invoke(*flags):
         return CliRunner().invoke(
-            app, ["score", "submit", "--file", "example.pdf", "--project", "study", "--card", "rubric", *flags]
+            app, ["score", "submit", "--file", "example.pdf", "--project", "study", "--scorecard-revision", "rubric", *flags]
         )
 
     return invoke, submitted
@@ -149,8 +150,8 @@ def test_score_submit_writes_machine_readable_output_and_requires_overwrite(tmp_
 @pytest.mark.parametrize("maximum", ["nan", "inf", "-inf"])
 def test_score_submit_refuses_nonfinite_charge_limits(maximum, submission_command):
     invoke, submitted = submission_command
-    result = invoke(f"--max-scores={maximum}")
+    result = invoke(f"--max-credits={maximum}")
     assert result.exit_code == 2
-    assert "--max-scores" in result.stderr
+    assert "--max-credits" in result.stderr
     assert "finite" in result.stderr
     submitted.assert_not_called()

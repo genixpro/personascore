@@ -28,7 +28,7 @@ import { Empty, ErrorState, Loading } from "@/general/frontend/ui/layout/States"
 import { Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
-import { publisherLine, researchStatus, roleLabel, weightLabel } from "./format";
+import { publisherLine, researchStatus, roleLabel, authoringWeightLabel } from "./format";
 import { PersonaCharacterRequest } from "./PersonaCharacterRequest";
 import { committeeHref, directoryHref, directoryReviewHref, newPersonaHref, personaHref } from "./links";
 import { PersonaFace } from "./PersonaFace";
@@ -248,7 +248,7 @@ export function PersonasScreen() {
                 {committee.members.map((member) => (
                   <Inline key={referenceId(member.persona_ref, member.persona_id)} gap="sm">
                     <Text size="sm">{characterLabel(member.name, member.character)}</Text>
-                    <Text tone="muted" size="sm">{`Weight ${member.weight}`}</Text>
+                    <Text tone="muted" size="sm">{`Authoring weight ${member.authoring_weight}`}</Text>
                   </Inline>
                 ))}
               </Stack>
@@ -317,10 +317,11 @@ export function PersonasScreen() {
               {owned.segment || "Where they work · Not set"}
             </Text>
             <Text size="sm">
-              {roleLabel(owned.buying_role)} · Weight {weightLabel(owned.weight)}
+              {roleLabel(owned.buying_role)} · Default committee weight{" "}
+              {authoringWeightLabel(owned.default_committee_weight)}
             </Text>
             <PersonaCharacterRequest persona={owned} />
-            {owned.listing_id && (
+            {owned.copied_from_listing_id && (
               <Text size="sm" tone="muted">
                 From the shared personas
               </Text>

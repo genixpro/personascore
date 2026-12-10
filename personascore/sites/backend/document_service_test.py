@@ -59,20 +59,22 @@ async def test_only_matching_finalized_event_queues_project_document(monkeypatch
     monkeypatch.setattr(events, "Store", object)
     monkeypatch.setattr(events, "quarantine", object)
 
-    async def queue(uid, scope, *args, expected_generation):
+    async def queue(document_id, scope, *args, expected_generation):
         assert expected_generation == "123"
-        calls.append((uid, scope.project_id))
+        calls.append((document_id, scope.project_id))
         raise HTTPException(410)
 
     monkeypatch.setattr(events, "queue_preparation", queue)
-    uid = "cap_" + "1" * 16
+    document_id = "doc_" + "1" * 16
     event = events.Finalized(
-        bucket="quarantine", name=f"orgs/org_demo/projects/proj_demo/uploads/{uid}/original", generation="123"
+        bucket="quarantine",
+        name=f"workspaces/workspace_demo/projects/proj_demo/uploads/{document_id}/original",
+        generation="123",
     )
     finalized = "google.cloud.storage.object.v1.finalized"
     for payload, kind in [(event, "other"), (event.model_copy(update={"bucket": "other"}), finalized), (event, finalized)]:
         assert (await events.finalized(payload, kind)).status_code == 204
-    assert calls == [(uid, "proj_demo")]
+    assert calls == [(document_id, "proj_demo")]
 
 
 @pytest.mark.parametrize(

@@ -12,7 +12,7 @@ from datetime import timedelta
 import pytest
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
 from personascore.general.backend.billing.billing_testing import fund
 from personascore.general.backend.billing.catalog import RESEARCH
@@ -26,7 +26,7 @@ from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.store_testing import SCOPE, claim, job, persona
 from personascore.general.backend.store.store_testing import research as saved_research
 from personascore.general.backend.work.jobs import INTERRUPTED, JOB_LIMIT
-from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, JobKind, JobState, ResearchSection
+from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, JobKind, JobState, ResearchModule
 from personascore.ontology.backend.stored import now
 from personascore.personas.backend import research
 from personascore.personas.backend.research import (
@@ -204,8 +204,8 @@ def test_the_sections_beyond_the_first_four_are_read_from_their_own_labels():
 async def test_a_line_from_a_section_the_persona_did_not_ask_for_is_dropped():
     """The model proposes, code decides: whatever it writes for a section left out is never stored."""
     mixed = answer(pains=[BREAKS], tools=["They live in Jira."], demographics=["Most lead a team of two to five."])
-    asked = [ResearchSection.role, ResearchSection.tools]
-    found = await write_up(mixed, [provider_response(mixed, {})], sections=asked, locate=locate)
+    asked = [ResearchModule.role, ResearchModule.tools]
+    found = await write_up(mixed, [provider_response(mixed, {})], research_modules=asked, locate=locate)
     assert [(c.kind, c.statement) for c in found.claims] == [(ClaimKind.tool, "They live in Jira.")]
 
 
@@ -216,8 +216,8 @@ async def test_the_new_sections_keep_their_first_few_lines_in_the_fixed_section_
         demographics=[f"Fact {n}." for n in range(6)],
         tools=[f"Tool {n}." for n in range(6)],
     )
-    every = list(ResearchSection)
-    found = await write_up(many, [provider_response(many, {})], sections=every, locate=locate)
+    every = list(ResearchModule)
+    found = await write_up(many, [provider_response(many, {})], research_modules=every, locate=locate)
     assert [c.statement for c in found.claims] == (
         [f"Fact {n}." for n in range(4)] + [f"Tool {n}." for n in range(4)] + [f"Step {n}." for n in range(3)]
     )
@@ -234,7 +234,7 @@ def test_a_site_is_read_from_the_address_or_from_a_title_that_names_one():
     assert kind_of("") == EvidenceKind.other
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_prompt_describes_the_role_and_the_kind_of_product_but_never_names_the_product(project: Project):
     text = prompt_for(persona(description="Answers to the CEO for adoption."), project)
@@ -243,11 +243,11 @@ async def test_the_prompt_describes_the_role_and_the_kind_of_product_but_never_n
     assert "acme.example" not in text and "Acme onboarding" not in text
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_prompt_names_the_sections_the_persona_chose(project: Project):
-    chosen = persona(sections=[ResearchSection.role, ResearchSection.demographics])
-    assert '"sections": [\n  "role",\n  "demographics"\n ]' in prompt_for(chosen, project)
+    chosen = persona(research_modules=[ResearchModule.role, ResearchModule.demographics])
+    assert '"research_modules": [\n  "role",\n  "demographics"\n ]' in prompt_for(chosen, project)
 
 
 # ---------------------------------------------------------------------------- starting a run
@@ -261,24 +261,24 @@ async def _started(store: Store) -> Job:
     return await start_research(store, SETTINGS, await _persona(store), USER_ID)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_starting_research_records_a_queued_job_and_queues_the_task(store: Store, queue: work.MemoryQueue):
     started = await _started(store)
-    assert (started.state, started.kind, started.subject_id) == (JobState.queued, JobKind.research, "per_1")
+    assert (started.state, started.kind, started.target_id) == (JobState.queued, JobKind.research, "per_1")
     assert (started.done, started.total, started.created_by) == (0, 2, USER_ID)
     assert await store.jobs.get(SCOPE, started.id) == started
     (queued,) = queue.named(TASK)
-    assert queued.payload == {"org_id": ORG_ID, "project_id": PROJECT_ID, "job_id": started.id}
+    assert queued.payload == {"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "job_id": started.id}
     assert [e["topics"] for e in await store.events.since(PROJECT_ID, 0, 10)] == [["jobs", "personas"]]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_persona_is_researched_by_one_run_at_a_time_while_others_may_start(store: Store, queue: work.MemoryQueue):
     first = await _persona(store, "per_1")
     second = await _persona(store, "per_2")
-    await fund(store, SCOPE.org, RESEARCH)  # The first run is the free one; the second is paid for.
+    await fund(store, SCOPE.workspace, RESEARCH)  # The first run is the free one; the second is paid for.
     await start_research(store, SETTINGS, first, USER_ID)
     with pytest.raises(ResearchRefusedError, match="already being researched"):
         await start_research(store, SETTINGS, first, USER_ID)
@@ -286,20 +286,20 @@ async def test_a_persona_is_researched_by_one_run_at_a_time_while_others_may_sta
     assert len(queue.named(TASK)) == 2
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_run_left_unfinished_past_the_limit_no_longer_blocks_the_persona(store: Store):
-    stale = job("job_stale", kind=JobKind.research, subject_id="per_1", state=JobState.running)
+    stale = job("job_stale", kind=JobKind.research, target_id="per_1", state=JobState.running)
     await store.jobs.insert(SCOPE, stale.model_copy(update={"created_at": now() - JOB_LIMIT - timedelta(minutes=1)}))
     await _started(store)
     expired = await store.jobs.get(SCOPE, "job_stale")
     assert expired is not None and (expired.state, expired.error) == (JobState.failed, INTERRUPTED)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_organization_s_daily_cap_refuses_the_next_run(store: Store):
-    earlier = job("job_earlier", kind=JobKind.research, subject_id="per_9", state=JobState.done)
+    earlier = job("job_earlier", kind=JobKind.research, target_id="per_9", state=JobState.done)
     await store.jobs.insert(SCOPE, earlier.model_copy(update={"created_at": now() - timedelta(hours=2)}))
     one_a_day = Settings(max_research_runs_per_day=1)
     target = await _persona(store)
@@ -314,7 +314,7 @@ async def test_the_organization_s_daily_cap_refuses_the_next_run(store: Store):
 # ---------------------------------------------------------------------------- doing the work
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job(store: Store, project: Project):
     started = await _started(store)
@@ -335,7 +335,9 @@ async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job
     assert [found.backing(c) for c in found.claims] == [Backing.first_hand, Backing.first_hand, Backing.cited, Backing.none]
     assert [s.url for s in found.sources] == [PAGES[THREAD], PAGES[BLOG], PAGES[PRICING]]
     assert found.searches == ["product analytics frustrations reddit"]
-    assert found.sections == persona().sections, "the research records the sections it was asked for"
+    assert found.researched_modules == persona().research_modules, (
+        "the research records the research_modules it was asked for"
+    )
 
     done = await store.jobs.get(SCOPE, started.id)
     assert done is not None and (done.state, done.stage, done.done, done.total) == (JobState.done, "", 2, 2)
@@ -346,17 +348,17 @@ async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job
     assert len(prompts) == 1 and "Head of Product" in str(prompts[0]) and "acme.example" not in str(prompts[0])
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.integration
 @pytest.mark.parametrize("cited", [True, False])
 async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or_a_gap(
     store: Store, project: Project, cited: bool
 ):
-    asked = [ResearchSection.role, ResearchSection.demographics]
-    target = await store.personas.insert(SCOPE, persona("per_1", sections=asked))
+    asked = [ResearchModule.role, ResearchModule.demographics]
+    target = await store.personas.insert(SCOPE, persona("per_1", research_modules=asked))
     await store.research.insert(
         SCOPE,
-        saved_research(sections=asked, claims=[claim(kind=ClaimKind.demographic)]),
+        saved_research(researched_modules=asked, claims=[claim(kind=ClaimKind.demographic)]),
     )
     started = await start_research(store, SETTINGS, target, USER_ID)
     line = (
@@ -384,7 +386,7 @@ async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or
     assert previous is not None and previous.demographics is None
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_progress_reaches_the_project_s_event_stream_at_every_step(store: Store, project: Project):
     started = await _started(store)
@@ -396,14 +398,14 @@ async def test_progress_reaches_the_project_s_event_stream_at_every_step(store: 
     assert len(topics) >= 4 and all(t == {"personas", "jobs"} for t in topics)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_researching_new_settings_delivers_only_the_selected_modules(store: Store, project: Project):
     """The background worker uses the saved choice and discards findings from disabled modules."""
     target = await _persona(store)
     quote = await offer(store, SETTINGS, SCOPE, "research", target.id)
-    sections = [ResearchSection.role, ResearchSection.tools]
-    started = await start_research(store, SETTINGS, target, USER_ID, quote.id, sections=sections)
+    research_modules = [ResearchModule.role, ResearchModule.tools]
+    started = await start_research(store, SETTINGS, target, USER_ID, quote.id, research_modules=research_modules)
     tool = "They use spreadsheets to reconcile event definitions."
     response = provider_response(answer(pains=[BREAKS], tools=[tool]), {BREAKS: [THREAD], tool: [THREAD]})
     llm, _ = researching(response, store)
@@ -411,11 +413,11 @@ async def test_researching_new_settings_delivers_only_the_selected_modules(store
 
     found = await store.research.latest_for(SCOPE, target.id)
     assert found is not None and found.job_id == started.id
-    assert found.sections == sections
+    assert found.researched_modules == research_modules
     assert [claim.statement for claim in found.findings] == [tool]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_queue_outage_leaves_the_saved_settings_ready_to_retry(
     store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
@@ -423,7 +425,7 @@ async def test_a_queue_outage_leaves_the_saved_settings_ready_to_retry(
     """If the queue is unavailable, fail the job, release the price and keep the selection for a retry."""
     target = await _persona(store)
     quote = await offer(store, SETTINGS, SCOPE, "research", target.id)
-    sections = [ResearchSection.role, ResearchSection.tools]
+    research_modules = [ResearchModule.role, ResearchModule.tools]
 
     async def unavailable(*_args: object, **_kwargs: object) -> bool:
         """Simulate transport failure before the task arrives."""
@@ -432,17 +434,17 @@ async def test_a_queue_outage_leaves_the_saved_settings_ready_to_retry(
     with monkeypatch.context() as patch:
         patch.setattr(research, "enqueue", unavailable)
         with pytest.raises(ConnectionError, match="Queue unavailable"):
-            await start_research(store, SETTINGS, target, USER_ID, quote.id, sections=sections)
-    found = await store.jobs.get(SCOPE, quote.id)
+            await start_research(store, SETTINGS, target, USER_ID, quote.id, research_modules=research_modules)
+    found = await store.jobs.get(SCOPE, quote.job_id)
     assert found is not None and found.state == JobState.failed
     saved = await store.personas.get(SCOPE, target.id)
-    assert saved is not None and saved.sections == sections
+    assert saved is not None and saved.research_modules == research_modules
     retry = await offer(store, SETTINGS, SCOPE, "research", target.id)
     assert retry.free, "the failed run released the workspace's free research"
     assert (await start_research(store, SETTINGS, saved, USER_ID, retry.id)).state == JobState.queued
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_second_request_cannot_start_while_the_first_is_saving(store: Store, project: Project):
     """The per-persona lease prevents starts from racing between the active check and job creation."""
@@ -453,7 +455,7 @@ async def test_a_second_request_cannot_start_while_the_first_is_saving(store: St
     assert await store.jobs.count(SCOPE) == 0
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_researching_again_writes_a_new_research_and_keeps_the_old(store: Store, project: Project):
     first = await _started(store)
@@ -461,7 +463,7 @@ async def test_researching_again_writes_a_new_research_and_keeps_the_old(store: 
     await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, first.id)
     target = await store.personas.get(SCOPE, "per_1")
     assert target is not None
-    await fund(store, SCOPE.org, RESEARCH)  # The first run was the free one; the second is paid for.
+    await fund(store, SCOPE.workspace, RESEARCH)  # The first run was the free one; the second is paid for.
     second = await start_research(store, SETTINGS, target, USER_ID)
     again = answer(pains=["A newer finding."])
     llm_again, _ = researching(provider_response(again, {"A newer finding.": [THREAD]}), store)
@@ -471,7 +473,7 @@ async def test_researching_again_writes_a_new_research_and_keeps_the_old(store: 
     assert latest is not None and latest.job_id == second.id and [c.statement for c in latest.claims] == ["A newer finding."]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_an_answer_with_nothing_in_it_fails_the_run_and_stores_nothing(store: Store, project: Project):
     started = await _started(store)
@@ -483,7 +485,7 @@ async def test_an_answer_with_nothing_in_it_fails_the_run_and_stores_nothing(sto
     assert await store.research.count(SCOPE) == 0
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_model_outage_fails_the_run_and_says_so(store: Store, project: Project):
     started = await _started(store)
@@ -492,7 +494,7 @@ async def test_a_model_outage_fails_the_run_and_says_so(store: Store, project: P
     assert failed is not None and (failed.state, failed.error) == (JobState.failed, OUTAGE)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_an_unexpected_failure_ends_the_run_with_a_plain_message(
     store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
@@ -510,7 +512,7 @@ async def test_an_unexpected_failure_ends_the_run_with_a_plain_message(
     assert failed is not None and (failed.state, failed.error) == (JobState.failed, UNEXPECTED)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_persona_removed_while_queued_fails_the_run_without_calling_the_model(store: Store, project: Project):
     started = await _started(store)
@@ -522,7 +524,7 @@ async def test_a_persona_removed_while_queued_fails_the_run_without_calling_the_
     assert seen == []
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_second_delivery_of_a_finished_run_changes_nothing(store: Store, project: Project):
     started = await _started(store)
@@ -538,7 +540,7 @@ async def test_a_second_delivery_of_a_finished_run_changes_nothing(store: Store,
     assert seen == []
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_queued_task_runs_the_job_under_a_lease(
     store: Store, project: Project, queue: work.MemoryQueue, monkeypatch: pytest.MonkeyPatch
@@ -563,12 +565,12 @@ async def test_the_queued_task_runs_the_job_under_a_lease(
 
     async with store.leases.hold(f"research:{started.id}"):
         # Another worker holds the run: this delivery is a duplicate and does nothing.
-        await research_task(ORG_ID, PROJECT_ID, started.id)
+        await research_task(WORKSPACE_ID, PROJECT_ID, started.id)
     assert seen == []
 
     assert await queue.run() == 1
     done = await store.jobs.get(SCOPE, started.id)
     assert done is not None and done.state == JobState.done
     assert llm.closed, "the model's connections are closed when the task ends"
-    # Every model call is logged against the run's organization, project and job, for cost and tracing.
-    assert made == [{"org_id": ORG_ID, "project_id": PROJECT_ID, "job_id": started.id}]
+    # Every model call is logged against the run's workspace, project and job, for cost and tracing.
+    assert made == [{"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "job_id": started.id}]

@@ -80,89 +80,6 @@
         "title": "BuyingRole",
         "type": "string"
       },
-      "CaptureOut": {
-        "description": "One attempt to capture a page: what was asked for and how it ended. The PDF is fetched separately.",
-        "properties": {
-          "created_at": {
-            "description": "When it was taken (UTC).",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "For a capture that is not `ok`: what happened.",
-            "title": "Detail"
-          },
-          "final_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The address that answered, after redirects.",
-            "title": "Final Url"
-          },
-          "frames": {
-            "description": "How many screenshots the PDF holds, one per PDF page.",
-            "title": "Frames",
-            "type": "integer"
-          },
-          "frames_skipped": {
-            "description": "How many scroll positions were left out of a page longer than the cap.",
-            "title": "Frames Skipped",
-            "type": "integer"
-          },
-          "id": {
-            "description": "The capture's id.",
-            "pattern": "^capture:[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Id",
-            "type": "string"
-          },
-          "native": {
-            "default": false,
-            "description": "Whether the evidence is a native document.",
-            "title": "Native",
-            "type": "boolean"
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/CaptureOutcome",
-            "description": "How the attempt ended. Only `ok` has a PDF."
-          },
-          "url": {
-            "description": "The address that was asked for.",
-            "title": "Url",
-            "type": "string"
-          },
-          "viewport": {
-            "$ref": "#/components/schemas/Viewport",
-            "description": "The screen size it was taken at."
-          }
-        },
-        "required": [
-          "id",
-          "url",
-          "final_url",
-          "viewport",
-          "outcome",
-          "detail",
-          "frames",
-          "frames_skipped",
-          "created_at"
-        ],
-        "title": "CaptureOut",
-        "type": "object"
-      },
       "CaptureOutcome": {
         "description": "How an attempt to capture a page ended. Only `ok` leaves a capture that can be graded.",
         "enum": [
@@ -177,11 +94,14 @@
         "type": "string"
       },
       "ClaimKind": {
-        "description": "What a researched claim about a persona says, as v1 publishes it.",
+        "description": "What a researched claim about a persona says.",
         "enum": [
           "pain",
           "trigger",
-          "objection"
+          "objection",
+          "demographic",
+          "tool",
+          "buying_step"
         ],
         "title": "ClaimKind",
         "type": "string"
@@ -212,7 +132,7 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ClaimKind",
-            "description": "A pain, a trigger or an objection."
+            "description": "What kind of finding or hypothesis this is."
           },
           "source_ids": {
             "description": "The sources the provider tied to it. Empty for a hypothesis.",
@@ -258,6 +178,11 @@
             "title": "Criterion Id",
             "type": "string"
           },
+          "criterion_title": {
+            "description": "The criterion title at the evaluated revision.",
+            "title": "Criterion Title",
+            "type": "string"
+          },
           "evidence": {
             "description": "What the grader saw there, or the specific thing that is missing.",
             "title": "Evidence",
@@ -283,11 +208,6 @@
             "title": "Page",
             "type": "integer"
           },
-          "question": {
-            "description": "The criterion title, or the original question on an earlier revision.",
-            "title": "Question",
-            "type": "string"
-          },
           "score": {
             "description": "The mean of the repeats' scores, 0 to 100.",
             "title": "Score",
@@ -301,7 +221,7 @@
         },
         "required": [
           "criterion_id",
-          "question",
+          "criterion_title",
           "weight",
           "score",
           "low",
@@ -313,6 +233,692 @@
         "title": "CriterionResultOut",
         "type": "object"
       },
+      "DemographicDistribution": {
+        "additionalProperties": false,
+        "description": "Disjoint groups sharing a denominator. Values are percentage points.",
+        "properties": {
+          "complete": {
+            "description": "Whether all categories and their shares are represented.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "coverage": {
+            "description": "Whether the population matches the requested audience or is broader.",
+            "enum": [
+              "target",
+              "broader"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "denominator": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Published denominator when available.",
+            "title": "Denominator"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "maximum": 2200.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last year when the reporting period spans multiple years.",
+            "title": "End Year"
+          },
+          "geography": {
+            "description": "Geographic scope as published.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Geography",
+            "type": "string"
+          },
+          "groups": {
+            "description": "Published and modeled groups in this distribution.",
+            "items": {
+              "$ref": "#/components/schemas/DemographicGroup"
+            },
+            "maxItems": 130,
+            "minItems": 1,
+            "title": "Groups",
+            "type": "array"
+          },
+          "kind": {
+            "description": "The shape or interpretation of these data.",
+            "enum": [
+              "bands",
+              "categories"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/DemographicMetric",
+            "description": "Demographic measure."
+          },
+          "population": {
+            "description": "Population described by the publisher.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Population",
+            "type": "string"
+          },
+          "precision": {
+            "default": 0,
+            "description": "Decimal places in the published shares.",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Precision",
+            "type": "integer"
+          },
+          "start_year": {
+            "description": "First year of the reporting period.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "population",
+          "geography",
+          "start_year",
+          "coverage",
+          "kind",
+          "groups",
+          "complete"
+        ],
+        "title": "DemographicDistribution",
+        "type": "object"
+      },
+      "DemographicForecast": {
+        "additionalProperties": false,
+        "description": "A published projection of employment change from a specified baseline.",
+        "properties": {
+          "base_year": {
+            "description": "Baseline for the percentage change.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Base Year",
+            "type": "integer"
+          },
+          "coverage": {
+            "description": "Whether the population matches the requested audience or is broader.",
+            "enum": [
+              "target",
+              "broader"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "denominator": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Published denominator when available.",
+            "title": "Denominator"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "maximum": 2200.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last year when the reporting period spans multiple years.",
+            "title": "End Year"
+          },
+          "geography": {
+            "description": "Geographic scope as published.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Geography",
+            "type": "string"
+          },
+          "horizon_year": {
+            "description": "Final year of the projection.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Horizon Year",
+            "type": "integer"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemographicInterval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bounds supplied by the publisher or derived by the model."
+          },
+          "kind": {
+            "const": "forecast",
+            "description": "The shape or interpretation of these data.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/DemographicMetric",
+            "description": "Demographic measure."
+          },
+          "population": {
+            "description": "Population described by the publisher.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Population",
+            "type": "string"
+          },
+          "series": {
+            "description": "Published intermediate projections relative to the same baseline.",
+            "items": {
+              "$ref": "#/components/schemas/DemographicPoint"
+            },
+            "maxItems": 100,
+            "title": "Series",
+            "type": "array"
+          },
+          "start_year": {
+            "description": "First year of the reporting period.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Start Year",
+            "type": "integer"
+          },
+          "unit": {
+            "const": "percent_change",
+            "description": "Units of the published statistic.",
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "description": "Published numeric value.",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "metric",
+          "population",
+          "geography",
+          "start_year",
+          "coverage",
+          "kind",
+          "unit",
+          "base_year",
+          "horizon_year"
+        ],
+        "title": "DemographicForecast",
+        "type": "object"
+      },
+      "DemographicGroup": {
+        "additionalProperties": false,
+        "description": "One category or inclusive numeric band, with its share and reporting state.",
+        "properties": {
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemographicInterval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bounds supplied by the publisher or derived by the model."
+          },
+          "label": {
+            "description": "Group label as published.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "lower_age_or_size": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive lower bound in years or people.",
+            "title": "Lower Age Or Size"
+          },
+          "state": {
+            "default": "reported",
+            "description": "Whether the value was published, modeled, unavailable, or suppressed.",
+            "enum": [
+              "reported",
+              "missing",
+              "suppressed",
+              "modeled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "upper_age_or_size": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive upper bound, or null for an open band.",
+            "title": "Upper Age Or Size"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share in percentage points, or null when unavailable.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "DemographicGroup",
+        "type": "object"
+      },
+      "DemographicInterval": {
+        "description": "Published uncertainty or the bounds implied by partial audience data.",
+        "properties": {
+          "kind": {
+            "description": "The shape or interpretation of these data.",
+            "enum": [
+              "confidence",
+              "model_range",
+              "published_range"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publisher confidence level as a percentage when applicable.",
+            "title": "Level"
+          },
+          "lower": {
+            "description": "Inclusive lower bound in the same units as the observation.",
+            "title": "Lower",
+            "type": "number"
+          },
+          "upper": {
+            "description": "Inclusive upper bound in the same units as the observation.",
+            "title": "Upper",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lower",
+          "upper",
+          "kind"
+        ],
+        "title": "DemographicInterval",
+        "type": "object"
+      },
+      "DemographicMetric": {
+        "description": "The demographic measures supported by Persona Research.",
+        "enum": [
+          "age",
+          "sex",
+          "gender",
+          "education",
+          "seniority",
+          "team_size",
+          "employer_industry",
+          "employer_size",
+          "pay",
+          "employment_count",
+          "employment_outlook"
+        ],
+        "title": "DemographicMetric",
+        "type": "string"
+      },
+      "DemographicModel": {
+        "description": "The published reference distribution used to allocate unknown shares.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchConfidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model assessment of how strongly the evidence supports this statement or estimate."
+          },
+          "method": {
+            "const": "reference_proportional_v1",
+            "default": "reference_proportional_v1",
+            "description": "Versioned estimation method.",
+            "title": "Method",
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/DemographicDistribution",
+            "description": "Broader published distribution used to model missing shares."
+          },
+          "reference_source_ids": {
+            "description": "Run-local sources for the reference distribution.",
+            "items": {
+              "pattern": "^src_[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Reference Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reference",
+          "reference_source_ids"
+        ],
+        "title": "DemographicModel",
+        "type": "object"
+      },
+      "DemographicObservation": {
+        "description": "A verified measure, with run-local references to its sources.",
+        "properties": {
+          "data": {
+            "description": "Published or modeled demographic measurement.",
+            "discriminator": {
+              "mapping": {
+                "bands": "#/components/schemas/DemographicDistribution",
+                "categories": "#/components/schemas/DemographicDistribution",
+                "forecast": "#/components/schemas/DemographicForecast",
+                "statistic": "#/components/schemas/DemographicStatistic"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DemographicDistribution"
+              },
+              {
+                "$ref": "#/components/schemas/DemographicStatistic"
+              },
+              {
+                "$ref": "#/components/schemas/DemographicForecast"
+              }
+            ],
+            "title": "Data"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemographicModel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reference and method when values were modeled."
+          },
+          "proxy_confidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchConfidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model assessment of this reference population as a proxy for the target audience."
+          },
+          "source_ids": {
+            "description": "Run-local sources for the audience measurement.",
+            "items": {
+              "pattern": "^src_[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data",
+          "source_ids"
+        ],
+        "title": "DemographicObservation",
+        "type": "object"
+      },
+      "DemographicPoint": {
+        "additionalProperties": false,
+        "description": "Employment change for one year, relative to the forecast baseline.",
+        "properties": {
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemographicInterval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bounds supplied by the publisher or derived by the model."
+          },
+          "value": {
+            "description": "Published numeric value.",
+            "title": "Value",
+            "type": "number"
+          },
+          "year": {
+            "description": "Projection year.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "year"
+        ],
+        "title": "DemographicPoint",
+        "type": "object"
+      },
+      "DemographicStatistic": {
+        "additionalProperties": false,
+        "description": "A published pay or employment statistic.",
+        "properties": {
+          "coverage": {
+            "description": "Whether the population matches the requested audience or is broader.",
+            "enum": [
+              "target",
+              "broader"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code for pay data.",
+            "title": "Currency"
+          },
+          "denominator": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Published denominator when available.",
+            "title": "Denominator"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "maximum": 2200.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last year when the reporting period spans multiple years.",
+            "title": "End Year"
+          },
+          "geography": {
+            "description": "Geographic scope as published.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Geography",
+            "type": "string"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemographicInterval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bounds supplied by the publisher or derived by the model."
+          },
+          "kind": {
+            "const": "statistic",
+            "description": "The shape or interpretation of these data.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/DemographicMetric",
+            "description": "Demographic measure."
+          },
+          "pay_period": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hour",
+                  "week",
+                  "month",
+                  "year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time unit used to report the wage.",
+            "title": "Pay Period"
+          },
+          "population": {
+            "description": "Population described by the publisher.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Population",
+            "type": "string"
+          },
+          "start_year": {
+            "description": "First year of the reporting period.",
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Start Year",
+            "type": "integer"
+          },
+          "statistic": {
+            "description": "The summary statistic reported by the source.",
+            "enum": [
+              "median",
+              "mean",
+              "count"
+            ],
+            "title": "Statistic",
+            "type": "string"
+          },
+          "unit": {
+            "description": "Units of the published statistic.",
+            "enum": [
+              "currency",
+              "people"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "description": "Published numeric value.",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "metric",
+          "population",
+          "geography",
+          "start_year",
+          "coverage",
+          "kind",
+          "unit",
+          "statistic"
+        ],
+        "title": "DemographicStatistic",
+        "type": "object"
+      },
       "DocumentHandoff": {
         "description": "Reference to an authenticated file-selection page.",
         "properties": {
@@ -321,17 +927,41 @@
             "title": "Browser Url",
             "type": "string"
           },
-          "id": {
+          "document_id": {
             "description": "Document version to check and score.",
-            "title": "Id",
+            "title": "Document Id",
             "type": "string"
           }
         },
         "required": [
-          "id",
+          "document_id",
           "browser_url"
         ],
         "title": "DocumentHandoff",
+        "type": "object"
+      },
+      "DocumentScoringInput": {
+        "additionalProperties": false,
+        "description": "A prepared native document to score.",
+        "properties": {
+          "document_id": {
+            "description": "Prepared document ID.",
+            "pattern": "^doc_[0-9a-f]{16}$",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "document",
+            "description": "Native document input.",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "document_id"
+        ],
+        "title": "DocumentScoringInput",
         "type": "object"
       },
       "DocumentStatus": {
@@ -349,19 +979,32 @@
             "description": "Reason preparation failed.",
             "title": "Detail"
           },
+          "document_id": {
+            "description": "Project-scoped document version.",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "pattern": "^evidence:[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scoring evidence once preparation completes.",
+            "title": "Evidence Id"
+          },
           "filename": {
             "description": "Original display filename.",
             "title": "Filename",
             "type": "string"
           },
-          "id": {
-            "description": "Project-scoped document version.",
-            "title": "Id",
-            "type": "string"
-          },
-          "pages": {
+          "page_count": {
             "description": "Number of printable pages.",
-            "title": "Pages",
+            "title": "Page Count",
             "type": "integer"
           },
           "state": {
@@ -371,11 +1014,12 @@
           }
         },
         "required": [
-          "id",
+          "document_id",
           "filename",
           "state",
           "detail",
-          "pages"
+          "page_count",
+          "evidence_id"
         ],
         "title": "DocumentStatus",
         "type": "object"
@@ -572,13 +1216,13 @@
           },
           "kind": {
             "const": "document",
-            "default": "document",
             "description": "Source kind.",
             "title": "Kind",
             "type": "string"
           }
         },
         "required": [
+          "kind",
           "document_id",
           "filename"
         ],
@@ -615,12 +1259,12 @@
         "title": "Page[PersonaOut]",
         "type": "object"
       },
-      "Page_ProjectOut_": {
+      "Page_PublicProjectOut_": {
         "properties": {
           "items": {
             "description": "Records in this page.",
             "items": {
-              "$ref": "#/components/schemas/ProjectOut"
+              "$ref": "#/components/schemas/PublicProjectOut"
             },
             "title": "Items",
             "type": "array"
@@ -642,15 +1286,15 @@
           "items",
           "next_cursor"
         ],
-        "title": "Page[ProjectOut]",
+        "title": "Page[PublicProjectOut]",
         "type": "object"
       },
-      "Page_ScorecardRunOut_": {
+      "Page_ScoreRunOut_": {
         "properties": {
           "items": {
             "description": "Records in this page.",
             "items": {
-              "$ref": "#/components/schemas/ScorecardRunOut"
+              "$ref": "#/components/schemas/ScoreRunOut"
             },
             "title": "Items",
             "type": "array"
@@ -672,7 +1316,7 @@
           "items",
           "next_cursor"
         ],
-        "title": "Page[ScorecardRunOut]",
+        "title": "Page[ScoreRunOut]",
         "type": "object"
       },
       "PersonaCharacter": {
@@ -720,6 +1364,14 @@
             "default": "user",
             "description": "The part they play when the product is bought."
           },
+          "default_committee_weight": {
+            "default": 2,
+            "description": "Default authoring weight when added to a committee, from 0 to 4.",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Default Committee Weight",
+            "type": "integer"
+          },
           "description": {
             "default": "",
             "description": "Who they are, what they are trying to do and what worries them. Optional.",
@@ -740,14 +1392,6 @@
             "maxLength": 200,
             "title": "Segment",
             "type": "string"
-          },
-          "weight": {
-            "default": 2,
-            "description": "Default weight when added to a committee, from 0 to 4.",
-            "maximum": 4.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
           }
         },
         "required": [
@@ -791,6 +1435,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "default_committee_weight": {
+            "description": "Default authoring weight when added to a committee, from 0 to 4.",
+            "title": "Default Committee Weight",
+            "type": "integer"
+          },
           "description": {
             "description": "Who they are and what they care about. Empty when not given.",
             "title": "Description",
@@ -821,7 +1470,7 @@
           "research": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ResearchOut"
+                "$ref": "#/components/schemas/ResearchReportOut"
               },
               {
                 "type": "null"
@@ -840,6 +1489,14 @@
             ],
             "description": "Its newest research run, whatever its state: how far it has got, or why it failed. Null if none."
           },
+          "research_modules": {
+            "description": "Research modules selected for this persona.",
+            "items": {
+              "$ref": "#/components/schemas/ResearchModule"
+            },
+            "title": "Research Modules",
+            "type": "array"
+          },
           "researched_at": {
             "anyOf": [
               {
@@ -857,11 +1514,6 @@
             "description": "Where they work. Empty when not given.",
             "title": "Segment",
             "type": "string"
-          },
-          "weight": {
-            "description": "How much their score counts in a panel's average, 0 to 4.",
-            "title": "Weight",
-            "type": "integer"
           }
         },
         "required": [
@@ -873,7 +1525,8 @@
           "character",
           "persona_color",
           "buying_role",
-          "weight",
+          "default_committee_weight",
+          "research_modules",
           "created_at",
           "character_job",
           "researched_at",
@@ -918,6 +1571,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "default_committee_weight": {
+            "description": "Default authoring weight when added to a committee, from 0 to 4.",
+            "title": "Default Committee Weight",
+            "type": "integer"
+          },
           "description": {
             "description": "Who they are and what they care about. Empty when not given.",
             "title": "Description",
@@ -956,6 +1614,14 @@
             ],
             "description": "Its newest research run, whatever its state: how far it has got, or why it failed. Null if none."
           },
+          "research_modules": {
+            "description": "Research modules selected for this persona.",
+            "items": {
+              "$ref": "#/components/schemas/ResearchModule"
+            },
+            "title": "Research Modules",
+            "type": "array"
+          },
           "researched_at": {
             "anyOf": [
               {
@@ -973,11 +1639,6 @@
             "description": "Where they work. Empty when not given.",
             "title": "Segment",
             "type": "string"
-          },
-          "weight": {
-            "description": "How much their score counts in a panel's average, 0 to 4.",
-            "title": "Weight",
-            "type": "integer"
           }
         },
         "required": [
@@ -989,7 +1650,8 @@
           "character",
           "persona_color",
           "buying_role",
-          "weight",
+          "default_committee_weight",
+          "research_modules",
           "created_at",
           "character_job",
           "researched_at",
@@ -998,17 +1660,101 @@
         "title": "PersonaOut",
         "type": "object"
       },
-      "PersonaSuggestionsOut": {
+      "PersonaResearchPricingTarget": {
+        "additionalProperties": false,
+        "description": "An existing persona, or the authoring request for a persona being created.",
+        "properties": {
+          "authoring_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Authoring request for a new persona.",
+            "title": "Authoring Request Id"
+          },
+          "kind": {
+            "const": "persona_research",
+            "description": "Persona research pricing target.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "persona_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Existing persona to research.",
+            "title": "Persona Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PersonaResearchPricingTarget",
+        "type": "object"
+      },
+      "PersonaSuggestionOut": {
+        "description": "One persona the model proposed. It is not a persona until it is added.",
+        "properties": {
+          "buying_role": {
+            "$ref": "#/components/schemas/BuyingRole",
+            "description": "The part they play when the product is bought."
+          },
+          "description": {
+            "description": "What they are responsible for, want and worry about.",
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "description": "Its place in the suggestions, `suggestion_1` on.",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "A role.",
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why this person matters for this product.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "segment": {
+            "description": "Where they work.",
+            "title": "Segment",
+            "type": "string"
+          },
+          "weight": {
+            "description": "How much their opinion decides a purchase, 0 to 4.",
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "segment",
+          "description",
+          "buying_role",
+          "weight",
+          "reason"
+        ],
+        "title": "PersonaSuggestionOut",
+        "type": "object"
+      },
+      "PersonaSuggestionSetOut": {
         "description": "The newest personas suggested for the project, and the newest suggestion run.",
         "properties": {
-          "candidates": {
-            "description": "The newest finished run's candidates, without any the project has since added.",
-            "items": {
-              "$ref": "#/components/schemas/SuggestedPersonaOut"
-            },
-            "title": "Candidates",
-            "type": "array"
-          },
           "created_at": {
             "anyOf": [
               {
@@ -1019,8 +1765,21 @@
                 "type": "null"
               }
             ],
-            "description": "When the candidates were written; null if none yet.",
+            "description": "When the suggestions were written; null if none yet.",
             "title": "Created At"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^suggestions:[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest completed suggestion set ID.",
+            "title": "Id"
           },
           "job": {
             "anyOf": [
@@ -1032,14 +1791,23 @@
               }
             ],
             "description": "The newest suggestion run; null if none was started."
+          },
+          "suggestions": {
+            "description": "The newest finished run's suggestions, without any the project has since added.",
+            "items": {
+              "$ref": "#/components/schemas/PersonaSuggestionOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
           }
         },
         "required": [
+          "id",
           "job",
           "created_at",
-          "candidates"
+          "suggestions"
         ],
-        "title": "PersonaSuggestionsOut",
+        "title": "PersonaSuggestionSetOut",
         "type": "object"
       },
       "ProductAnalysisOut": {
@@ -1053,11 +1821,6 @@
             "title": "Alternatives",
             "type": "array"
           },
-          "brief": {
-            "description": "What the product is, who it is for and what it does for them.",
-            "title": "Brief",
-            "type": "string"
-          },
           "category": {
             "description": "The kind of product in a few words.",
             "title": "Category",
@@ -1067,6 +1830,11 @@
             "description": "When the reading finished (UTC).",
             "format": "date-time",
             "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the product is, who it is for and what it does for them.",
+            "title": "Description",
             "type": "string"
           },
           "id": {
@@ -1085,11 +1853,57 @@
           "id",
           "created_at",
           "url",
-          "brief",
+          "description",
           "category",
           "alternatives"
         ],
         "title": "ProductAnalysisOut",
+        "type": "object"
+      },
+      "ProductDefinition": {
+        "additionalProperties": false,
+        "description": "The product definition shared by project creation, product editing and portable files.",
+        "properties": {
+          "alternatives": {
+            "description": "Up to five named products a buyer would compare it with.",
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "category": {
+            "default": "",
+            "description": "The kind of product in a few words: \"product analytics\".",
+            "maxLength": 80,
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "What the product is, who it is for and what it does for them.",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The product's website. Optional; http or https only.",
+            "title": "Url"
+          }
+        },
+        "title": "ProductDefinition",
         "type": "object"
       },
       "ProductOut": {
@@ -1103,16 +1917,16 @@
             "title": "Alternatives",
             "type": "array"
           },
-          "brief": {
-            "default": "",
-            "description": "A short description of the product in the user's words.",
-            "title": "Brief",
-            "type": "string"
-          },
           "category": {
             "default": "",
             "description": "The kind of product in a few words.",
             "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "A short description of the product in the user's words.",
+            "title": "Description",
             "type": "string"
           },
           "url": {
@@ -1130,7 +1944,7 @@
         },
         "required": [
           "url",
-          "brief",
+          "description",
           "category",
           "alternatives"
         ],
@@ -1177,79 +1991,23 @@
       },
       "ProductUpdate": {
         "additionalProperties": false,
-        "description": "The body of PUT /api/projects/{project_id}/product: the product's whole description, as the form holds it.",
+        "description": "Replace the saved product with this definition.",
         "properties": {
-          "alternatives": {
-            "description": "Up to five named products a buyer would compare it with.",
-            "items": {
-              "maxLength": 60,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 5,
-            "title": "Alternatives",
-            "type": "array"
-          },
-          "brief": {
-            "default": "",
-            "description": "What the product is, who it is for and what it does for them.",
-            "maxLength": 2000,
-            "title": "Brief",
-            "type": "string"
-          },
-          "category": {
-            "default": "",
-            "description": "The kind of product in a few words: \"product analytics\".",
-            "maxLength": 80,
-            "title": "Category",
-            "type": "string"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The product's website. Optional; http or https only.",
-            "title": "Url"
+          "product": {
+            "$ref": "#/components/schemas/ProductDefinition",
+            "description": "Complete replacement of the saved product."
           }
         },
+        "required": [
+          "product"
+        ],
         "title": "ProductUpdate",
         "type": "object"
       },
       "ProjectCreate": {
         "additionalProperties": false,
-        "description": "The body of POST /api/orgs/{org_id}/projects: what the new-project form collects. Unknown fields are refused.",
+        "description": "The name and optional product definition for a new project.",
         "properties": {
-          "alternatives": {
-            "description": "Up to five named products a buyer would compare it with.",
-            "items": {
-              "maxLength": 60,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 5,
-            "title": "Alternatives",
-            "type": "array"
-          },
-          "brief": {
-            "default": "",
-            "description": "A short description of the product. Optional.",
-            "maxLength": 2000,
-            "title": "Brief",
-            "type": "string"
-          },
-          "category": {
-            "default": "",
-            "description": "The kind of product in a few words: \"product analytics\".",
-            "maxLength": 80,
-            "title": "Category",
-            "type": "string"
-          },
           "name": {
             "description": "The project's name, e.g. \"Acme onboarding\".",
             "maxLength": 120,
@@ -1257,83 +2015,15 @@
             "title": "Name",
             "type": "string"
           },
-          "product_url": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The product's website. Optional; http or https only.",
-            "title": "Product Url"
+          "product": {
+            "$ref": "#/components/schemas/ProductDefinition",
+            "description": "The product the project studies."
           }
         },
         "required": [
           "name"
         ],
         "title": "ProjectCreate",
-        "type": "object"
-      },
-      "ProjectOut": {
-        "description": "One project.",
-        "properties": {
-          "created_at": {
-            "description": "When it was made (UTC).",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "description": "The uid of the user who made it.",
-            "title": "Created By",
-            "type": "string"
-          },
-          "id": {
-            "description": "The project's id.",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "description": "The project's name.",
-            "title": "Name",
-            "type": "string"
-          },
-          "org_id": {
-            "description": "The organization it belongs to.",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Org Id",
-            "type": "string"
-          },
-          "product": {
-            "$ref": "#/components/schemas/ProductOut",
-            "description": "The product the project studies."
-          },
-          "url_segment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Canonical browser URL component.",
-            "title": "Url Segment"
-          }
-        },
-        "required": [
-          "id",
-          "org_id",
-          "name",
-          "product",
-          "created_by",
-          "created_at"
-        ],
-        "title": "ProjectOut",
         "type": "object"
       },
       "PublicError": {
@@ -1366,23 +2056,120 @@
         "title": "PublicError",
         "type": "object"
       },
-      "PublicRunRequest": {
-        "additionalProperties": false,
-        "description": "Start scoring with current revision references from the scorecard listing.",
+      "PublicProjectOut": {
+        "description": "A project accessible from the public API or an agent connection.",
         "properties": {
-          "document_id": {
+          "created_at": {
+            "description": "When it was made (UTC).",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "The ID of the user who made it.",
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "description": "The project's id.",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "The project's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductOut",
+            "description": "The product the project studies."
+          },
+          "url_segment": {
             "anyOf": [
               {
-                "pattern": "^cap_[0-9a-f]{16}$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Prepared document version to score.",
-            "title": "Document Id"
+            "description": "Canonical browser URL component.",
+            "title": "Url Segment"
           },
+          "workspace_slug": {
+            "description": "Slug of the workspace that owns the project.",
+            "title": "Workspace Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "product",
+          "created_by",
+          "created_at",
+          "workspace_slug"
+        ],
+        "title": "PublicProjectOut",
+        "type": "object"
+      },
+      "PublicQuoteRequest": {
+        "additionalProperties": false,
+        "description": "Price a selected target using Persona Score public identifiers.",
+        "properties": {
+          "judge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved workspace Judge. Omit for the default.",
+            "title": "Judge Id"
+          },
+          "pricing_target": {
+            "description": "The work these credit terms will price.",
+            "discriminator": {
+              "mapping": {
+                "persona_research": "#/components/schemas/PersonaResearchPricingTarget",
+                "score_run": "#/components/schemas/ScoreRunPricingTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScoreRunPricingTarget"
+              },
+              {
+                "$ref": "#/components/schemas/PersonaResearchPricingTarget"
+              }
+            ],
+            "title": "Pricing Target"
+          },
+          "scorecard_revision_ids": {
+            "description": "Scorecard revisions to quote.",
+            "items": {
+              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]{0,8}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Scorecard Revision Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pricing_target"
+        ],
+        "title": "PublicQuoteRequest",
+        "type": "object"
+      },
+      "PublicRunRequest": {
+        "additionalProperties": false,
+        "description": "Start scoring with current revision references from the scorecard listing.",
+        "properties": {
           "judge_id": {
             "anyOf": [
               {
@@ -1407,7 +2194,7 @@
             "description": "Quoted work to reserve.",
             "title": "Quote Id"
           },
-          "scorecard_ids": {
+          "scorecard_revision_ids": {
             "description": "Current scorecard revision SIDs, in selection order.",
             "items": {
               "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]{0,8}$",
@@ -1415,88 +2202,64 @@
             },
             "maxItems": 20,
             "minItems": 1,
-            "title": "Scorecard Ids",
+            "title": "Scorecard Revision Ids",
             "type": "array"
           },
-          "tier": {
-            "default": "standard",
-            "description": "Standard or premium grading.",
-            "enum": [
-              "standard",
-              "premium"
-            ],
-            "title": "Tier",
+          "scoring_input": {
+            "$ref": "#/components/schemas/ScoringInput",
+            "description": "Web page or prepared document."
+          }
+        },
+        "required": [
+          "scorecard_revision_ids"
+        ],
+        "title": "PublicRunRequest",
+        "type": "object"
+      },
+      "QuoteOut": {
+        "description": "The maximum and shortfall to display before submission.",
+        "properties": {
+          "billing_mode": {
+            "default": "prepaid",
+            "description": "Workspace credit policy.",
+            "title": "Billing Mode",
             "type": "string"
           },
-          "url": {
+          "id": {
+            "description": "Single-use quote id.",
+            "title": "Id",
+            "type": "string"
+          },
+          "maximum_credits": {
+            "description": "Maximum charge in credits.",
+            "title": "Maximum Credits",
+            "type": "string"
+          },
+          "model": {
             "anyOf": [
               {
-                "maxLength": 2000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The page to score. Optional: the project's website when left out. http or https only.",
-            "title": "Url"
-          }
-        },
-        "required": [
-          "scorecard_ids"
-        ],
-        "title": "PublicRunRequest",
-        "type": "object"
-      },
-      "QuoteOut": {
-        "description": "Legacy whole-score limits and the exact fractional terms for this reservation.",
-        "properties": {
-          "id": {
-            "description": "Single-use quote id.",
-            "title": "Id",
-            "type": "string"
+            "description": "Grading model or panel pinned for this quote.",
+            "title": "Model"
           },
-          "maximum": {
-            "description": "Whole-score upper bound. Use maximum_milliscores for the exact charge.",
-            "title": "Maximum",
-            "type": "integer"
-          },
-          "maximum_milliscores": {
+          "premium_credits": {
             "anyOf": [
               {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Exact maximum in thousandths of a score.",
-            "title": "Maximum Milliscores"
-          },
-          "org_id": {
-            "description": "Workspace that owns the balance.",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Org Id",
-            "type": "string"
-          },
-          "premium_scores": {
-            "anyOf": [
-              {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "description": "Premium total for these cards, or null for research.",
-            "title": "Premium Scores"
+            "title": "Premium Credits"
           },
-          "shortfall": {
-            "description": "Additional whole scores sufficient to start.",
-            "title": "Shortfall",
-            "type": "integer"
-          },
-          "shortfall_milliscores": {
+          "repeats": {
             "anyOf": [
               {
                 "type": "integer"
@@ -1505,95 +2268,42 @@
                 "type": "null"
               }
             ],
-            "description": "Exact shortfall in thousandths of a score.",
-            "title": "Shortfall Milliscores"
+            "description": "Minimum requested samples per selected card.",
+            "title": "Repeats"
           },
-          "standard_scores": {
+          "shortfall_credits": {
+            "description": "Additional credits needed.",
+            "title": "Shortfall Credits",
+            "type": "string"
+          },
+          "standard_credits": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "description": "Standard total for these cards, or null for research.",
-            "title": "Standard Scores"
+            "title": "Standard Credits"
+          },
+          "workspace_id": {
+            "description": "Workspace that owns the balance.",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Workspace Id",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "maximum",
-          "standard_scores",
-          "premium_scores",
-          "shortfall",
-          "org_id"
+          "maximum_credits",
+          "standard_credits",
+          "premium_credits",
+          "shortfall_credits",
+          "workspace_id"
         ],
         "title": "QuoteOut",
-        "type": "object"
-      },
-      "QuoteRequest": {
-        "description": "Selected action and target; prices always come from the server.",
-        "properties": {
-          "action": {
-            "description": "Operation being priced.",
-            "enum": [
-              "score",
-              "research"
-            ],
-            "title": "Action",
-            "type": "string"
-          },
-          "judge_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Saved workspace Judge. Omit for the default.",
-            "title": "Judge Id"
-          },
-          "scorecard_ids": {
-            "description": "Scorecard revisions to quote.",
-            "items": {
-              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]{0,8}$",
-              "type": "string"
-            },
-            "maxItems": 20,
-            "title": "Scorecard Ids",
-            "type": "array"
-          },
-          "subject": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "URL or persona id.",
-            "title": "Subject"
-          },
-          "tier": {
-            "default": "standard",
-            "description": "Grading tier.",
-            "enum": [
-              "standard",
-              "premium"
-            ],
-            "title": "Tier",
-            "type": "string"
-          }
-        },
-        "required": [
-          "action"
-        ],
-        "title": "QuoteRequest",
         "type": "object"
       },
       "ResearchConfidence": {
@@ -1626,11 +2336,25 @@
         "title": "ResearchConfidence",
         "type": "object"
       },
-      "ResearchOut": {
+      "ResearchModule": {
+        "description": "A part of a persona its research covers. The user chooses them; the role is always one (sections.py).",
+        "enum": [
+          "role",
+          "pains",
+          "triggers",
+          "objections",
+          "demographics",
+          "tools",
+          "buying"
+        ],
+        "title": "ResearchModule",
+        "type": "string"
+      },
+      "ResearchReportOut": {
         "description": "What one research run found about a persona.",
         "properties": {
           "claims": {
-            "description": "The pains, triggers and objections, hypotheses included.",
+            "description": "Findings and hypotheses from the modules covered by this report.",
             "items": {
               "$ref": "#/components/schemas/ClaimOut"
             },
@@ -1643,6 +2367,21 @@
             "title": "Created At",
             "type": "string"
           },
+          "demographics": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DemographicObservation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Structured observations, if found.",
+            "title": "Demographics"
+          },
           "id": {
             "description": "The research's id.",
             "pattern": "^research:[a-z0-9]+(?:-[a-z0-9]+)*$",
@@ -1653,6 +2392,14 @@
             "description": "The model that searched, read and wrote it.",
             "title": "Model",
             "type": "string"
+          },
+          "researched_modules": {
+            "description": "Research modules covered by this report.",
+            "items": {
+              "$ref": "#/components/schemas/ResearchModule"
+            },
+            "title": "Researched Modules",
+            "type": "array"
           },
           "role_confidence": {
             "anyOf": [
@@ -1702,15 +2449,17 @@
           "model",
           "role_summary",
           "role_source_ids",
+          "researched_modules",
           "claims",
+          "demographics",
           "sources",
           "searches"
         ],
-        "title": "ResearchOut",
+        "title": "ResearchReportOut",
         "type": "object"
       },
       "RunCardOut": {
-        "description": "The pinned card summary; pending results are explicit nulls.",
+        "description": "A pinned scorecard revision and its evaluation summary, including pending results.",
         "properties": {
           "agreement": {
             "anyOf": [
@@ -1723,12 +2472,6 @@
             ],
             "description": "Agreement across successful gradings of this result."
           },
-          "card_id": {
-            "description": "The immutable scorecard revision.",
-            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
-            "title": "Card Id",
-            "type": "string"
-          },
           "error": {
             "anyOf": [
               {
@@ -1738,7 +2481,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the card failed to produce a score.",
+            "description": "Why the evaluation failed to produce a score.",
             "title": "Error"
           },
           "evaluation_id": {
@@ -1751,7 +2494,7 @@
                 "type": "null"
               }
             ],
-            "description": "The evaluation once this card has been graded.",
+            "description": "The evaluation id, once graded.",
             "title": "Evaluation Id"
           },
           "high": {
@@ -1765,14 +2508,8 @@
                 "type": "null"
               }
             ],
-            "description": "The highest valid repeat.",
+            "description": "The highest score across valid repeats.",
             "title": "High"
-          },
-          "lineage": {
-            "description": "The card shared by every revision.",
-            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
-            "title": "Lineage",
-            "type": "string"
           },
           "low": {
             "anyOf": [
@@ -1785,13 +2522,19 @@
                 "type": "null"
               }
             ],
-            "description": "The lowest valid repeat.",
+            "description": "The lowest score across valid repeats.",
             "title": "Low"
           },
           "name": {
             "description": "The scorecard name at that revision.",
             "title": "Name",
             "type": "string"
+          },
+          "revision_number": {
+            "description": "The revision number of the scorecard.",
+            "minimum": 1.0,
+            "title": "Revision Number",
+            "type": "integer"
           },
           "score": {
             "anyOf": [
@@ -1807,6 +2550,18 @@
             "description": "The mean score across valid repeats.",
             "title": "Score"
           },
+          "scorecard_id": {
+            "description": "The scorecard identity shared by every revision.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Scorecard Id",
+            "type": "string"
+          },
+          "scorecard_revision_id": {
+            "description": "The immutable scorecard revision.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+            "title": "Scorecard Revision Id",
+            "type": "string"
+          },
           "url_segment": {
             "anyOf": [
               {
@@ -1818,19 +2573,13 @@
             ],
             "description": "The browser address of the pinned revision.",
             "title": "Url Segment"
-          },
-          "version": {
-            "description": "The revision number within the card's lineage.",
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
           }
         },
         "required": [
-          "card_id",
-          "lineage",
+          "scorecard_revision_id",
+          "scorecard_id",
           "name",
-          "version",
+          "revision_number",
           "evaluation_id",
           "score",
           "low",
@@ -1841,340 +2590,334 @@
         "title": "RunCardOut",
         "type": "object"
       },
-      "ScorecardChoice": {
-        "description": "A current revision that can be quoted and run.",
+      "ScoreRunDetailOut": {
+        "description": "The run, its shared capture and the detailed evaluations made so far.",
         "properties": {
+          "created_at": {
+            "description": "When the run was requested (UTC).",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evaluation_summaries": {
+            "description": "The independent evaluation summaries in selection order.",
+            "items": {
+              "$ref": "#/components/schemas/RunCardOut"
+            },
+            "title": "Evaluation Summaries",
+            "type": "array"
+          },
+          "evaluations": {
+            "description": "The evaluations in card selection order.",
+            "items": {
+              "$ref": "#/components/schemas/ScorecardEvaluationOut"
+            },
+            "title": "Evaluations",
+            "type": "array"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoringEvidenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Scoring evidence, once prepared."
+          },
+          "has_cover": {
+            "default": false,
+            "description": "Whether a first-page preview is available.",
+            "title": "Has Cover",
+            "type": "boolean"
+          },
           "id": {
-            "description": "The current revision's id.",
-            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
+            "description": "The run's id.",
+            "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
             "title": "Id",
             "type": "string"
           },
+          "job": {
+            "$ref": "#/components/schemas/JobOut",
+            "description": "The run's progress."
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pinned Judge settings."
+          },
+          "judge_id": {
+            "default": "standard",
+            "description": "Judge selected for this run.",
+            "title": "Judge Id",
+            "type": "string"
+          },
+          "judge_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quoted Judge name.",
+            "title": "Judge Name"
+          },
+          "passing_score": {
+            "default": 60,
+            "description": "The pinned passing mark for this run.",
+            "enum": [
+              50,
+              60
+            ],
+            "title": "Passing Score",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "The project it belongs to.",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "scorecard_revision_ids": {
+            "description": "Exact scorecard revisions in selection order.",
+            "items": {
+              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+              "type": "string"
+            },
+            "title": "Scorecard Revision Ids",
+            "type": "array"
+          },
+          "scoring_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NativeSource"
+              },
+              {
+                "$ref": "#/components/schemas/WebSource"
+              }
+            ],
+            "description": "The exact web page or native document scored.",
+            "title": "Scoring Input"
+          },
+          "url_segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canonical browser URL component.",
+            "title": "Url Segment"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "scoring_input",
+          "judge_id",
+          "created_at",
+          "job",
+          "scorecard_revision_ids",
+          "evaluation_summaries",
+          "evidence",
+          "evaluations"
+        ],
+        "title": "ScoreRunDetailOut",
+        "type": "object"
+      },
+      "ScoreRunOut": {
+        "description": "One capture request with the selected scorecards and their results so far.",
+        "properties": {
+          "created_at": {
+            "description": "When the run was requested (UTC).",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evaluation_summaries": {
+            "description": "The independent evaluation summaries in selection order.",
+            "items": {
+              "$ref": "#/components/schemas/RunCardOut"
+            },
+            "title": "Evaluation Summaries",
+            "type": "array"
+          },
+          "has_cover": {
+            "default": false,
+            "description": "Whether a first-page preview is available.",
+            "title": "Has Cover",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The run's id.",
+            "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobOut",
+            "description": "The run's progress."
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pinned Judge settings."
+          },
+          "judge_id": {
+            "default": "standard",
+            "description": "Judge selected for this run.",
+            "title": "Judge Id",
+            "type": "string"
+          },
+          "judge_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quoted Judge name.",
+            "title": "Judge Name"
+          },
+          "passing_score": {
+            "default": 60,
+            "description": "The pinned passing mark for this run.",
+            "enum": [
+              50,
+              60
+            ],
+            "title": "Passing Score",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "The project it belongs to.",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "scorecard_revision_ids": {
+            "description": "Exact scorecard revisions in selection order.",
+            "items": {
+              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+              "type": "string"
+            },
+            "title": "Scorecard Revision Ids",
+            "type": "array"
+          },
+          "scoring_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NativeSource"
+              },
+              {
+                "$ref": "#/components/schemas/WebSource"
+              }
+            ],
+            "description": "The exact web page or native document scored.",
+            "title": "Scoring Input"
+          },
+          "url_segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canonical browser URL component.",
+            "title": "Url Segment"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "scoring_input",
+          "judge_id",
+          "created_at",
+          "job",
+          "scorecard_revision_ids",
+          "evaluation_summaries"
+        ],
+        "title": "ScoreRunOut",
+        "type": "object"
+      },
+      "ScoreRunPricingTarget": {
+        "additionalProperties": false,
+        "description": "The input that will be evaluated in a score run.",
+        "properties": {
+          "kind": {
+            "const": "score_run",
+            "description": "Score run pricing target.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "scoring_input": {
+            "$ref": "#/components/schemas/ScoringInput",
+            "description": "Web page or document to score."
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ScoreRunPricingTarget",
+        "type": "object"
+      },
+      "ScorecardChoice": {
+        "description": "A current revision that can be quoted and run.",
+        "properties": {
           "name": {
             "description": "The scorecard name.",
             "title": "Name",
             "type": "string"
           },
-          "version": {
+          "revision_number": {
             "description": "The revision number.",
-            "title": "Version",
+            "title": "Revision Number",
             "type": "integer"
+          },
+          "scorecard_id": {
+            "description": "The scorecard's stable id.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Scorecard Id",
+            "type": "string"
+          },
+          "scorecard_revision_id": {
+            "description": "The current revision's id.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+            "title": "Scorecard Revision Id",
+            "type": "string"
           }
         },
         "required": [
-          "id",
+          "scorecard_id",
+          "scorecard_revision_id",
           "name",
-          "version"
+          "revision_number"
         ],
         "title": "ScorecardChoice",
         "type": "object"
       },
-      "ScorecardRunDetailOut": {
-        "description": "The run, its shared capture and the detailed evaluations made so far.",
-        "properties": {
-          "capture": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CaptureOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The capture, once taken."
-          },
-          "cards": {
-            "description": "The independent card summaries in selection order.",
-            "items": {
-              "$ref": "#/components/schemas/RunCardOut"
-            },
-            "title": "Cards",
-            "type": "array"
-          },
-          "created_at": {
-            "description": "When the run was requested (UTC).",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "evaluations": {
-            "description": "The evaluations in card selection order.",
-            "items": {
-              "$ref": "#/components/schemas/ScoredEvaluationOut"
-            },
-            "title": "Evaluations",
-            "type": "array"
-          },
-          "has_cover": {
-            "default": false,
-            "description": "Whether a first-page preview is available.",
-            "title": "Has Cover",
-            "type": "boolean"
-          },
-          "id": {
-            "description": "The run's id.",
-            "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Id",
-            "type": "string"
-          },
-          "job": {
-            "$ref": "#/components/schemas/JobOut",
-            "description": "The run's progress."
-          },
-          "judge": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/JudgeConfiguration"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Pinned Judge settings."
-          },
-          "judge_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Quoted Judge name.",
-            "title": "Judge Name"
-          },
-          "passing_score": {
-            "default": 60,
-            "description": "The pinned passing mark for this run.",
-            "enum": [
-              50,
-              60
-            ],
-            "title": "Passing Score",
-            "type": "integer"
-          },
-          "project_id": {
-            "description": "The project it belongs to.",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Project Id",
-            "type": "string"
-          },
-          "scorecard_ids": {
-            "description": "Exact scorecard revisions in selection order.",
-            "items": {
-              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
-              "type": "string"
-            },
-            "title": "Scorecard Ids",
-            "type": "array"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NativeSource"
-              },
-              {
-                "$ref": "#/components/schemas/WebSource"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The web address or immutable native file version.",
-            "title": "Source"
-          },
-          "tier": {
-            "default": "standard",
-            "description": "Selected grading tier.",
-            "enum": [
-              "standard",
-              "premium"
-            ],
-            "title": "Tier",
-            "type": "string"
-          },
-          "url": {
-            "description": "The page being scored.",
-            "title": "Url",
-            "type": "string"
-          },
-          "url_segment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Canonical browser URL component.",
-            "title": "Url Segment"
-          },
-          "viewport": {
-            "$ref": "#/components/schemas/Viewport",
-            "description": "The screen size of the capture."
-          }
-        },
-        "required": [
-          "id",
-          "project_id",
-          "url",
-          "viewport",
-          "tier",
-          "created_at",
-          "job",
-          "scorecard_ids",
-          "cards",
-          "capture",
-          "evaluations"
-        ],
-        "title": "ScorecardRunDetailOut",
-        "type": "object"
-      },
-      "ScorecardRunOut": {
-        "description": "One capture request with the selected scorecards and their results so far.",
-        "properties": {
-          "cards": {
-            "description": "The independent card summaries in selection order.",
-            "items": {
-              "$ref": "#/components/schemas/RunCardOut"
-            },
-            "title": "Cards",
-            "type": "array"
-          },
-          "created_at": {
-            "description": "When the run was requested (UTC).",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "has_cover": {
-            "default": false,
-            "description": "Whether a first-page preview is available.",
-            "title": "Has Cover",
-            "type": "boolean"
-          },
-          "id": {
-            "description": "The run's id.",
-            "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Id",
-            "type": "string"
-          },
-          "job": {
-            "$ref": "#/components/schemas/JobOut",
-            "description": "The run's progress."
-          },
-          "judge": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/JudgeConfiguration"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Pinned Judge settings."
-          },
-          "judge_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Quoted Judge name.",
-            "title": "Judge Name"
-          },
-          "passing_score": {
-            "default": 60,
-            "description": "The pinned passing mark for this run.",
-            "enum": [
-              50,
-              60
-            ],
-            "title": "Passing Score",
-            "type": "integer"
-          },
-          "project_id": {
-            "description": "The project it belongs to.",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Project Id",
-            "type": "string"
-          },
-          "scorecard_ids": {
-            "description": "Exact scorecard revisions in selection order.",
-            "items": {
-              "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
-              "type": "string"
-            },
-            "title": "Scorecard Ids",
-            "type": "array"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NativeSource"
-              },
-              {
-                "$ref": "#/components/schemas/WebSource"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The web address or immutable native file version.",
-            "title": "Source"
-          },
-          "tier": {
-            "default": "standard",
-            "description": "Selected grading tier.",
-            "enum": [
-              "standard",
-              "premium"
-            ],
-            "title": "Tier",
-            "type": "string"
-          },
-          "url": {
-            "description": "The page being scored.",
-            "title": "Url",
-            "type": "string"
-          },
-          "url_segment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Canonical browser URL component.",
-            "title": "Url Segment"
-          },
-          "viewport": {
-            "$ref": "#/components/schemas/Viewport",
-            "description": "The screen size of the capture."
-          }
-        },
-        "required": [
-          "id",
-          "project_id",
-          "url",
-          "viewport",
-          "tier",
-          "created_at",
-          "job",
-          "scorecard_ids",
-          "cards"
-        ],
-        "title": "ScorecardRunOut",
-        "type": "object"
-      },
-      "ScoredEvaluationOut": {
+      "ScorecardEvaluationOut": {
         "description": "The independent result of applying an immutable scorecard to one capture.",
         "properties": {
           "agreement": {
@@ -2188,18 +2931,12 @@
             ],
             "description": "Agreement across successful gradings of this result."
           },
-          "card_id": {
-            "description": "The exact scorecard revision used.",
-            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
-            "title": "Card Id",
-            "type": "string"
-          },
-          "criteria": {
+          "criterion_results": {
             "description": "Each criterion's result, in the card's order.",
             "items": {
               "$ref": "#/components/schemas/CriterionResultOut"
             },
-            "title": "Criteria",
+            "title": "Criterion Results",
             "type": "array"
           },
           "error": {
@@ -2250,11 +2987,19 @@
             "type": "string"
           },
           "repeats": {
-            "description": "How many usable grades the result rests on.",
+            "description": "How many usable samples the result rests on.",
             "title": "Repeats",
             "type": "integer"
           },
-          "total": {
+          "sample_scores": {
+            "description": "Weighted score of each complete sample, in execution order.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Sample Scores",
+            "type": "array"
+          },
+          "score": {
             "anyOf": [
               {
                 "type": "number"
@@ -2264,22 +3009,166 @@
               }
             ],
             "description": "The mean of the repeats' weighted totals; null if grading failed.",
-            "title": "Total"
+            "title": "Score"
+          },
+          "scorecard_revision_id": {
+            "description": "The exact scorecard revision used.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+            "title": "Scorecard Revision Id",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "card_id",
+          "scorecard_revision_id",
           "model",
-          "total",
+          "score",
           "low",
           "high",
+          "sample_scores",
           "repeats",
-          "criteria",
+          "criterion_results",
           "error"
         ],
-        "title": "ScoredEvaluationOut",
+        "title": "ScorecardEvaluationOut",
         "type": "object"
+      },
+      "ScorecardLibraryEntry": {
+        "description": "A stable scorecard and its currently published revision.",
+        "properties": {
+          "archived": {
+            "description": "Whether the scorecard is unavailable for new runs.",
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "current_revision_id": {
+            "description": "Current published revision.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$",
+            "title": "Current Revision Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Current display name of the scorecard.",
+            "title": "Name",
+            "type": "string"
+          },
+          "scorecard_id": {
+            "description": "Stable library identifier.",
+            "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Scorecard Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scorecard_id",
+          "current_revision_id",
+          "name",
+          "archived"
+        ],
+        "title": "ScorecardLibraryEntry",
+        "type": "object"
+      },
+      "ScoringEvidenceOut": {
+        "description": "Retained scoring evidence, with browser metadata only for web captures.",
+        "properties": {
+          "created_at": {
+            "description": "Evidence creation time in UTC.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Preparation failure reason, when available.",
+            "title": "Detail"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prepared document ID for native evidence.",
+            "title": "Document Id"
+          },
+          "id": {
+            "description": "Identifier for the scoring evidence.",
+            "pattern": "^evidence:[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CaptureOutcome",
+            "description": "How evidence preparation ended."
+          },
+          "page_count": {
+            "description": "Number of pages in the evidence PDF.",
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "pdf_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the evidence PDF, when available.",
+            "title": "Pdf Sha256"
+          },
+          "web_capture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebCaptureOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Browser metadata for web evidence."
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "web_capture",
+          "outcome",
+          "detail",
+          "page_count",
+          "pdf_sha256",
+          "created_at"
+        ],
+        "title": "ScoringEvidenceOut",
+        "type": "object"
+      },
+      "ScoringInput": {
+        "discriminator": {
+          "mapping": {
+            "document": "#/components/schemas/DocumentScoringInput",
+            "web": "#/components/schemas/WebScoringInput"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WebScoringInput"
+          },
+          {
+            "$ref": "#/components/schemas/DocumentScoringInput"
+          }
+        ]
       },
       "SourceOut": {
         "description": "One page research cites.",
@@ -2327,62 +3216,12 @@
         "title": "SourceOut",
         "type": "object"
       },
-      "SuggestedPersonaOut": {
-        "description": "One persona the model proposed. It is not a persona until it is added.",
-        "properties": {
-          "buying_role": {
-            "$ref": "#/components/schemas/BuyingRole",
-            "description": "The part they play when the product is bought."
-          },
-          "description": {
-            "description": "What they are responsible for, want and worry about.",
-            "title": "Description",
-            "type": "string"
-          },
-          "id": {
-            "description": "Its place in the suggestions, `cand_1` on.",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "description": "A role.",
-            "title": "Name",
-            "type": "string"
-          },
-          "reason": {
-            "description": "Why this person matters for this product.",
-            "title": "Reason",
-            "type": "string"
-          },
-          "segment": {
-            "description": "Where they work.",
-            "title": "Segment",
-            "type": "string"
-          },
-          "weight": {
-            "description": "How much their opinion decides a purchase, 0 to 4.",
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "segment",
-          "description",
-          "buying_role",
-          "weight",
-          "reason"
-        ],
-        "title": "SuggestedPersonaOut",
-        "type": "object"
-      },
       "UploadSession": {
         "description": "Where a file-capable client may transfer this one document.",
         "properties": {
-          "id": {
+          "document_id": {
             "description": "Immutable document version.",
-            "title": "Id",
+            "title": "Document Id",
             "type": "string"
           },
           "upload_url": {
@@ -2399,7 +3238,7 @@
           }
         },
         "required": [
-          "id",
+          "document_id",
           "upload_url"
         ],
         "title": "UploadSession",
@@ -2446,12 +3285,89 @@
         "title": "Viewport",
         "type": "string"
       },
+      "WebCaptureOut": {
+        "description": "Browser-specific facts about the web page captured for scoring.",
+        "properties": {
+          "final_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address after redirects, when known.",
+            "title": "Final Url"
+          },
+          "frames_skipped": {
+            "description": "Number of scroll positions omitted by sampling.",
+            "title": "Frames Skipped",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The requested web address.",
+            "title": "Url",
+            "type": "string"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport",
+            "description": "Viewport used for the capture."
+          }
+        },
+        "required": [
+          "url",
+          "final_url",
+          "viewport",
+          "frames_skipped"
+        ],
+        "title": "WebCaptureOut",
+        "type": "object"
+      },
+      "WebScoringInput": {
+        "additionalProperties": false,
+        "description": "A web page to capture in the selected browser viewport.",
+        "properties": {
+          "kind": {
+            "const": "web",
+            "default": "web",
+            "description": "Web page input.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Web address. Omit it to use the project's website.",
+            "title": "Url"
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Viewport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Browser viewport, defaulting to desktop."
+          }
+        },
+        "title": "WebScoringInput",
+        "type": "object"
+      },
       "WebSource": {
         "description": "Website submitted through the guarded capture pipeline.",
         "properties": {
           "kind": {
             "const": "web",
-            "default": "web",
             "description": "Source kind.",
             "title": "Kind",
             "type": "string"
@@ -2460,10 +3376,16 @@
             "description": "Submitted web page address.",
             "title": "Url",
             "type": "string"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport",
+            "description": "The browser viewport used for this web page."
           }
         },
         "required": [
-          "url"
+          "kind",
+          "url",
+          "viewport"
         ],
         "title": "WebSource",
         "type": "object"
@@ -2483,267 +3405,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/orgs/{org_id}/projects": {
-      "get": {
-        "description": "List projects accessible to a workspace-wide key. Requires read permission.",
-        "operationId": "list_projects",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "description": "Workspace slug.",
-              "examples": [
-                "example-workspace"
-              ],
-              "title": "Org Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Pass next_cursor from the previous page.",
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Pass next_cursor from the previous page.",
-              "title": "Cursor"
-            }
-          },
-          {
-            "description": "Maximum records per page.",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Maximum records per page.",
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_ProjectOut_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Supply an active API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The key needs an additional permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The resource is unavailable within this key's reach."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Check current job, quote and idempotency state."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Correct the request using the documented field types."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
-          }
-        },
-        "security": [
-          {
-            "PersonaScoreKey": []
-          }
-        ],
-        "summary": "List Projects",
-        "tags": [
-          "workspace"
-        ]
-      },
-      "post": {
-        "description": "Create a project with a workspace-wide key. Requires create_projects permission.",
-        "operationId": "create_project",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "description": "Workspace slug.",
-              "examples": [
-                "example-workspace"
-              ],
-              "title": "Org Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Reuse this UUID when retrying the same operation within 24 hours.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "description": "Reuse this UUID when retrying the same operation within 24 hours.",
-              "format": "uuid",
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "name": "Release review",
-                "product_url": "https://example.com"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/ProjectCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Supply an active API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The key needs an additional permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The resource is unavailable within this key's reach."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Check current job, quote and idempotency state."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Correct the request using the documented field types."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
-          }
-        },
-        "security": [
-          {
-            "PersonaScoreKey": []
-          }
-        ],
-        "summary": "New Project",
-        "tags": [
-          "workspace"
-        ]
-      }
-    },
     "/api/v1/projects/{project_id}": {
       "get": {
         "description": "Read a project and its product description. Requires read permission.",
@@ -2768,7 +3429,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectOut"
+                  "$ref": "#/components/schemas/PublicProjectOut"
                 }
               }
             },
@@ -2843,117 +3504,6 @@
         "summary": "Get Project",
         "tags": [
           "workspace"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/captures/{capture_id}/pdf": {
-      "get": {
-        "description": "Download the PDF evidence captured for a run. Requires read permission.",
-        "operationId": "capture_pdf",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "capture_id",
-            "required": true,
-            "schema": {
-              "description": "Project-scoped capture SID.",
-              "examples": [
-                "capture:example"
-              ],
-              "title": "Capture Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "description": "Project slug.",
-              "examples": [
-                "example-project"
-              ],
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/pdf": {}
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Supply an active API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The key needs an additional permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "The resource is unavailable within this key's reach."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Check current job, quote and idempotency state."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Correct the request using the documented field types."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicError"
-                }
-              }
-            },
-            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
-          }
-        },
-        "security": [
-          {
-            "PersonaScoreKey": []
-          }
-        ],
-        "summary": "Capture Pdf",
-        "tags": [
-          "sites"
         ]
       }
     },
@@ -3198,17 +3748,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}": {
+    "/api/v1/projects/{project_id}/documents/{document_id}": {
       "get": {
         "description": "Read the original name and preparation status of one version.",
         "operationId": "get_document",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -3309,17 +3859,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}/complete": {
+    "/api/v1/projects/{project_id}/documents/{document_id}/complete": {
       "post": {
         "description": "Finish transfer and queue preparation. Repeated calls return the same version.",
         "operationId": "complete_document_upload",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -3420,17 +3970,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}/content": {
+    "/api/v1/projects/{project_id}/documents/{document_id}/content": {
       "put": {
         "description": "Stream into a bounded local reservation when direct cloud transfer is unavailable.",
         "operationId": "transfer_document",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -3524,17 +4074,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}/cover": {
+    "/api/v1/projects/{project_id}/documents/{document_id}/cover": {
       "get": {
         "description": "Fetch the prepared first-page preview without transferring the full PDF.",
         "operationId": "document_cover",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -3628,17 +4178,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}/original": {
+    "/api/v1/projects/{project_id}/documents/{document_id}/original": {
       "get": {
         "description": "Download a scanned native original as an attachment.",
         "operationId": "download_document_original",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -3732,17 +4282,17 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/documents/{upload_id}/transfer": {
+    "/api/v1/projects/{project_id}/documents/{document_id}/transfer": {
       "post": {
         "description": "Reissue a transfer only for the exact file committed by the original reservation.",
         "operationId": "resume_document_upload",
         "parameters": [
           {
             "in": "path",
-            "name": "upload_id",
+            "name": "document_id",
             "required": true,
             "schema": {
-              "title": "Upload Id",
+              "title": "Document Id",
               "type": "string"
             }
           },
@@ -4104,7 +4654,7 @@
       },
       "post": {
         "description": "Add a customer persona to the project. Requires write permission.",
-        "operationId": "post_persona",
+        "operationId": "create_persona",
         "parameters": [
           {
             "in": "path",
@@ -4232,7 +4782,7 @@
     "/api/v1/projects/{project_id}/personas/suggestions": {
       "get": {
         "description": "Read suggested personas for the current project. Requires read permission.",
-        "operationId": "get_suggestions",
+        "operationId": "get_persona_suggestions",
         "parameters": [
           {
             "in": "path",
@@ -4253,7 +4803,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonaSuggestionsOut"
+                  "$ref": "#/components/schemas/PersonaSuggestionSetOut"
                 }
               }
             },
@@ -4332,7 +4882,7 @@
       },
       "post": {
         "description": "Generate persona suggestions from the product brief. Requires run permission.",
-        "operationId": "post_suggestions",
+        "operationId": "start_persona_suggestions",
         "parameters": [
           {
             "in": "path",
@@ -4667,7 +5217,7 @@
     "/api/v1/projects/{project_id}/personas/{persona_id}/research": {
       "post": {
         "description": "Research one persona. Retrieve grounded findings from the persona after the job finishes. Requires run permission.",
-        "operationId": "post_research",
+        "operationId": "start_persona_research",
         "parameters": [
           {
             "in": "path",
@@ -4910,7 +5460,7 @@
       },
       "put": {
         "description": "Replace the product brief and its alternatives. Requires write permission.",
-        "operationId": "put_product",
+        "operationId": "replace_product",
         "parameters": [
           {
             "in": "path",
@@ -4930,10 +5480,12 @@
           "content": {
             "application/json": {
               "example": {
-                "alternatives": [],
-                "brief": "Tools for product teams.",
-                "category": "Analytics",
-                "url": "https://example.com"
+                "product": {
+                  "alternatives": [],
+                  "category": "Analytics",
+                  "description": "Tools for product teams.",
+                  "url": "https://example.com"
+                }
               },
               "schema": {
                 "$ref": "#/components/schemas/ProductUpdate"
@@ -4947,7 +5499,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectOut"
+                  "$ref": "#/components/schemas/PublicProjectOut"
                 }
               }
             },
@@ -5019,7 +5571,7 @@
             "PersonaScoreKey": []
           }
         ],
-        "summary": "Put Product",
+        "summary": "Replace Product",
         "tags": [
           "workspace"
         ]
@@ -5028,7 +5580,7 @@
     "/api/v1/projects/{project_id}/product/analysis": {
       "post": {
         "description": "Analyze a product website and poll the returned job. Requires run permission.",
-        "operationId": "post_analysis",
+        "operationId": "start_product_analysis",
         "parameters": [
           {
             "in": "path",
@@ -5187,12 +5739,17 @@
           "content": {
             "application/json": {
               "example": {
-                "action": "score",
-                "subject": "https://example.com",
-                "tier": "standard"
+                "judge_id": "standard",
+                "pricing_target": {
+                  "kind": "score_run",
+                  "scoring_input": {
+                    "kind": "web",
+                    "url": "https://example.com"
+                  }
+                }
               },
               "schema": {
-                "$ref": "#/components/schemas/QuoteRequest"
+                "$ref": "#/components/schemas/PublicQuoteRequest"
               }
             }
           },
@@ -5281,10 +5838,116 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/runnable-scorecard-revisions": {
+      "get": {
+        "description": "List current revisions available to quote and score.",
+        "operationId": "list_runnable_scorecard_revisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScorecardChoice"
+                  },
+                  "title": "Response List Runnable Scorecard Revisions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "List Runnable Scorecard Revisions",
+        "tags": [
+          "scorecards"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/score-runs": {
       "get": {
         "description": "List the project's scoring runs. Requires read permission.",
-        "operationId": "list_runs",
+        "operationId": "list_score_runs",
         "parameters": [
           {
             "in": "path",
@@ -5338,7 +6001,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ScorecardRunOut_"
+                  "$ref": "#/components/schemas/Page_ScoreRunOut_"
                 }
               }
             },
@@ -5417,7 +6080,7 @@
       },
       "post": {
         "description": "Score a page with the selected scorecards using one capture. Requires run permission.",
-        "operationId": "post_run",
+        "operationId": "start_score_run",
         "parameters": [
           {
             "in": "path",
@@ -5449,8 +6112,11 @@
           "content": {
             "application/json": {
               "example": {
-                "tier": "standard",
-                "url": "https://example.com"
+                "judge_id": "standard",
+                "scoring_input": {
+                  "kind": "web",
+                  "url": "https://example.com"
+                }
               },
               "schema": {
                 "$ref": "#/components/schemas/PublicRunRequest"
@@ -5464,7 +6130,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScorecardRunOut"
+                  "$ref": "#/components/schemas/ScoreRunOut"
                 }
               }
             },
@@ -5545,7 +6211,7 @@
     "/api/v1/projects/{project_id}/score-runs/{run_id}": {
       "get": {
         "description": "Retrieve a score run with its evaluations, evidence and capture. Requires read permission.",
-        "operationId": "get_run",
+        "operationId": "get_score_run",
         "parameters": [
           {
             "in": "path",
@@ -5579,7 +6245,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScorecardRunDetailOut"
+                  "$ref": "#/components/schemas/ScoreRunDetailOut"
                 }
               }
             },
@@ -5660,7 +6326,7 @@
     "/api/v1/projects/{project_id}/score-runs/{run_id}/cover": {
       "get": {
         "description": "Retrieve the retained first page of a website or document evaluation.",
-        "operationId": "get_run_cover",
+        "operationId": "get_score_run_cover",
         "parameters": [
           {
             "in": "path",
@@ -5770,7 +6436,7 @@
     },
     "/api/v1/projects/{project_id}/scorecards": {
       "get": {
-        "description": "List the project's current, runnable scorecards.",
+        "description": "List the project's scorecards and their current revisions.",
         "operationId": "list_scorecards",
         "parameters": [
           {
@@ -5793,7 +6459,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ScorecardChoice"
+                    "$ref": "#/components/schemas/ScorecardLibraryEntry"
                   },
                   "title": "Response List Scorecards",
                   "type": "array"
@@ -5871,6 +6537,380 @@
         "summary": "List Scorecards",
         "tags": [
           "scorecards"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/scoring-evidence/{evidence_id}/pdf": {
+      "get": {
+        "description": "Download the PDF evidence captured for a run. Requires read permission.",
+        "operationId": "download_scoring_evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "description": "Project-scoped evidence SID.",
+              "examples": [
+                "evidence:example"
+              ],
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Download Scoring Evidence",
+        "tags": [
+          "scoring evidence"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_slug}/projects": {
+      "get": {
+        "description": "List projects accessible to a workspace-wide key. Requires read permission.",
+        "operationId": "list_projects",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "required": true,
+            "schema": {
+              "description": "Workspace slug.",
+              "examples": [
+                "example-workspace"
+              ],
+              "title": "Workspace Slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pass next_cursor from the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pass next_cursor from the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Maximum records per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum records per page.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PublicProjectOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "List Projects",
+        "tags": [
+          "workspace"
+        ]
+      },
+      "post": {
+        "description": "Create a project with a workspace-wide key. Requires create_projects permission.",
+        "operationId": "create_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "required": true,
+            "schema": {
+              "description": "Workspace slug.",
+              "examples": [
+                "example-workspace"
+              ],
+              "title": "Workspace Slug",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reuse this UUID when retrying the same operation within 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "Reuse this UUID when retrying the same operation within 24 hours.",
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "Release review",
+                "product": {
+                  "url": "https://example.com"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "New Project",
+        "tags": [
+          "workspace"
         ]
       }
     }

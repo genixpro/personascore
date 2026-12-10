@@ -123,7 +123,7 @@ class FakeVertex:
         self,
         store: Store | None = None,
         *,
-        org_id: str | None = None,
+        workspace_id: str | None = None,
         project_id: str | None = None,
         job_id: str | None = None,
     ) -> LlmRun:
@@ -132,7 +132,9 @@ class FakeVertex:
         The model is pinned to Claude whatever the configured default, because this fake speaks Anthropic's API.
         """
         model = AnthropicModel(CLAUDE, provider=AnthropicProvider(anthropic_client=self.client()))
-        return LlmRun(store, org_id=org_id, project_id=project_id, job_id=job_id, model=model, retry=fast_retry())
+        return LlmRun(
+            store, workspace_id=workspace_id, project_id=project_id, job_id=job_id, model=model, retry=fast_retry()
+        )
 
     @asynccontextmanager
     async def allowed(self) -> AsyncIterator[FakeVertex]:

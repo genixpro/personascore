@@ -44,7 +44,7 @@ export function CliLoginScreen() {
       <Section title="Terminal access" card>
         <Stack gap="md">
           <Facts>
-            <Fact label="Account">{me.data.email ?? me.data.uid}</Fact>
+            <Fact label="Account">{me.data.email ?? me.data.user_id}</Fact>
             <Fact label="Installation">{window.location.origin}</Fact>
           </Facts>
           <Inline gap="sm">

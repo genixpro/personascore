@@ -21,4 +21,4 @@ def test_only_scorecard_sids_accept_a_revision():
     assert parse_sid("persona:founder@12", SidKind.persona) is None
     assert parse_sid("persona:foo/bar", SidKind.persona) is None
     assert parse_sid("persona:foo%2Fbar", SidKind.persona) is None
-    assert parse_sid("capture:founder", SidKind.persona) is None
+    assert parse_sid("evidence:founder", SidKind.persona) is None

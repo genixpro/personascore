@@ -1,7 +1,7 @@
 # pyright: strict
 """The model call log: one document per request to the model, in the `llm_calls` collection.
 
-Written after every request by ledger.py, so cost and failures can be traced to an organization, a project, a job
+Written after every request by ledger.py, so cost and failures can be traced to a workspace, a project, a job
 and a purpose. Nothing in the app reads it back; it is for people investigating usage.
 """
 
@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field
 
 from personascore.general.backend.config import ModelEffort
-from personascore.ontology.backend.ids import JobId, OrgId, ProjectId
+from personascore.ontology.backend.ids import JobId, ProjectId, WorkspaceId
 from personascore.ontology.backend.stored import StoredModel
 
 # Exported so the store's repository and store/validate.py name the collection from one place.
@@ -25,7 +25,7 @@ class LlmCall(StoredModel):
     New calls get an `llm_…` id; calls logged before this model existed have MongoDB ObjectIds.
     """
 
-    org_id: OrgId | None = Field(default=None, description="The organization the call is counted against, if any.")
+    workspace_id: WorkspaceId | None = Field(default=None, description="The workspace the call is counted against, if any.")
     project_id: ProjectId | None = Field(default=None, description="The project the call was made for, if any.")
     job_id: JobId | None = Field(default=None, description="The job the call was made in, if any.")
     purpose: str = Field(description='What the call was for, in the caller\'s words, e.g. "research role per_1a2b".')

@@ -10,18 +10,18 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { failure, fakeApi, json, type ApiCall } from "@/general/frontend/backend_api/api_testing";
-import type { ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import type { ScoreRunDetailOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { capture, evaluation, job, runCard, scoreRunDetail, stubCaptureTab } from "./scorecards_testing";
 import { scorecardsScreens } from "./screens";
 
 const RUN = "GET /api/projects/proj_1/score-runs/run_1";
-const PDF = "GET /api/projects/proj_1/captures/cap_1/pdf";
+const PDF = "GET /api/projects/proj_1/scoring-evidence/evd_1/pdf";
 const COVER = "GET /api/projects/proj_1/score-runs/run_1/cover";
 const pdfAnswer = () => new Response(new Blob(["%PDF-1.7"]), { headers: { "Content-Type": "application/pdf" } });
 
 /** Open `run_1` of `proj_1`, which the fake server answers with `run`. */
-async function renderRun(run: ScorecardRunDetailOut, routes: Record<string, (call: ApiCall) => Response> = {}) {
+async function renderRun(run: ScoreRunDetailOut, routes: Record<string, (call: ApiCall) => Response> = {}) {
   const api = fakeApi({ [RUN]: () => json(run), ...routes });
   const rendered = await renderScreens(scorecardsScreens, "/p/proj_1/scores/run_1");
   // The page's heading is the run's page: wait for it, so each test starts from a drawn run.
@@ -36,10 +36,10 @@ const headline = () =>
   }).parentElement?.textContent ?? "";
 
 /** A run that is grading its second of two personas: four steps, two finished, one evaluation in. */
-const running = (overrides: Partial<ScorecardRunDetailOut> = {}) =>
+const running = (overrides: Partial<ScoreRunDetailOut> = {}) =>
   scoreRunDetail({
     job: job({ state: "running", stage: "Grading as CFO", done: 2, total: 4, cost_usd: 0.01, finished_at: null }),
-    cards: [runCard({ score: null, low: null, high: null })],
+    evaluation_summaries: [runCard({ score: null, low: null, high: null })],
     ...overrides,
   });
 
@@ -73,7 +73,12 @@ describe("ScoreRunScreen while the run works", () => {
 
   it("shows a card result as soon as it is evaluated", async () => {
     await renderRun(
-      running({ cards: [runCard(), runCard({ card_id: "card_2", name: "Accessibility", score: null })] }),
+      running({
+        evaluation_summaries: [
+          runCard(),
+          runCard({ scorecard_revision_id: "card_2", name: "Accessibility", score: null }),
+        ],
+      }),
     );
     expect(screen.getByRole("button", { name: /Pricing page/ })).toBeTruthy();
     expect(screen.getByText("Awaiting score")).toBeTruthy();
@@ -82,7 +87,7 @@ describe("ScoreRunScreen while the run works", () => {
 
   it("counts a visible score before its run summary arrives", async () => {
     await renderRun(
-      running({ evaluations: [evaluation({ total: 65, agreement: { samples: 3, level: 2, sd: 3.24 } })] }),
+      running({ evaluations: [evaluation({ score: 65, agreement: { samples: 3, level: 2, sd: 3.24 } })] }),
     );
     expect(screen.queryByText(/grading agreement/i)).toBeNull();
     expect(screen.queryByText(/standard deviation/i)).toBeNull();
@@ -97,8 +102,8 @@ describe("ScoreRunScreen while the run works", () => {
   it("shows a real zero after one grading, with no agreement diamond", async () => {
     await renderRun(
       scoreRunDetail({
-        evaluations: [evaluation({ total: 0, low: 0, high: 0, repeats: 1 })],
-        cards: [runCard({ score: 0, low: 0, high: 0 })],
+        evaluations: [evaluation({ score: 0, low: 0, high: 0, repeats: 1 })],
+        evaluation_summaries: [runCard({ score: 0, low: 0, high: 0 })],
       }),
     );
     expect(screen.queryByText(/judged once/i)).toBeNull();
@@ -134,10 +139,10 @@ describe("ScoreRunScreen while the run works", () => {
 });
 
 describe("ScoreRunScreen for a run that failed", () => {
-  const failed = (overrides: Partial<ScorecardRunDetailOut> = {}) =>
+  const failed = (overrides: Partial<ScoreRunDetailOut> = {}) =>
     scoreRunDetail({
       job: job({ state: "failed", done: 1, error: "The model could not be reached. Try again in a few minutes." }),
-      cards: [],
+      evaluation_summaries: [],
       ...overrides,
     });
 
@@ -152,7 +157,9 @@ describe("ScoreRunScreen for a run that failed", () => {
   });
 
   it("still shows what was graded before the failure", async () => {
-    await renderRun(failed({ cards: [runCard()], evaluations: [evaluation({ card_id: "card_1" })] }));
+    await renderRun(
+      failed({ evaluation_summaries: [runCard()], evaluations: [evaluation({ scorecard_revision_id: "card_1" })] }),
+    );
     expect(screen.getByRole("alert"), "the failure is reported").toBeTruthy();
     expect(
       within(screen.getByRole("article", { name: "Scorecard" })).getAllByRole("listitem"),
@@ -164,12 +171,12 @@ describe("ScoreRunScreen for a run that failed", () => {
     await renderRun(
       failed({
         job: job({ state: "failed", error: "The site's robots.txt does not allow this page to be read." }),
-        capture: capture({ outcome: "refused_by_robots", detail: "robots.txt disallows /pricing", frames: 0 }),
+        evidence: capture({ outcome: "refused_by_robots", detail: "robots.txt disallows /pricing", page_count: 0 }),
         evaluations: [],
       }),
     );
     expect(screen.getByRole("alert").textContent, "the run's reason").toContain("robots.txt does not allow");
-    const section = screen.getByRole("region", { name: "Capture" });
+    const section = screen.getByRole("region", { name: "Web capture" });
     expect(section.textContent, "the capture's own detail").toContain("robots.txt disallows /pricing");
     expect(within(section).queryByRole("button"), "there is no PDF, so no button").toBeNull();
   });
@@ -177,7 +184,9 @@ describe("ScoreRunScreen for a run that failed", () => {
 
 describe("ScoreRunScreen for a finished run", () => {
   it("names the page in its heading and the browser tab", async () => {
-    await renderRun(scoreRunDetail({ url: "https://acme.example/pricing" }));
+    await renderRun(
+      scoreRunDetail({ scoring_input: { kind: "web", url: "https://acme.example/pricing", viewport: "desktop" } }),
+    );
     expect(
       screen.getByRole("heading", { level: 1, name: "acme.example/pricing" }),
       "the page scored heads the screen, without its scheme",
@@ -198,7 +207,7 @@ describe("ScoreRunScreen for a finished run", () => {
     expect(headline(), "its dial, score and range are the one framed figure").toMatch(/^ScoreScore 65.*Range/);
     expect(sheet.queryByRole("button", { name: /Pricing page/ }), "one scorecard is not a row to open").toBeNull();
     expect(sheet.getAllByRole("listitem"), "its criteria are simply listed").toHaveLength(2);
-    expect(sheet.getByRole("link", { name: "View scorecard used · version 1" }).getAttribute("href")).toBe(
+    expect(sheet.getByRole("link", { name: "View scorecard used · revision 1" }).getAttribute("href")).toBe(
       "/p/proj_1/scorecards/card_1",
     );
   });
@@ -219,7 +228,7 @@ describe("ScoreRunScreen for a finished run", () => {
       [COVER]: () => new Response(new Blob(["webp"])),
     });
     const result = screen.getByRole("article", { name: "Scorecard" });
-    const beside = screen.getByRole("region", { name: "Capture" });
+    const beside = screen.getByRole("region", { name: "Web capture" });
     expect(beside.closest<HTMLElement>(".l-columns")?.dataset.layout, "a rail at the end of the row").toBe("rail");
     expect(
       result.compareDocumentPosition(beside) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -234,17 +243,19 @@ describe("ScoreRunScreen for a finished run", () => {
     });
     await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1/cover")).toHaveLength(1));
     await waitFor(() => expect(container.querySelector(".run-cover"), "the frame goes with its picture").toBeNull());
-    expect(screen.getByRole("region", { name: "Capture" }).textContent, "the facts stay").toContain("Frames");
+    expect(screen.getByRole("region", { name: "Web capture" }).textContent, "the facts stay").toContain("Frames");
   });
 
   it("asks for no preview of a run that has none", async () => {
     const { api } = await renderRun(scoreRunDetail());
-    expect(screen.getByRole("region", { name: "Capture" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Web capture" })).toBeTruthy();
     expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1/cover")).toHaveLength(0);
   });
 
   it("goes back to Scoring from a run graded without a card", async () => {
-    await renderRun(scoreRunDetail({ cards: [runCard(), runCard({ card_id: "card_2" })] }));
+    await renderRun(
+      scoreRunDetail({ evaluation_summaries: [runCard(), runCard({ scorecard_revision_id: "card_2" })] }),
+    );
     expect(
       within(screen.getByRole("navigation", { name: "Breadcrumb" }))
         .getByRole("link", { name: "Scoring" })
@@ -255,9 +266,14 @@ describe("ScoreRunScreen for a finished run", () => {
   it("shows independent results and keeps the failed card's reason with that card", async () => {
     const { user } = await renderRun(
       scoreRunDetail({
-        cards: [
+        evaluation_summaries: [
           runCard({ name: "Buying readiness" }),
-          runCard({ card_id: "card_2", name: "First impression", score: null, error: "No usable grades." }),
+          runCard({
+            scorecard_revision_id: "card_2",
+            name: "First impression",
+            score: null,
+            error: "No usable grades.",
+          }),
         ],
       }),
     );
@@ -269,8 +285,8 @@ describe("ScoreRunScreen for a finished run", () => {
   });
 
   it("shows the capture's facts: the address that answered and how many frames it holds", async () => {
-    await renderRun(scoreRunDetail({ capture: capture({ final_url: "https://www.acme.example/", frames: 3 }) }));
-    const section = screen.getByRole("region", { name: "Capture" });
+    await renderRun(scoreRunDetail({ evidence: capture({ page_count: 3 }) }));
+    const section = screen.getByRole("region", { name: "Web capture" });
     expect(section.textContent, "the address after redirects").toContain("https://www.acme.example/");
     expect(within(section).getByText("Frames").nextElementSibling?.textContent, "the number of frames").toBe("3");
     expect(section.textContent, "a capture that holds the whole page says nothing about sampling").not.toContain(
@@ -279,9 +295,13 @@ describe("ScoreRunScreen for a finished run", () => {
   });
 
   it("notes that a long page was sampled along its length when frames were left out", async () => {
-    await renderRun(scoreRunDetail({ capture: capture({ frames: 8, frames_skipped: 5 }) }));
+    await renderRun(
+      scoreRunDetail({
+        evidence: capture({ page_count: 8, web_capture: { ...capture().web_capture!, frames_skipped: 5 } }),
+      }),
+    );
     expect(
-      screen.getByRole("region", { name: "Capture" }).textContent,
+      screen.getByRole("region", { name: "Web capture" }).textContent,
       "the reader is told the evidence comes from samples of the page",
     ).toContain("it was sampled along its length: 5 scroll positions between the frames were left out.");
   });
@@ -289,7 +309,7 @@ describe("ScoreRunScreen for a finished run", () => {
   it("opens the capture's PDF in a new tab when Open capture is pressed", async () => {
     const browser = stubCaptureTab();
     const { user, api } = await renderRun(scoreRunDetail(), { [PDF]: pdfAnswer });
-    await user.click(screen.getByRole("button", { name: "Open capture" }));
+    await user.click(screen.getByRole("button", { name: "Open evidence PDF" }));
     await waitFor(() =>
       expect(
         browser.tab.location.replace,
@@ -297,7 +317,7 @@ describe("ScoreRunScreen for a finished run", () => {
       ).toHaveBeenCalledExactlyOnceWith("blob:capture-1#page=1"),
     );
     expect(
-      api.sent("GET", "/api/projects/proj_1/captures/cap_1/pdf"),
+      api.sent("GET", "/api/projects/proj_1/scoring-evidence/evd_1/pdf"),
       "the PDF was fetched through the API, which signs the request in",
     ).toHaveLength(1);
   });
@@ -305,7 +325,7 @@ describe("ScoreRunScreen for a finished run", () => {
   it("opens the capture at the page a criterion's evidence was seen on", async () => {
     const browser = stubCaptureTab();
     const { user } = await renderRun(scoreRunDetail(), { [PDF]: pdfAnswer });
-    await user.click(screen.getByRole("button", { name: "Open capture at page 3" }));
+    await user.click(screen.getByRole("button", { name: "Open evidence PDF at page 3" }));
     await waitFor(() =>
       expect(browser.tab.location.replace, "the PDF opens at that page").toHaveBeenCalledExactlyOnceWith(
         "blob:capture-1#page=3",
@@ -316,7 +336,7 @@ describe("ScoreRunScreen for a finished run", () => {
   it("says why the capture could not be opened", async () => {
     stubCaptureTab();
     const { user } = await renderRun(scoreRunDetail(), { [PDF]: () => failure(404, "That capture was not found.") });
-    await user.click(screen.getByRole("button", { name: "Open capture" }));
+    await user.click(screen.getByRole("button", { name: "Open evidence PDF" }));
     expect((await screen.findByRole("alert")).textContent, "the server's reason is shown by the button").toBe(
       "That capture was not found.",
     );
@@ -346,8 +366,8 @@ describe("ScoreRunScreen for a run that cannot be opened", () => {
 
 it("shows the goal a teammate started from a directly opened baseline", async () => {
   await renderRun(scoreRunDetail(), {
-    "GET /api/projects/proj_1/loops": () =>
-      json([{ id: "loop_pricing", goal: "Clarify pricing", baseline: "run_1", outcome: null }]),
+    "GET /api/projects/proj_1/improvement-loops": () =>
+      json([{ id: "loop_pricing", goal: "Clarify pricing", baseline_run_id: "run_1", decision: null }]),
   });
   expect((await screen.findByRole("link", { name: "Clarify pricing" })).getAttribute("href")).toBe(
     "/p/proj_1/improve?loop=loop_pricing",
@@ -376,11 +396,11 @@ it("downloads the private native original and reports retrieval failures", async
   let count = 0;
   try {
     const draft = scoreRunDetail({
-      url: "Pricing.docx",
-      capture: capture({ native: true, url: "Pricing.docx", final_url: null }),
+      scoring_input: { kind: "document", document_id: "doc_1", filename: "Pricing.docx" },
+      evidence: capture({ document_id: "doc_1", web_capture: null }),
     });
     const { user } = await renderRun(draft, {
-      "GET /api/projects/proj_1/documents/cap_1/original": () =>
+      "GET /api/projects/proj_1/documents/doc_1/original": () =>
         ++count === 1 ? failure(503, "Unavailable.") : new Response(new Blob(["original"])),
     });
     const button = await screen.findByRole("button", { name: "Download original" });

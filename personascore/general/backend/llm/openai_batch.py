@@ -40,9 +40,9 @@ class OpenAIGradingBatch:
 
     def __init__(self, settings: Settings, scope: ProjectScope, run_id: str, model: str) -> None:
         self.client = AsyncOpenAI(api_key=settings.openai_api_key, max_retries=0)
-        bucket = settings.gcs_bucket if settings.files_backend == "gcs" else settings.grading_batch_bucket
+        bucket = settings.gcs_bucket if settings.artifact_store_backend == "gcs" else settings.grading_batch_bucket
         self.files = GcsFileStore(bucket or f"{settings.vertex_project()}-personascore-artifacts")
-        self.manifest = project_folder(scope.org_id, scope.project_id) + f"grading/{run_id}/{model}/manifest.json"
+        self.manifest = project_folder(scope.workspace_id, scope.project_id) + f"grading/{run_id}/{model}/manifest.json"
         self.run_id = run_id
         self.state = BatchManifest()
 

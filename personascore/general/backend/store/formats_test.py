@@ -7,12 +7,12 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from personascore.conftest import ORG_ID
+from personascore.conftest import WORKSPACE_ID
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.formats import (
     MAX_FIELDS,
     MAX_LEVEL,
-    FormatContent,
+    ContentFormatDefinition,
     FormatField,
     Repeat,
     key_from,
@@ -103,7 +103,7 @@ def test_pricing_plans_fit_and_are_as_deep_as_a_format_goes():
     """The deepest shape allowed: a repeating group whose own field repeats."""
     features = text_field("features", repeat=Repeat(at_least=3, at_most=6))
     plans = _field(key="plans", kind="group", repeat={"at_least": 2, "at_most": 4}, fields=[text_field("name"), features])
-    made = FormatContent(name="Pricing plans", fields=[plans])
+    made = ContentFormatDefinition(name="Pricing plans", fields=[plans])
     assert made.fields[0].fields[1].repeat == Repeat(at_least=3, at_most=6)
     assert MAX_LEVEL == 2
 
@@ -130,25 +130,27 @@ def test_a_field_kind_is_stored_as_its_plain_value():
     assert _field(kind=FieldKind.yes_no).model_dump()["kind"] == "yes_no"
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_saved_format_reads_back_whole_and_stays_inside_its_project(store: Store):
     features = text_field("features", repeat=Repeat(at_least=3, at_most=6))
     plans = _field(key="plans", kind="group", repeat={"at_least": 2, "at_most": 4}, fields=[text_field("name"), features])
-    saved = await store.formats.insert(SCOPE, content_format("fmt_1", name="Pricing plans", fields=[plans]))
-    assert await store.formats.get(SCOPE, "fmt_1") == saved
-    elsewhere = ProjectScope(org_id=ORG_ID, project_id="proj_sibling")
-    assert await store.formats.get(elsewhere, "fmt_1") is None
-    assert await store.formats.list(elsewhere) == []
+    saved = await store.content_formats.insert(SCOPE, content_format("fmt_1", name="Pricing plans", fields=[plans]))
+    assert await store.content_formats.get(SCOPE, "fmt_1") == saved
+    elsewhere = ProjectScope(workspace_id=WORKSPACE_ID, project_id="proj_sibling")
+    assert await store.content_formats.get(elsewhere, "fmt_1") is None
+    assert await store.content_formats.list(elsewhere) == []
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_replacing_a_format_changes_its_content_and_nothing_else(store: Store):
-    saved = await store.formats.insert(SCOPE, content_format("fmt_1"))
-    changed = FormatContent(name="Hero, shorter", description="The top of the page.", fields=[text_field("headline")])
-    replaced = await store.formats.replace(SCOPE, "fmt_1", changed)
+    saved = await store.content_formats.insert(SCOPE, content_format("fmt_1"))
+    changed = ContentFormatDefinition(
+        name="Hero, shorter", description="The top of the page.", fields=[text_field("headline")]
+    )
+    replaced = await store.content_formats.replace(SCOPE, "fmt_1", changed)
     assert replaced is not None
     assert (replaced.name, [f.key for f in replaced.fields]) == ("Hero, shorter", ["headline"])
     assert (replaced.id, replaced.created_at, replaced.created_by) == (saved.id, saved.created_at, saved.created_by)
-    assert await store.formats.replace(SCOPE, "fmt_missing", changed) is None
+    assert await store.content_formats.replace(SCOPE, "fmt_missing", changed) is None

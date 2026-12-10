@@ -19,11 +19,11 @@ from personascore.general.backend.api.public_references import present
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.api_keys import Grant, KeyInfo
 from personascore.general.backend.store.references import reference, target
-from personascore.general.backend.store.sids import legacy_kind
+from personascore.general.backend.store.sids import storage_id_kind
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.tenancy.agent_access import mcp_connection
 from personascore.general.backend.tenancy.api_keys import service_key
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.sids import SidKind
 
 type RetryId = Annotated[
@@ -60,7 +60,7 @@ def require_quote(quote_id: str | None) -> None:
         raise HTTPException(409, "Request a project quote and submit its ID to approve the charge.")
 
 
-async def resolve_scorecard_ids(store: Store, scope: ProjectScope, references: list[str]) -> list[str]:
+async def resolve_scorecard_revision_ids(store: Store, scope: ProjectScope, references: list[str]) -> list[str]:
     """Resolve published, exact scorecard revisions inside the authorized project."""
     ids: list[str] = []
     for revision in references:
@@ -109,10 +109,11 @@ async def once[T: BaseModel](
     if (
         isinstance(project_scope, ProjectScope)
         and isinstance(document, dict)
-        and document.get("action") == "research"
-        and isinstance(subject := document.get("subject"), str)
+        and isinstance(pricing_target := document.get("pricing_target"), dict)
+        and pricing_target.get("kind") == "persona_research"
+        and isinstance(subject := pricing_target.get("persona_id"), str)
     ):
-        document["subject"] = await target(store, project_scope, SidKind.persona, subject) or subject
+        pricing_target["persona_id"] = await target(store, project_scope, SidKind.persona, subject) or subject
     payload = [
         request.method,
         getattr(request.state, "legacy_path", request.url.path),
@@ -120,7 +121,7 @@ async def once[T: BaseModel](
         document,
     ]
     fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    scope = OrgScope(key.org_id)
+    scope = WorkspaceScope(key.workspace_id)
     receipt = await store.api_requests.claim(scope, str(request_id), fingerprint)
     # A pending claim is never restarted because its effect may already have committed.
     if receipt:
@@ -198,14 +199,14 @@ class PublicRoute(APIRoute):
 
 
 async def _public_response(
-    store: Store, scope: OrgScope | ProjectScope, shape: dict[str, Any], response: Response
+    store: Store, scope: WorkspaceScope | ProjectScope, shape: dict[str, Any], response: Response
 ) -> Response:
     """Project identities after domain validation and receipt persistence."""
     headers = dict(response.headers)
     if location := headers.get("location"):
         parts = location.split("/")
         for index, part in enumerate(parts):
-            if kind := legacy_kind(part):
+            if kind := storage_id_kind(part):
                 parts[index] = await reference(store, scope, kind, part)
         headers["location"] = "/".join(parts)
     # Rebuild JSON with a matching content length after projecting its typed fields.

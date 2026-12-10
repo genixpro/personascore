@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
-import type { PersonaDetailOut, ResearchSection } from "@/general/frontend/backend_api/types";
+import type { PersonaDetailOut, ResearchModule } from "@/general/frontend/backend_api/types";
 import { QuotedAction } from "@/general/frontend/billing/QuotedAction";
 import { IconLink } from "@/general/frontend/ui/controls/IconButton";
 import { Button } from "@/general/frontend/ui/controls/Button";
@@ -157,14 +157,14 @@ function useResearch(
   const active = job !== null && isActive(job.state);
 
   const start = useMutation({
-    mutationFn: ({ quote, sections }: { quote: string; sections?: ResearchSection[] }) =>
-      api.startResearch(projectId, persona.id, quote, sections && { sections }),
+    mutationFn: ({ quote, sections }: { quote: string; sections?: ResearchModule[] }) =>
+      api.startResearch(projectId, persona.id, quote, sections && { research_modules: sections }),
     onSuccess: (started, { sections }) => {
       // Show the new run at once, so the progress replaces the button's "Starting…" without waiting for the
       // refetch below.
       queryClient.setQueryData<PersonaDetailOut>(
         keys.persona(projectId, persona.id),
-        (shown) => shown && { ...shown, sections: sections ?? shown.sections, research_job: started },
+        (shown) => shown && { ...shown, research_modules: sections ?? shown.research_modules, research_job: started },
       );
     },
     // Asked again after a refusal too: "already being researched" means the screen was out of date, and "not
@@ -187,7 +187,7 @@ function useResearch(
     <QuotedAction
       key={persona.id}
       project={projectId}
-      request={{ action: "research", subject: persona.id }}
+      request={{ pricing_target: { kind: "persona_research", persona_id: persona.id } }}
       label="Get research price"
       variant={primary ? "pri" : "sec"}
       onConfirm={async (id) => {
@@ -230,10 +230,10 @@ function useResearch(
 
   const settings = (
     <ResearchSettingsTab
-      key={`${persona.id}/${persona.sections.join(",")}`}
+      key={`${persona.id}/${persona.research_modules.join(",")}`}
       project={projectId}
       persona={persona.id}
-      saved={persona.sections}
+      saved={persona.research_modules}
       active={active}
       saving={start.isPending}
       onSave={async (quote, sections) => {

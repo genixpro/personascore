@@ -193,7 +193,7 @@ async def test_gcs_put_stream_raises_when_storage_refuses_a_chunk():
 
 async def test_local_put_bytes_creates_folders_and_replaces_earlier_contents(local):
     """put_bytes writes into nested folders it creates, and a second write to the path replaces the first."""
-    path = files_module.project_folder("org_o", "proj_p") + "captures/cap_1/3.png"
+    path = files_module.project_folder("workspace_o", "proj_p") + "captures/evd_1/3.png"
     assert not await local.exists(path), "nothing is stored before the first write"
     await local.put_bytes(path, b"first")
     await local.put_bytes(path, b"second")
@@ -229,19 +229,19 @@ async def test_local_delete_tree_removes_everything_under_the_prefix_and_nothing
 
 def test_project_folder_ends_with_a_slash_so_it_never_covers_another_project():
     """`project_folder` is the prefix of every stored path of the project, and of no other project's (p1 vs p10)."""
-    folder = files_module.project_folder("org_o", "p1")
-    assert folder == "orgs/org_o/projects/p1/", f"unexpected folder {folder}"
-    other = files_module.project_folder("org_o", "p10")
+    folder = files_module.project_folder("workspace_o", "p1")
+    assert folder == "workspaces/workspace_o/projects/p1/", f"unexpected folder {folder}"
+    other = files_module.project_folder("workspace_o", "p10")
     assert not other.startswith(folder), f"{folder} must not cover project p10's {other}"
 
 
 def test_project_folders_of_different_organizations_never_overlap():
-    """The organization comes first in the path, so one tenant's files sit under one prefix and no other's."""
-    mine = files_module.project_folder("org_a", "proj_1")
-    theirs = files_module.project_folder("org_b", "proj_1")
-    assert mine != theirs, "the same project id in two organizations must not share a folder"
-    assert mine.startswith("orgs/org_a/"), f"{mine} must sit under its organization"
-    assert not theirs.startswith("orgs/org_a/"), f"{theirs} must not sit under another organization"
+    """The workspace comes first in the path, so one tenant's files sit under one prefix and no other's."""
+    mine = files_module.project_folder("workspace_a", "proj_1")
+    theirs = files_module.project_folder("workspace_b", "proj_1")
+    assert mine != theirs, "the same project id in two workspaces must not share a folder"
+    assert mine.startswith("workspaces/workspace_a/"), f"{mine} must sit under its workspace"
+    assert not theirs.startswith("workspaces/workspace_a/"), f"{theirs} must not sit under another workspace"
 
 
 class _FakeStorage:
@@ -370,12 +370,14 @@ async def test_gcs_without_an_injected_token_uses_the_storage_clients_token(tmp_
 def test_get_files_picks_the_backend_the_settings_name(monkeypatch, tmp_path, backend, kind):
     """Each validated file backend opens its own type of store."""
     monkeypatch.setattr(
-        files_module, "get_settings", lambda: Settings(files_backend=backend, files_root=str(tmp_path / "f"), gcs_bucket="b")
+        files_module,
+        "get_settings",
+        lambda: Settings(artifact_store_backend=backend, artifact_store_root=str(tmp_path / "f"), gcs_bucket="b"),
     )
     files_module.get_files.cache_clear()
     try:
         chosen = files_module.get_files()
-        assert isinstance(chosen, kind), f"files_backend={backend!r} must give {kind.__name__}, got {type(chosen)}"
+        assert isinstance(chosen, kind), f"artifact_store_backend={backend!r} must give {kind.__name__}, got {type(chosen)}"
         assert files_module.get_files() is chosen, "the store must be shared by every caller in the process"
     finally:
         # Forget the store made from the faked settings, so later tests get the real one.

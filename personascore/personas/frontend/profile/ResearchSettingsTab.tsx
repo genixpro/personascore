@@ -1,6 +1,6 @@
 /** Project personas can change modules, and shared profiles can show what their published research covered. */
 import { useState } from "react";
-import type { ResearchSection } from "@/general/frontend/backend_api/types";
+import type { ResearchModule } from "@/general/frontend/backend_api/types";
 import { QuotedAction } from "@/general/frontend/billing/QuotedAction";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
@@ -14,10 +14,10 @@ export const RESEARCH_SETTINGS_TAB = { id: "research-settings", label: "Research
 interface Props {
   project: string;
   persona: string;
-  saved: ResearchSection[];
+  saved: ResearchModule[];
   active: boolean;
   saving: boolean;
-  onSave: (quote: string, sections: ResearchSection[]) => Promise<void>;
+  onSave: (quote: string, sections: ResearchModule[]) => Promise<void>;
 }
 
 /** Edit a draft and save the whole selection with the confirmed run. */
@@ -44,7 +44,7 @@ export function ResearchSettingsTab({ project, persona, saved, active, saving, o
               <QuotedAction
                 key={draft.join(",")}
                 project={project}
-                request={{ action: "research", subject: persona }}
+                request={{ pricing_target: { kind: "persona_research", persona_id: persona } }}
                 label="Review price and save"
                 confirmLabel="Save and research"
                 onConfirm={(quote) => onSave(quote, draft)}
@@ -62,7 +62,7 @@ export function ResearchSettingsTab({ project, persona, saved, active, saving, o
 }
 
 /** Show coverage of the published evidence, without exposing the source workspace's settings. */
-export function PublishedResearchModules({ sections }: { sections: ResearchSection[] | undefined }) {
+export function PublishedResearchModules({ sections }: { sections: ResearchModule[] | undefined }) {
   return (
     <Panel>
       <Stack gap="md">

@@ -6,44 +6,47 @@ from datetime import timedelta
 
 import pytest
 
-from personascore.conftest import ORG_ID
+from personascore.conftest import WORKSPACE_ID
 from personascore.general.backend.store import Store
-from personascore.general.backend.store.optimizations import PinnedCard
+from personascore.general.backend.store.optimizations import PinnedScorecardRevision
 from personascore.general.backend.store.store_testing import SCOPE, candidate, grading, optimization
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import now
 
-SIBLING = ProjectScope(org_id=ORG_ID, project_id="proj_sibling")
+SIBLING = ProjectScope(workspace_id=WORKSPACE_ID, project_id="proj_sibling")
 
 
 @pytest.mark.unit
 def test_one_check_of_a_candidate_takes_one_grading_with_each_scorecard():
-    cards = [PinnedCard(card_id="card_1", name="Buyers"), PinnedCard(card_id="card_2", name="Cold visitor")]
+    cards = [
+        PinnedScorecardRevision(scorecard_revision_id="card_1", name="Buyers"),
+        PinnedScorecardRevision(scorecard_revision_id="card_2", name="Cold visitor"),
+    ]
     assert optimization(cards=cards).gradings_each == 2
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_repeated_request_finds_the_optimization_it_started_in_its_own_project(store: Store):
-    await store.optimizations.insert(SCOPE, optimization("opt_1", request_id="req-1"))
-    found = await store.optimizations.for_request(SCOPE, "req-1")
+    await store.content_optimizations.insert(SCOPE, optimization("opt_1", request_id="req-1"))
+    found = await store.content_optimizations.for_request(SCOPE, "req-1")
     assert found is not None and found.id == "opt_1"
-    assert await store.optimizations.for_request(SCOPE, "req-2") is None
-    assert await store.optimizations.for_request(SIBLING, "req-1") is None
+    assert await store.content_optimizations.for_request(SCOPE, "req-2") is None
+    assert await store.content_optimizations.for_request(SIBLING, "req-1") is None
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_daily_cap_counts_the_whole_organization_s_recent_optimizations(store: Store):
-    await store.optimizations.insert(SCOPE, optimization("opt_1"))
+    await store.content_optimizations.insert(SCOPE, optimization("opt_1"))
     old = optimization("opt_2", request_id="req-2", project_id="proj_sibling", created_at=now() - timedelta(hours=30))
-    await store.optimizations.insert(SIBLING, old)
+    await store.content_optimizations.insert(SIBLING, old)
     recent = optimization("opt_3", request_id="req-3", project_id="proj_sibling")
-    await store.optimizations.insert(SIBLING, recent)
-    assert await store.optimizations.count_since(OrgScope(ORG_ID), now() - timedelta(hours=24)) == 2
+    await store.content_optimizations.insert(SIBLING, recent)
+    assert await store.content_optimizations.count_since(WorkspaceScope(WORKSPACE_ID), now() - timedelta(hours=24)) == 2
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_gradings_delivered_are_counted_across_one_optimization_s_candidates_only(store: Store):
     await store.candidates.insert(SCOPE, candidate("cand_1", gradings=[grading(), grading(60, check=2)]))

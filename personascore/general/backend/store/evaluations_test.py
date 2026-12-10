@@ -11,18 +11,18 @@ from personascore.general.backend.store.store_testing import SCOPE, criterion_re
 
 @pytest.mark.unit
 def test_a_scored_evaluation_reports_the_range_of_its_repeats():
-    e = evaluation(repeat_totals=[44.0, 52.5, 47.0], total=47.8)
+    e = evaluation(sample_scores=[44.0, 52.5, 47.0], score=47.8)
     assert (e.low, e.high) == (44.0, 52.5)
 
 
 @pytest.mark.unit
 def test_an_evaluation_without_a_score_must_say_why():
-    failed = evaluation(total=None, repeat_totals=[], criteria=[], error="The grader's answers were incomplete.")
+    failed = evaluation(score=None, sample_scores=[], criterion_results=[], error="The grader's answers were incomplete.")
     assert (failed.low, failed.high) == (None, None)
     with pytest.raises(ValidationError, match="must say why"):
-        evaluation(total=None, repeat_totals=[], criteria=[])
+        evaluation(score=None, sample_scores=[], criterion_results=[])
     with pytest.raises(ValidationError, match="keeps its repeats"):
-        evaluation(repeat_totals=[])
+        evaluation(sample_scores=[])
 
 
 @pytest.mark.unit
@@ -36,10 +36,10 @@ def test_a_criterion_s_score_lies_within_its_repeats_range_on_the_scale():
             criterion_result(**fields)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_for_run_returns_only_that_run_s_evaluations(store: Store):
-    await store.evaluations.insert(SCOPE, evaluation("eval_1"))
-    await store.evaluations.insert(SCOPE, evaluation("eval_2", run_id="run_2"))
-    assert [e.id for e in await store.evaluations.for_run(SCOPE, "run_1")] == ["eval_1"]
-    assert await store.evaluations.for_run(SCOPE, "run_9") == []
+    await store.scorecard_evaluations.insert(SCOPE, evaluation("eval_1"))
+    await store.scorecard_evaluations.insert(SCOPE, evaluation("eval_2", run_id="run_2"))
+    assert [e.id for e in await store.scorecard_evaluations.for_run(SCOPE, "run_1")] == ["eval_1"]
+    assert await store.scorecard_evaluations.for_run(SCOPE, "run_9") == []

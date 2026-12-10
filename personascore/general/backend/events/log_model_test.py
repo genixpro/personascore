@@ -14,7 +14,7 @@ pytestmark = pytest.mark.unit
 def test_an_event_only_carries_known_topics():
     """A topic browsers do not know would make them refetch nothing; it fails when the event is built or read."""
     at = datetime(2026, 1, 1, tzinfo=UTC)
-    Event(id="proj_1:1", project_id="proj_1", seq=1, topics=["jobs", "personas"], at=at)
+    Event(id="proj_1:1", project_id="proj_1", seq=1, topics=["score_runs", "scoring_evidence"], at=at)
     with pytest.raises(ValidationError, match="unknown topics"):
         Event(id="proj_1:2", project_id="proj_1", seq=2, topics=["users"], at=at)
 

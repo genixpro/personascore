@@ -5,13 +5,13 @@
  */
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import type { ResearchOut } from "@/general/frontend/backend_api/types";
+import type { ResearchReportOut } from "@/general/frontend/backend_api/types";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Grid, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Fact, Facts, Text } from "@/general/frontend/ui/layout/Text";
-import { backedClaims, type ClaimSection, claimSections, roleWithMeaning, weightLabel } from "../format";
+import { backedClaims, type ClaimSection, claimSections, roleWithMeaning, authoringWeightLabel } from "../format";
 import { DemographicSummary } from "./Demographics";
 import { Finding, RoleSummary, sourceNumbering } from "./evidence";
 import type { ProfileSubject } from "./subject";
@@ -31,7 +31,7 @@ export function Overview({
   empty,
 }: {
   subject: ProfileSubject;
-  research: ResearchOut | null;
+  research: ResearchReportOut | null;
   facts?: ReactNode;
   empty?: ReactNode;
 }) {
@@ -54,7 +54,9 @@ export function Overview({
         <Panel padding="lg">
           <Facts layout="side" className="persona-facts">
             <Fact label="Part in the purchase">{roleWithMeaning(subject.buying_role)}</Fact>
-            {subject.weight !== undefined && <Fact label="Weight">{weightLabel(subject.weight)}</Fact>}
+            {subject.default_committee_weight !== undefined && (
+              <Fact label="Default committee weight">{authoringWeightLabel(subject.default_committee_weight)}</Fact>
+            )}
             {facts}
           </Facts>
         </Panel>
@@ -67,7 +69,7 @@ export function Overview({
  * One section as a card: its heading and count, then its strongest findings (first-hand first, `backedClaims`) and
  * a link to the rest on the Research tab. A section that found nothing is its heading and one line.
  */
-function SectionCard({ section, research }: { section: ClaimSection; research: ResearchOut }) {
+function SectionCard({ section, research }: { section: ClaimSection; research: ResearchReportOut }) {
   const findings = backedClaims(research, section.kind);
   const demographics = section.id === "demographics" ? research.demographics : null;
   const sourcesOf = sourceNumbering(research);

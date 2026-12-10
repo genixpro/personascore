@@ -15,16 +15,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from personascore.general.backend.store.optimizations import Candidate, Grading, PinnedCard
-from personascore.general.backend.store.scorecards import Scorecard
+from personascore.general.backend.store.optimizations import Candidate, CandidateEvaluation, PinnedScorecardRevision
+from personascore.general.backend.store.scorecards import ScorecardRevision
 
 
-def total_of(card: Scorecard, scores: Mapping[str, int]) -> float:
+def total_of(card: ScorecardRevision, scores: Mapping[str, int]) -> float:
     """One grading's total with a card: its questions' scores averaged by their weights, on the 0 to 100 scale."""
     return round(sum(scores[c.id] * c.weight for c in card.criteria) / sum(c.weight for c in card.criteria), 1)
 
 
-def check_score(cards: Sequence[PinnedCard], gradings: Sequence[Grading]) -> float | None:
+def check_score(cards: Sequence[PinnedScorecardRevision], gradings: Sequence[CandidateEvaluation]) -> float | None:
     """A candidate's score from one check's gradings, or None when a scorecard has no usable grading in it.
 
     A scorecard that gave no usable answer leaves the candidate unscored rather than scored on the others alone: a
@@ -33,7 +33,7 @@ def check_score(cards: Sequence[PinnedCard], gradings: Sequence[Grading]) -> flo
     totals: list[float] = []
     for card in cards:
         # One grading per card in a check; were there ever two, the first stands.
-        mine = next((g.total for g in gradings if g.card_id == card.card_id), None)
+        mine = next((g.score for g in gradings if g.scorecard_revision_id == card.scorecard_revision_id), None)
         if mine is None:
             return None
         totals.append(mine)

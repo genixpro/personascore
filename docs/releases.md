@@ -8,5 +8,6 @@ Use these notes to identify changes that affect setup, workflows, or integration
 - Browser login connects a person's terminal to their hosted or self-hosted account. Use `pscore context use --org WORKSPACE` to select a workspace on the active installation. Unattended REST and document jobs use scoped credentials. See [which credential to use](README.md#integrate).
 - The local and self-hosted presets can use an operator's own grading provider. The [deployment matrix](operations/self-hosting.md#compare-installations) explains how they differ from the hosted Standard Judge.
 - Scoring and optimization results show grading agreement, and assessed persona findings show research confidence. See [how to read each measure](design/grading-agreement.md).
+- Portable scoring reports use `evaluations` with `scorecard`, `scorecard_revision_id`, `sample_scores`, and `criterion_results`. See the [CLI scoring workflow](design/cli.md#running-the-cli).
 
 For future releases, add entries when setup steps, supported deployment choices, user workflows, or public contracts change. Link to the current instructions and record any action the release requires.

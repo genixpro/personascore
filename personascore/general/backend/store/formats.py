@@ -1,5 +1,5 @@
 # pyright: strict
-"""Content formats: the `ContentFormat` model and its repository, `store.formats`, for the `content_formats` collection.
+"""The `ContentFormat` model and repository for the `content_formats` collection.
 
 A format says what a piece of content is made of, so the optimizer (personascore/optimizer) can write candidates
 that fit it and code can check that they do. It is a small subset of what a JSON schema can say, in the words a
@@ -28,7 +28,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import FieldKind, TextFormat
 from personascore.ontology.backend.ids import id_pattern
@@ -191,7 +191,7 @@ def count_fields(fields: Iterable[FormatField]) -> int:
     return sum(1 + count_fields(f.fields) for f in fields)
 
 
-class FormatContent(BaseModel):
+class ContentFormatDefinition(BaseModel):
     """Everything a founder sets on a format: what a save may change, all of it at once."""
 
     model_config = ConfigDict(extra="ignore", use_enum_values=True)
@@ -215,27 +215,29 @@ class FormatContent(BaseModel):
         return self
 
 
-class ContentFormat(ProjectDocument, FormatContent):
+class ContentFormat(ProjectDocument, ContentFormatDefinition):
     """A format saved in a project to use again. `created_at` is when it was first saved."""
 
     id: Annotated[StoredId, id_pattern("fmt")] = Field(description="The format's id, stored as MongoDB's `_id`.")
     template: str | None = Field(default=None, description="The ready-made format it started from, if any.")
-    created_by: str = Field(description="The uid of the user who saved it.")
+    created_by: str = Field(description="The ID of the user who saved it.")
     updated_at: datetime = Field(default_factory=now, description="When it was last changed (UTC).")
 
 
-class FormatPatch(FormatContent):
+class ContentFormatPatch(ContentFormatDefinition):
     """A replacement format definition with its edit time."""
 
     updated_at: datetime = Field(description="When the replacement was saved.")
 
 
-class FormatRepository(ScopedRepository[ContentFormat]):
+class ContentFormatRepository(ScopedRepository[ContentFormat]):
     """Reads and writes a project's saved formats."""
 
     def __init__(self, db: Db) -> None:
         super().__init__(db, COLLECTION, ContentFormat)
 
-    async def replace(self, scope: ProjectScope, format_id: str, content: FormatContent) -> ContentFormat | None:
+    async def replace(self, scope: ProjectScope, format_id: str, content: ContentFormatDefinition) -> ContentFormat | None:
         """Set a saved format's name, description and fields; None if the project has no such format."""
-        return await self.update(scope, format_id, FormatPatch.model_validate({**content.model_dump(), "updated_at": now()}))
+        return await self.update(
+            scope, format_id, ContentFormatPatch.model_validate({**content.model_dump(), "updated_at": now()})
+        )

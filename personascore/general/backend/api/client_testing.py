@@ -19,8 +19,8 @@ from personascore.general.backend.store import FileStore, Store, get_files
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
 from personascore.sites.backend.document_routes import quarantine
 
-TEST_USER = User(uid=USER_ID, email="t@example.com", name="Tess Tester", email_verified=True)
-OTHER_USER = User(uid="user_other", email="o@example.com", name="Otto Other", email_verified=True)
+TEST_USER = User(user_id=USER_ID, email="t@example.com", name="Tess Tester", email_verified=True)
+OTHER_USER = User(user_id="user_other", email="o@example.com", name="Otto Other", email_verified=True)
 
 
 def _no_files() -> FileStore:

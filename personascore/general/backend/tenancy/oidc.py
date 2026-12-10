@@ -29,7 +29,7 @@ class _Client(Protocol):
 def configure_oidc(app: FastAPI, settings: Settings) -> None:
     """Keep state, nonce and the PKCE verifier in a short-lived signed HttpOnly cookie."""
     # Require a canonical origin so Host and forwarding headers cannot choose the callback.
-    if issue := settings.oidc_issue(settings.mcp_origin):
+    if issue := settings.oidc_issue(settings.public_origin):
         raise ValueError(issue)
     app.add_middleware(
         SessionMiddleware,
@@ -37,7 +37,7 @@ def configure_oidc(app: FastAPI, settings: Settings) -> None:
         session_cookie="pscore_oidc",
         max_age=600,
         same_site="lax",
-        https_only=settings.agent_origin.startswith("https://"),
+        https_only=settings.resolved_public_origin.startswith("https://"),
     )
     oauth = OAuth()
     app.state.oidc_client = oauth.register(  # pyright: ignore[reportUnknownMemberType]
@@ -58,7 +58,7 @@ def configure_oidc(app: FastAPI, settings: Settings) -> None:
 async def start(request: Request, settings: Settings = Depends(get_settings)) -> Response:
     """Send the browser to the installation's configured provider."""
     client = cast("_Client", request.app.state.oidc_client)
-    return await client.authorize_redirect(request, settings.agent_origin + CALLBACK)
+    return await client.authorize_redirect(request, settings.resolved_public_origin + CALLBACK)
 
 
 @router.get("/callback")
@@ -81,7 +81,7 @@ async def callback(
         raise HTTPException(401, "The identity does not belong to the configured issuer.")
     digest = hashlib.sha256((settings.oidc_issuer + "\0" + subject).encode()).hexdigest()
     identity = BrowserIdentity(
-        uid=f"oidc:{digest}",
+        user_id=f"oidc:{digest}",
         email=email if isinstance(email, str) else None,
         email_verified=claims.get("email_verified") is True,
     )

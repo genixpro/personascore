@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from personascore.conftest import ORG_ID
+from personascore.conftest import WORKSPACE_ID
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.scorecard_avatars import ScorecardAvatarRepository
 from personascore.general.backend.store.store_testing import SCOPE, scorecard_avatar
@@ -29,30 +29,32 @@ def test_an_avatar_id_is_derived_from_its_scorecard_alone():
     first = ScorecardAvatarRepository.avatar_id(SCOPE, "scl_1")
     assert first == ScorecardAvatarRepository.avatar_id(SCOPE, "scl_1")
     assert first != ScorecardAvatarRepository.avatar_id(SCOPE, "scl_2")
-    assert first != ScorecardAvatarRepository.avatar_id(ProjectScope(org_id=ORG_ID, project_id="proj_other"), "scl_1")
+    assert first != ScorecardAvatarRepository.avatar_id(
+        ProjectScope(workspace_id=WORKSPACE_ID, project_id="proj_other"), "scl_1"
+    )
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_first_avatar_kept_for_a_scorecard_is_the_one_it_keeps(store: Store):
     """A second picture for the same card is not stored: a card's face never changes once it has one."""
     first = await store.scorecard_avatars.keep(SCOPE, scorecard_avatar(subject="A price tag on a string."))
     second = await store.scorecard_avatars.keep(SCOPE, scorecard_avatar(subject="A padlock."))
     assert second == first, "the later save returns the avatar already kept"
-    found = await store.scorecard_avatars.for_lineage(SCOPE, "scl_1")
+    found = await store.scorecard_avatars.for_scorecard(SCOPE, "scl_1")
     assert found is not None and found.subject == "A price tag on a string."
     assert await store.scorecard_avatars.count(SCOPE) == 1
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_avatars_are_read_by_lineage_within_their_own_project(store: Store):
     """A library reads all its avatars at once, and never another project's."""
-    sibling = ProjectScope(org_id=ORG_ID, project_id="proj_sibling")
+    sibling = ProjectScope(workspace_id=WORKSPACE_ID, project_id="proj_sibling")
     await store.scorecard_avatars.keep(SCOPE, scorecard_avatar())
-    await store.scorecard_avatars.keep(SCOPE, scorecard_avatar(lineage="scl_2", subject="A padlock."))
-    await store.scorecard_avatars.keep(sibling, scorecard_avatar(scope=sibling, lineage="scl_3"))
-    here = await store.scorecard_avatars.by_lineage(SCOPE)
+    await store.scorecard_avatars.keep(SCOPE, scorecard_avatar(scorecard_id="scl_2", subject="A padlock."))
+    await store.scorecard_avatars.keep(sibling, scorecard_avatar(scope=sibling, scorecard_id="scl_3"))
+    here = await store.scorecard_avatars.by_scorecard(SCOPE)
     assert sorted(here) == ["scl_1", "scl_2"]
     assert here["scl_2"].subject == "A padlock."
-    assert await store.scorecard_avatars.for_lineage(SCOPE, "scl_3") is None, "another project's avatar reads as missing"
+    assert await store.scorecard_avatars.for_scorecard(SCOPE, "scl_3") is None, "another project's avatar reads as missing"

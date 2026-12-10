@@ -1,7 +1,7 @@
 # pyright: strict
 """The base of everything a project holds: a document that names its tenant, and a repository that never leaves it.
 
-Personas, captures, scorecards, evaluations, scoring runs and jobs all live inside one project of one organization.
+Personas, captures, scorecards, evaluations, scoring runs and jobs all live inside one project of one workspace.
 `ProjectDocument` gives each of them the two ids; `ScopedRepository` is the only way they are read and written,
 and every one of its methods takes a `ProjectScope` first and filters by it. A repository for one collection
 subclasses it to add that collection's indexes and its own queries, built on `_find` and `_count` so they stay
@@ -17,15 +17,15 @@ from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 
 from personascore.general.backend.store.contracts import ProjectRecords
-from personascore.general.backend.store.mongo import Coll, Db
+from personascore.general.backend.store.database_types import Coll, Db
 from personascore.general.backend.store.sids import COLLECTION_KINDS, SidRepository, register
-from personascore.ontology.backend.ids import OrgId, ProjectId
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.ids import ProjectId, WorkspaceId
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import StoredModel, validated_fields
 
 
 async def read_page[M: StoredModel](
-    scope: OrgScope | ProjectScope,
+    scope: WorkspaceScope | ProjectScope,
     collection: Coll,
     model: type[M],
     cursor: str | None,
@@ -43,21 +43,21 @@ async def read_page[M: StoredModel](
 
 
 class ProjectDocument(StoredModel):
-    """A stored document that belongs to one project of one organization."""
+    """A stored document that belongs to one project of one workspace."""
 
-    org_id: OrgId = Field(description="The organization the document belongs to.")
+    workspace_id: WorkspaceId = Field(description="The workspace the document belongs to.")
     project_id: ProjectId = Field(description="The project the document belongs to.")
 
     @property
     def scope(self) -> ProjectScope:
         """The scope the document was written under."""
-        return ProjectScope(org_id=self.org_id, project_id=self.project_id)
+        return ProjectScope(workspace_id=self.workspace_id, project_id=self.project_id)
 
 
 class ScopedRepository[M: ProjectDocument](ProjectRecords[M]):
     """Reads and writes one collection of project documents, always within a project's scope.
 
-    A document under another project, or another organization, is invisible to every method: it reads as missing,
+    A document under another project, or another workspace, is invisible to every method: it reads as missing,
     and an update or delete aimed at it changes nothing.
     """
 
@@ -69,18 +69,20 @@ class ScopedRepository[M: ProjectDocument](ProjectRecords[M]):
 
     async def ensure_indexes(self) -> None:
         """The index every scoped read uses: a project's documents in the order they were made."""
-        await self._coll.create_index([("org_id", ASCENDING), ("project_id", ASCENDING), ("created_at", ASCENDING)])
+        await self._coll.create_index([("workspace_id", ASCENDING), ("project_id", ASCENDING), ("created_at", ASCENDING)])
 
     async def insert(self, scope: ProjectScope, doc: M) -> M:
         """Store a new document in the scope's project.
 
-        Raises ValueError if the document names another project or organization, so a caller cannot write outside
+        Raises ValueError if the document names another project or workspace, so a caller cannot write outside
         the scope it was given.
         """
         if doc.scope != scope:
-            raise ValueError(f"{doc.id} belongs to {doc.project_id} of {doc.org_id}, not to the scope's {scope.project_id}")
+            raise ValueError(
+                f"{doc.id} belongs to {doc.project_id} of {doc.workspace_id}, not to the scope's {scope.project_id}"
+            )
         doc = self._model.model_validate(doc.model_dump())
-        row = doc.to_mongo()
+        row = doc.to_record()
         await self._coll.insert_one(row)
         await self._register(row)
         return doc
@@ -92,7 +94,7 @@ class ScopedRepository[M: ProjectDocument](ProjectRecords[M]):
         doc = self._model.model_validate(doc.model_dump())
         found = await self._coll.find_one_and_update(
             {"_id": doc.id, **scope.filter()},
-            {"$setOnInsert": doc.to_mongo()},
+            {"$setOnInsert": doc.to_record()},
             upsert=True,
             return_document=ReturnDocument.AFTER,
         )
@@ -139,8 +141,8 @@ class ScopedRepository[M: ProjectDocument](ProjectRecords[M]):
     async def update(self, scope: ProjectScope, doc_id: str, patch: BaseModel) -> M | None:
         """Apply a typed change only when the resulting document validates and the stored version still matches."""
         fields = patch.model_dump(exclude_unset=True)
-        if {"org_id", "project_id"} & set(fields):
-            raise ValueError("a document never moves to another organization or project")
+        if {"workspace_id", "project_id"} & set(fields):
+            raise ValueError("a document never moves to another workspace or project")
         changes = validated_fields(self._model, fields)
         where = {"_id": doc_id, **scope.filter()}
         for _ in range(8):
@@ -151,7 +153,7 @@ class ScopedRepository[M: ProjectDocument](ProjectRecords[M]):
             revised = self._model.model_validate(row | changes)
             if not changes:
                 return revised
-            typed = revised.to_mongo()
+            typed = revised.to_record()
             match = {**where, "$expr": {"$eq": ["$$ROOT", {"$literal": row}]}}
             found = await self._coll.find_one_and_update(
                 match, {"$set": {name: typed[name] for name in changes}}, return_document=ReturnDocument.AFTER

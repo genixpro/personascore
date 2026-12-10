@@ -9,18 +9,19 @@
  */
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { DirectoryDetail, ResearchOut } from "@/general/frontend/backend_api/types";
+import type { DirectoryDetail, ResearchReportOut } from "@/general/frontend/backend_api/types";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
 import { claim, research, source } from "../personas_testing";
 import { ProfilePreview, ResearchRecord } from "./ProfilePreview";
 
-const renderFindings = (found: ResearchOut = research()) => renderWithProviders(<ResearchRecord research={found} />);
+const renderFindings = (found: ResearchReportOut = research()) =>
+  renderWithProviders(<ResearchRecord research={found} />);
 
 /** A shared persona as the sharing and moderation screens load it. */
 function listing(overrides: Partial<DirectoryDetail> = {}): DirectoryDetail {
   return {
     id: "listing_one",
-    version: "v1",
+    snapshot_version: "v1",
     publisher: "Acme",
     origin: "community",
     character: null,
@@ -155,7 +156,7 @@ describe("ResearchRecord", () => {
   it("shows only the sections the research was asked for, including the new kinds", () => {
     renderFindings(
       research({
-        sections: ["role", "pains", "tools"],
+        researched_modules: ["role", "pains", "tools"],
         claims: [claim(), claim({ id: "claim_t", kind: "tool", statement: "They live in spreadsheets." })],
       }),
     );

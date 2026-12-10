@@ -203,19 +203,19 @@ def get_queue() -> WorkQueue:
     """The queue chosen by the validated work backend."""
     # Chosen once per process, on first use, so importing this module never reads settings or loads cloud clients.
     if _Chosen.queue is None:
-        backend = get_settings().work_backend
+        backend = get_settings().task_queue_backend
         if backend == "cloud_tasks":
             # Imported lazily so local and test processes never load the Cloud Tasks client library.
             from personascore.general.backend.work.cloud_tasks import CloudTasksQueue  # noqa: PLC0415  # see above
 
             _Chosen.queue = CloudTasksQueue()
-        elif backend == "database":
+        elif backend == "record_store":
             from personascore.general.backend.store import Store  # noqa: PLC0415 -- choose configured storage lazily
 
-            _Chosen.queue = Store().deliveries
+            _Chosen.queue = Store().task_deliveries
         elif backend == "memory":
             _Chosen.queue = MemoryQueue()
-        # The default "local" runs tasks on this process's event loop.
+        # The default "in_process" runs tasks on this process's event loop.
         else:
             _Chosen.queue = LocalQueue()
     return _Chosen.queue

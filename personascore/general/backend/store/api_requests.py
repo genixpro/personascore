@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from personascore.general.backend.store.mongo import Db
-from personascore.ontology.backend.scope import OrgScope
+from personascore.general.backend.store.database_types import Db
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.ontology.backend.stored import now
 
 
@@ -33,9 +33,9 @@ class ApiRequests:
         await self.limits.create_index("expires_at", expireAfterSeconds=0)
         await self.receipts.create_index("expires_at", expireAfterSeconds=0)
 
-    async def claim(self, scope: OrgScope, request_id: str, fingerprint: str) -> Receipt | None:
+    async def claim(self, scope: WorkspaceScope, request_id: str, fingerprint: str) -> Receipt | None:
         """None grants ownership. A competing caller reads the existing receipt."""
-        selector = {"_id": f"{scope.org_id}.{request_id}", **scope.filter()}
+        selector = {"_id": f"{scope.workspace_id}.{request_id}", **scope.filter()}
         fresh = Receipt(fingerprint=fingerprint)
         while True:
             try:
@@ -48,19 +48,19 @@ class ApiRequests:
                 # TTL cleanup raced the lookup. Compete again for the newly free slot.
 
     async def finish(
-        self, scope: OrgScope, request_id: str, fingerprint: str, result: str, status: int | None = None
+        self, scope: WorkspaceScope, request_id: str, fingerprint: str, result: str, status: int | None = None
     ) -> None:
         """Publish only into the receipt this request claimed."""
         await self.receipts.update_one(
-            {"_id": f"{scope.org_id}.{request_id}", **scope.filter(), "fingerprint": fingerprint},
+            {"_id": f"{scope.workspace_id}.{request_id}", **scope.filter(), "fingerprint": fingerprint},
             {"$set": {"result": result, "error_status": status}},
         )
 
-    async def take_request(self, scope: OrgScope, limit: int) -> int:
+    async def take_request(self, scope: WorkspaceScope, limit: int) -> int:
         """Count requests across keys and instances. Return seconds until the next minute when over budget."""
         moment = now()
         minute = int(moment.timestamp()) // 60
-        selector = {"_id": f"{scope.org_id}.{minute}", **scope.filter()}
+        selector = {"_id": f"{scope.workspace_id}.{minute}", **scope.filter()}
         counter = await self.limits.find_one_and_update(
             selector,
             {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": moment + timedelta(minutes=2)}},

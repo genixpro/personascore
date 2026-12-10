@@ -1,6 +1,10 @@
-"""Versioned prices in whole scores and US cents. Bump VERSION when changing the price book."""
+"""Versioned prices in credits and US cents. Bump VERSION when changing the price book."""
+
+from decimal import Decimal
 
 from pydantic import BaseModel, Field
+
+from personascore.ontology.backend.credits import CreditText
 
 VERSION = "sandbox-v2"
 STARTER = 8
@@ -9,16 +13,16 @@ PREMIUM = 3
 RESEARCH = 100
 
 
-class Pack(BaseModel):
+class CreditPack(BaseModel):
     """One pack price denominated in USD cents."""
 
     id: str = Field(description="Catalog key.")
-    scores: int = Field(description="Number of scores in the pack.")
+    credits: CreditText = Field(description="Number of credits in the pack.")
     cents: int = Field(description="Total price in USD cents.")
 
 
 PACKS = [
-    Pack(id="small", scores=100, cents=500),
-    Pack(id="medium", scores=500, cents=2500),
-    Pack(id="bulk", scores=2000, cents=10000),
+    CreditPack(id="small", credits=Decimal(100), cents=500),
+    CreditPack(id="medium", credits=Decimal(500), cents=2500),
+    CreditPack(id="bulk", credits=Decimal(2000), cents=10000),
 ]

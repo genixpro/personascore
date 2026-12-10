@@ -8,15 +8,15 @@ import { fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { workspaceScreens } from "./screens";
 
-const path = "/api/orgs/org_1/team";
-const route = "/o/org_1/settings/members";
+const path = "/api/workspaces/workspace_1/team";
+const route = "/w/workspace_1/settings/members";
 const roster = {
-  uid: "one",
+  user_id: "one",
   name: "Product team",
   owner: true,
   members: [
-    { uid: "one", label: "Founder", role: "owner", email: null },
-    { uid: "two", label: "Ada", role: "member", email: null },
+    { user_id: "one", label: "Founder", role: "owner", email: null },
+    { user_id: "two", label: "Ada", role: "member", email: null },
   ],
   invitations: [],
 };
@@ -50,7 +50,7 @@ it("promotes a member only after the owner confirms the new authority", async ()
   expect(sent("PATCH", path + "/members/two")[0]?.body).toEqual({ role: "owner" });
 });
 it("lets members view the roster and leave the team", async () => {
-  fakeApi({ ["GET " + path]: () => json({ ...roster, uid: "two", owner: false }) });
+  fakeApi({ ["GET " + path]: () => json({ ...roster, user_id: "two", owner: false }) });
   await renderScreens(workspaceScreens, route);
   expect(await screen.findByText(/Ada \(you\)/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Leave workspace" })).toBeTruthy();

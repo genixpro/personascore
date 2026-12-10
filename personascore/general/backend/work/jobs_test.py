@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
 from personascore.general.backend.llm.llm_testing import replying, unreachable
 from personascore.general.backend.store import Store
@@ -28,7 +28,7 @@ from personascore.general.backend.work.jobs import (
 from personascore.ontology.backend.enums import JobKind, JobState
 from personascore.ontology.backend.stored import now
 
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
 
 async def _topics(store: Store) -> list[set[str]]:
@@ -36,7 +36,7 @@ async def _topics(store: Store) -> list[set[str]]:
 
 
 async def test_progress_is_written_to_the_job_and_announced_under_its_kind_s_topics(store: Store):
-    research = await store.jobs.insert(SCOPE, job("job_1", kind=JobKind.research, subject_id="per_1"))
+    research = await store.jobs.insert(SCOPE, job("job_1", kind=JobKind.research, target_id="per_1"))
     llm, _ = replying(store=store)
     llm.cost_usd = 0.12345
     progress = JobProgress(store, research, llm)
@@ -60,13 +60,13 @@ async def test_a_failure_is_recorded_with_its_reason(store: Store):
     await JobProgress(store, scoring, llm).fail("The page could not be captured.")
     failed = await store.jobs.get(SCOPE, "job_1")
     assert failed is not None and (failed.state, failed.error) == (JobState.failed, "The page could not be captured.")
-    assert await _topics(store) == [{"scores", "jobs"}]
+    assert await _topics(store) == [{"score_runs", "jobs"}]
 
 
 async def test_jobs_past_the_limit_are_failed_and_each_kind_s_screens_are_told(store: Store):
     old = now() - JOB_LIMIT - timedelta(minutes=1)
     await store.jobs.insert(SCOPE, job("job_run", state=JobState.running, created_at=old))
-    await store.jobs.insert(SCOPE, job("job_res", kind=JobKind.research, subject_id="per_1", created_at=old))
+    await store.jobs.insert(SCOPE, job("job_res", kind=JobKind.research, target_id="per_1", created_at=old))
     await store.jobs.insert(SCOPE, job("job_fresh", state=JobState.running))
 
     expired = await expire_lost_jobs(store, SCOPE)
@@ -76,7 +76,7 @@ async def test_jobs_past_the_limit_are_failed_and_each_kind_s_screens_are_told(s
         assert stale is not None and (stale.state, stale.error) == (JobState.failed, INTERRUPTED)
     fresh = await store.jobs.get(SCOPE, "job_fresh")
     assert fresh is not None and fresh.state == JobState.running
-    assert sorted(await _topics(store), key=sorted) == sorted([{"scores", "jobs"}, {"personas", "jobs"}], key=sorted)
+    assert sorted(await _topics(store), key=sorted) == sorted([{"score_runs", "jobs"}, {"personas", "jobs"}], key=sorted)
 
 
 async def test_the_sweep_fails_lost_jobs_in_every_project(store: Store, monkeypatch: pytest.MonkeyPatch):
@@ -85,7 +85,7 @@ async def test_the_sweep_fails_lost_jobs_in_every_project(store: Store, monkeypa
     await expire_stale_jobs()
     stale = await store.jobs.get(SCOPE, "job_stale")
     assert stale is not None and (stale.state, stale.error) == (JobState.failed, INTERRUPTED)
-    assert await _topics(store) == [{"scores", "jobs"}]
+    assert await _topics(store) == [{"score_runs", "jobs"}]
 
 
 # ---------------------------------------------------------------------------- starting and running a simple job
@@ -94,7 +94,7 @@ KIND = JobKind.persona_suggestions
 
 
 @work.task("test.simple_job")
-async def _simple(org_id: str, project_id: str, job_id: str, url: str = "") -> None:
+async def _simple(workspace_id: str, project_id: str, job_id: str, url: str = "") -> None:
     """A task for `start_job` to queue; these tests never run it."""
 
 
@@ -104,12 +104,12 @@ async def _start(store: Store, subject: str = PROJECT_ID, cap: int = 5, **given:
 
 async def test_starting_a_job_records_it_tells_its_screens_and_queues_the_task(store: Store, queue: work.MemoryQueue):
     started = await _start(store, url="https://acme.example")
-    assert (started.kind, started.subject_id, started.state) == (KIND, PROJECT_ID, JobState.queued)
+    assert (started.kind, started.target_id, started.state) == (KIND, PROJECT_ID, JobState.queued)
     assert (started.total, started.created_by) == (2, USER_ID)
     assert await store.jobs.get(SCOPE, started.id) == started
     (queued,) = queue.named("test.simple_job")
     assert queued.payload == {
-        "org_id": ORG_ID,
+        "workspace_id": WORKSPACE_ID,
         "project_id": PROJECT_ID,
         "job_id": started.id,
         "url": "https://acme.example",
@@ -123,15 +123,15 @@ async def test_one_job_of_a_kind_works_on_a_subject_at_a_time(store: Store, queu
         await _start(store)
     # Another subject is not held up, and a job lost to a restart stops blocking once it is past the limit.
     await _start(store, "proj_else")
-    stale = job("job_stale", kind=KIND, subject_id="per_9", state=JobState.running)
+    stale = job("job_stale", kind=KIND, target_id="per_9", state=JobState.running)
     await store.jobs.insert(SCOPE, stale.model_copy(update={"created_at": now() - JOB_LIMIT - timedelta(minutes=1)}))
     await _start(store, "per_9")
     assert len(queue.named("test.simple_job")) == 3
 
 
 async def test_the_daily_cap_refuses_the_next_job_of_that_kind_only(store: Store, queue: work.MemoryQueue):
-    await store.jobs.insert(SCOPE, job("job_done", kind=KIND, subject_id="x", state=JobState.done))
-    await store.jobs.insert(SCOPE, job("job_research", kind=JobKind.research, subject_id="per_1", state=JobState.done))
+    await store.jobs.insert(SCOPE, job("job_done", kind=KIND, target_id="x", state=JobState.done))
+    await store.jobs.insert(SCOPE, job("job_research", kind=JobKind.research, target_id="per_1", state=JobState.done))
     with pytest.raises(JobRefusedError, match="1 times in the last 24 hours"):
         await _start(store, cap=1)
     await _start(store, cap=2)

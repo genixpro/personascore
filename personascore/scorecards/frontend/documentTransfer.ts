@@ -13,7 +13,7 @@ async function transfer(
   const local = !session.upload_url;
   const url =
     session.upload_url ??
-    `/api/projects/${encodeURIComponent(project)}/documents/${encodeURIComponent(session.id)}/content`;
+    `/api/projects/${encodeURIComponent(project)}/documents/${encodeURIComponent(session.document_id)}/content`;
   const headers = local ? await authHeaders() : {};
   signal.throwIfAborted();
   return new Promise<void>((resolve, reject) => {
@@ -86,5 +86,5 @@ export async function uploadDocument(
   }
   // Completion can queue preparation, so honor cancellation before submitting it.
   signal.throwIfAborted();
-  return api.completeDocument(project, session.id);
+  return api.completeDocument(project, session.document_id);
 }

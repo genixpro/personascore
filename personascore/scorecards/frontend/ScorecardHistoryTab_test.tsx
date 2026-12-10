@@ -3,7 +3,7 @@
 // @module-tag dom
 /**
  * A scorecard's History tab through its route (`/p/:project/scorecards/:card?tab=history`): every run graded with
- * the card, finished or not, newest first, those graded with an earlier version marked; an empty history offering
+ * the card, finished or not, newest first, those graded with an earlier revision marked; an empty history offering
  * to score a page; and a failed read recovering on retry. The API is a fake (api_testing.ts).
  */
 import { screen, waitFor, within } from "@testing-library/react";
@@ -13,37 +13,37 @@ import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { cardDetail, job, runCard, scoreRun } from "./scorecards_testing";
 import { scorecardsScreens } from "./screens";
 
-const HISTORY = "GET /api/projects/proj_1/score-runs?scorecard=card_2";
+const HISTORY = "GET /api/projects/proj_1/score-runs?scorecard_id=scl_1";
 const path = "/p/proj_1/scorecards/card_2?tab=history";
 
 /** A server holding `card_2`, the second and current revision of its card, plus the routes a test is about. */
 function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
   return fakeApi({
     "GET /api/projects/proj_1/scorecards/card_2": () =>
-      json(cardDetail({ id: "card_2", current_id: "card_2", version: 2 })),
+      json(cardDetail({ scorecard_revision_id: "card_2", current_revision_id: "card_2", revision_number: 2 })),
     [HISTORY]: () => json([]),
     ...routes,
   });
 }
 
 describe("ScorecardHistoryTab", () => {
-  it("lists every run of the card, finished or not, marking those graded with an earlier version", async () => {
+  it("lists every run of the card, finished or not, marking those graded with an earlier revision", async () => {
     fakeServer({
       [HISTORY]: () =>
         json([
           scoreRun({
             id: "run_3",
-            scorecard_ids: ["card_2"],
+            scorecard_revision_ids: ["card_2"],
             job: job({ state: "running" }),
-            cards: [runCard({ card_id: "card_2", score: null })],
+            evaluation_summaries: [runCard({ scorecard_revision_id: "card_2", score: null })],
           }),
           scoreRun({
             id: "run_1",
-            url: "https://acme.example/pricing",
-            scorecard_ids: ["card_1"],
-            cards: [
+            scoring_input: { kind: "web", url: "https://acme.example/pricing", viewport: "desktop" },
+            scorecard_revision_ids: ["card_1"],
+            evaluation_summaries: [
               runCard({ score: 62.4, low: 57.6, high: 66.2 }),
-              runCard({ card_id: "card_extra", lineage: "scl_extra", score: 91 }),
+              runCard({ scorecard_revision_id: "card_extra", scorecard_id: "scl_extra", score: 91 }),
             ],
           }),
         ]),
@@ -52,8 +52,8 @@ describe("ScorecardHistoryTab", () => {
     const table = await screen.findByRole("grid", { name: "Scoring runs" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows, "finished runs are history too").toHaveLength(2);
-    expect(within(rows[0]).queryByText("Earlier version of this scorecard"), "graded with this version").toBeNull();
-    expect(within(rows[1]).getByText("Earlier version of this scorecard")).toBeTruthy();
+    expect(within(rows[0]).queryByText("Earlier revision of this scorecard"), "graded with this revision").toBeNull();
+    expect(within(rows[1]).getByText("Earlier revision of this scorecard")).toBeTruthy();
     expect(rows[1].textContent).toContain("Score 62 (58–66)");
     await user.click(within(rows[1]).getByText(/7 Mar 2026/));
     expect(address(), "a row opens its run").toBe("/p/proj_1/scores/run_1");

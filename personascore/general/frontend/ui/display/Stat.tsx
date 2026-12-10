@@ -1,5 +1,5 @@
 /**
- * Stat: the one figure a screen is about (a workspace's score balance, a project's spend), in a card.
+ * Stat: the one figure a screen is about (a workspace's credit balance, a project's spend), in a card.
  *
  * A heading that happens to contain a number ("0 scores available") reads as a title, not a figure, and leaves the
  * screen without anything to lead with. A Stat sets the figure large in the display face with its label above, an
@@ -11,13 +11,13 @@ import { Panel } from "@/general/frontend/ui/layout/Panel";
 import "./Stat.css";
 
 export interface StatProps {
-  /** What the figure counts: "Scores available". */
+  /** What the figure counts: "Credits available". */
   label: ReactNode;
   /** The figure itself, formatted: "8", "$20.00". */
   value: ReactNode;
   /** One line of context under the figure. */
   note?: ReactNode;
-  /** What to do about it, such as "Buy scores": beside the figure, under it on a narrow screen. */
+  /** What to do about it, such as "Buy credits": beside the figure, under it on a narrow screen. */
   actions?: ReactNode;
   /** Level 2 of the visual system: the screen's one featured surface. */
   featured?: boolean;

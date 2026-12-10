@@ -13,10 +13,10 @@ export default {
       render: () => (
         <Stat
           featured
-          label="Scores available"
+          label="Credits available"
           value="8"
           note="Your first persona research is free."
-          actions={<Button variant="pri">Buy scores</Button>}
+          actions={<Button variant="pri">Buy credits</Button>}
         />
       ),
     },

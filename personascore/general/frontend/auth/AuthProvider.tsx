@@ -21,7 +21,7 @@ import { PROVIDER_NAME, SignInPage, type SignInProvider } from "./SignInPage";
 interface Session {
   /** "dev": the backend runs with a fixed local user and no token is sent. */
   mode: "dev" | "firebase" | "agent" | "installation";
-  uid: string;
+  user_id: string;
   /** What to call the user in the app frame: their email, else their display name. */
   email: string;
   /** Null in dev mode, where there is no session to end. */
@@ -168,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The config never changes while the page is open (it is the server's deployment settings), so it is never stale.
   const configQuery = useQuery({ queryKey: keys.config, queryFn: api.config, staleTime: Infinity });
   const config = configQuery.data;
-  const installation = config?.auth_mode === "local" || config?.auth_mode === "oidc";
+  const installation = config?.auth_mode === "password" || config?.auth_mode === "oidc";
   const agent = useQuery({
     queryKey: keys.me,
     queryFn: api.me,
@@ -295,7 +295,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (config.agent_session && agent.data) {
       return {
         mode: "agent",
-        uid: agent.data.uid,
+        user_id: agent.data.user_id,
         email: `Agent · ${agent.data.name ?? "Connection"}`,
         signOut: async () => {
           const result = await fetch("/api/agent-credentials/browser", { method: "DELETE" });
@@ -309,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (installation && !config.agent_session && agent.data) {
       return {
         mode: "installation",
-        uid: agent.data.uid,
+        user_id: agent.data.user_id,
         email: agent.data.email ?? "Signed in",
         verifyEmail: null,
         signOut: async () => {
@@ -322,7 +322,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (config.auth_dev_user && !config.agent_session) {
       return {
         mode: "dev",
-        uid: `dev:${config.auth_dev_user}`,
+        user_id: `dev:${config.auth_dev_user}`,
         email: config.auth_dev_user,
         signOut: null,
         verifyEmail: null,
@@ -331,7 +331,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return null;
     return {
       mode: "firebase",
-      uid: user.uid,
+      user_id: user.uid,
       // Firebase's User.email may be null, so fall back to the display name, then to a generic label.
       email: user.email ?? user.displayName ?? "Signed in",
       signOut,

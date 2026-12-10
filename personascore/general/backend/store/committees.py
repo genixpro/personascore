@@ -12,8 +12,8 @@ from typing import Annotated, Self, cast
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from personascore.general.backend.store.mongo import Db
-from personascore.general.backend.store.personas import MAX_WEIGHT
+from personascore.general.backend.store.database_types import Db
+from personascore.general.backend.store.personas import MAX_AUTHORING_WEIGHT
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.ids import PersonaId, id_pattern
 from personascore.ontology.backend.persona_reference import PersonaReference, ProjectPersonaRef
@@ -26,12 +26,14 @@ DESCRIPTION_MAX = 500
 
 
 class CommitteeMember(BaseModel):
-    """One persona on a committee and how much its verdict counts in the committee's average."""
+    """One persona on a committee and how much influence it has when drafting a scorecard."""
 
     persona_ref: PersonaReference | None = Field(default=None, description="The project persona or approved listing.")
     persona_id: PersonaId | None = Field(default=None, exclude=True, description="Legacy project persona input.")
-    weight: int = Field(
-        ge=0, le=MAX_WEIGHT, description="How much this persona's score counts in the committee's average, 0 to 4."
+    authoring_weight: int = Field(
+        ge=0,
+        le=MAX_AUTHORING_WEIGHT,
+        description="Relative priority of this persona's needs when drafting a scorecard, from 0 to 4.",
     )
 
     @model_validator(mode="before")
@@ -75,11 +77,11 @@ class Committee(ProjectDocument):
     members: list[CommitteeMember] = Field(
         description="The personas on the committee, in the order shown. Empty only after its last persona was removed."
     )
-    created_by: str = Field(description="The uid of the user who made it.")
+    created_by: str = Field(description="The ID of the user who made it.")
 
     @model_validator(mode="after")
     def _each_persona_once(self) -> Self:
-        """A persona sits on a committee once: a second seat would silently double its weight."""
+        """A persona sits on a committee once: a second seat would silently double its authoring weight."""
         ids = [m.ref for m in self.members]
         if len(set(ids)) != len(ids):
             raise ValueError("a persona is on the committee more than once")

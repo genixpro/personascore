@@ -2,7 +2,7 @@
  * How the scorecards screens word a score, a run's state and its cost. Kept apart from the screens so the list
  * and the run's own page say the same thing the same way, and so the rules can be tested without rendering.
  */
-import type { JobState } from "@/general/frontend/backend_api/types";
+import type { JobState, ScoreRunOut } from "@/general/frontend/backend_api/types";
 import type { StatusTone } from "@/general/frontend/ui/display/Chips";
 import { humanize } from "@/general/frontend/ui/display/format";
 
@@ -90,4 +90,15 @@ export function jobStateMark(state: JobState): { label: string; tone: StatusTone
   // The lookup is typed as always present, but the value comes from the server, which may be newer than this build.
   const known = JOB_STATES[state] as { label: string; tone: StatusTone } | undefined;
   return known ?? { label: humanize(state), tone: "neutral" };
+}
+
+/** The submitted page or original filename used throughout scoring history. */
+export function scoringInputLabel(input: ScoreRunOut["scoring_input"]): string {
+  return input.kind === "document" ? input.filename : input.url;
+}
+
+/** Revisions compare the same named document or the same web address at the same viewport. */
+export function sameScoringInput(left: ScoreRunOut["scoring_input"], right: ScoreRunOut["scoring_input"]): boolean {
+  if (left.kind === "document") return right.kind === "document" && left.filename === right.filename;
+  return right.kind === "web" && left.url === right.url && left.viewport === right.viewport;
 }

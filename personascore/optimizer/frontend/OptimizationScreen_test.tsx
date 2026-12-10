@@ -10,16 +10,16 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { keys } from "@/general/frontend/backend_api/client";
-import type { OptimizationDetailOut } from "@/general/frontend/backend_api/types";
+import type { ContentOptimizationDetailOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { draftKey, type Draft } from "./OptimizeWizard";
 import { candidate, finished, HERO_FIELDS, job, optimization, ownVersion } from "./optimizer_testing";
 import { optimizerScreens } from "./screens";
 
 const HERE = "/p/proj_1/improve/optimize/opt_1";
-const ONE = "GET /api/projects/proj_1/optimizations/opt_1";
+const ONE = "GET /api/projects/proj_1/content-optimizations/opt_1";
 
-async function open(detail: OptimizationDetailOut) {
+async function open(detail: ContentOptimizationDetailOut) {
   fakeApi({ [ONE]: () => json(detail) });
   const rendered = await renderScreens(optimizerScreens, HERE);
   await screen.findByRole("heading", { level: 1, name: detail.name });
@@ -31,7 +31,7 @@ afterEach(() => sessionStorage.clear());
 describe("OptimizationScreen", () => {
   it("shows progress and the best so far while it works, without calling it the winner", async () => {
     const working = finished({
-      ...optimization({ rounds_done: 1, best_id: "cand_1", best_score: 72 }),
+      ...optimization({ rounds_done: 1, best_candidate_id: "cand_1", best_score: 72 }),
       candidates: [
         candidate({ checks: 1, low: 72, high: 72, gradings: [] }),
         candidate({
@@ -88,7 +88,7 @@ describe("OptimizationScreen", () => {
     expect(all.getByText("40–44")).toBeTruthy();
   });
 
-  it.each<[OptimizationDetailOut["outcome"], RegExp]>([
+  it.each<[ContentOptimizationDetailOut["outcome"], RegExp]>([
     [
       "within_noise",
       /It scores 30 points above your version \(42\), but two judgings of the same content differ by as much\. Treat the two as equal\./,
@@ -102,7 +102,7 @@ describe("OptimizationScreen", () => {
   it("says so when the founder's own version scored highest", async () => {
     await open(
       finished({
-        best_id: "cand_own",
+        best_candidate_id: "cand_own",
         best_score: 80,
         outcome: "not_better",
         candidates: [ownVersion({ score: 80, low: 78, high: 82 }), candidate()],
@@ -115,7 +115,7 @@ describe("OptimizationScreen", () => {
 
   it("warns that an unconfirmed best rests on one judging, and reports why a run stopped", async () => {
     const stopped = finished({
-      checked: false,
+      final_check_completed: false,
       outcome: null,
       job: job({ state: "failed", error: "The model could not be reached." }),
       candidates: [candidate({ checks: 1 })],
@@ -160,7 +160,7 @@ describe("OptimizationScreen", () => {
       goal: "Make a head of product read on.",
       own: true,
       starting: { headline: "Know your shop's numbers by nine", subheadline: "Set up in an afternoon." },
-      scorecard_ids: ["card_1"],
+      scorecard_revision_ids: ["card_1"],
       size: "quick",
     });
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Headline" }).value).toBe(

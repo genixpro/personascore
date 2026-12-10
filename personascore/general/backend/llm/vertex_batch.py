@@ -39,9 +39,9 @@ class VertexGradingBatch:
     """Submit and collect a run's rows in its own private artifact prefix."""
 
     def __init__(self, settings: Settings, scope: ProjectScope, run_id: str, model: str) -> None:
-        bucket = settings.gcs_bucket if settings.files_backend == "gcs" else settings.grading_batch_bucket
+        bucket = settings.gcs_bucket if settings.artifact_store_backend == "gcs" else settings.grading_batch_bucket
         self.files = GcsFileStore(bucket or f"{settings.gcp_project}-personascore-artifacts")
-        self.prefix = f"orgs/{scope.org_id}/projects/{scope.project_id}/grading/{run_id}/{model}/"
+        self.prefix = f"workspaces/{scope.workspace_id}/projects/{scope.project_id}/grading/{run_id}/{model}/"
         self.run_id = f"{run_id}-{model}"
         self.model = model
         self.client = genai.Client(

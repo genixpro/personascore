@@ -17,7 +17,7 @@ To grade the example live with a fresh local installation, set one of `OPENAI_AP
 Run from the repository root:
 
 ```sh
-./pscore score run --html examples/landing-page/index.html --scorecard examples/landing-page/card.yaml --out /tmp/shift-note-live.json
+./pscore score run --html examples/landing-page/index.html --scorecard-file examples/landing-page/card.yaml --out /tmp/shift-note-live.json
 ```
 
 This last command sends the captured page and rubric to the provider and incurs usage charges. Use a new output path for each run to retain the results.

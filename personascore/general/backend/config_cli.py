@@ -35,7 +35,7 @@ def _redact_url(value: object) -> object:
 def _show(settings: InstallationSettings, sources: dict[str, str]) -> None:
     values: dict[str, object] = settings.model_dump(mode="json")
     selected = (
-        {"auth_mode": settings.selected_auth_mode, "data_backend": settings.selected_data_backend}
+        {"auth_mode": settings.selected_auth_mode, "record_store_backend": settings.selected_record_store_backend}
         if isinstance(settings, Settings)
         else {}
     )
@@ -51,12 +51,12 @@ def _show(settings: InstallationSettings, sources: dict[str, str]) -> None:
 
 
 def _environment(settings: Settings) -> None:
-    backend = settings.selected_data_backend
-    values: dict[str, object] = {"repo": REPO_ROOT, "DATA_BACKEND": backend}
+    backend = settings.selected_record_store_backend
+    values: dict[str, object] = {"repo": REPO_ROOT, "RECORD_STORE_BACKEND": backend}
     if backend == "mongodb":
         values["MONGODB_DB"] = settings.mongodb_db
     elif backend == "filesystem":
-        values["DATA_ROOT"] = (REPO_ROOT / settings.data_root).resolve()
+        values["RECORD_STORE_ROOT"] = (REPO_ROOT / settings.record_store_root).resolve()
     elif backend == "sqlite":
         values["SQLITE_PATH"] = (REPO_ROOT / settings.sqlite_path).resolve()
     values.update(PSCORE_API_PORT=settings.pscore_api_port, PSCORE_WEB_PORT=settings.pscore_web_port)

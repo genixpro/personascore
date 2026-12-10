@@ -1,7 +1,7 @@
 """Reading tests' tags from source, without running them: the "tests: tagged" lint and `pscore analyze tests`.
 
 Every test carries tags from test-tags.toml (CONTRIBUTING.md). In Python they are pytest marks: a
-module-level `pytestmark = [pytest.mark.unit, pytest.mark.mongo]`, plus decorators on a test or a `Test*` class.
+module-level `pytestmark = [pytest.mark.unit, pytest.mark.record_store]`, plus decorators on a test or a `Test*` class.
 pytest merges them, so a test's tags are the union of all three. In TypeScript they are Vitest's file-level
 `// @module-tag unit` comments (one tag per comment) plus a test's own `{ tags: [...] }` option.
 
@@ -47,7 +47,7 @@ TS_TEST = re.compile(
 TS_TAG_NAME = re.compile(r"""["'`]([^"'`]+)["'`]""")
 # Fixtures (by parameter name) that mean a test uses a real MongoDB or starts processes. The conftest hook
 # checks the full fixture closure at run time; this catches the direct uses early, in `pscore lint`.
-MONGO_FIXTURES = frozenset({"store", "deal", "northwind", "analysed"})
+RECORD_STORE_FIXTURES = frozenset({"store", "deal", "northwind", "analysed"})
 SUBPROCESS_NAMES = frozenset({"repo", "make_repo", "run_cli", "git", "subprocess"})
 
 
@@ -262,8 +262,8 @@ def _test_problems(file: TestFile, test: TestCase, registry: Registry) -> list[F
         elif rule == "at-most-one" and len(have) > 1:
             add(dimension, f"has more than one {dimension} tag: {', '.join(have)}")
     if file.suite is not Suite.frontend:
-        if "mongo" in registry.tags and test.uses & MONGO_FIXTURES and "mongo" not in test.tags:
-            add("needs", f"uses {', '.join(sorted(test.uses & MONGO_FIXTURES))}, so it needs the mongo tag")
+        if "record_store" in registry.tags and test.uses & RECORD_STORE_FIXTURES and "record_store" not in test.tags:
+            add("needs", f"uses {', '.join(sorted(test.uses & RECORD_STORE_FIXTURES))}, so it needs the record_store tag")
         if file.suite is Suite.cli and test.uses & SUBPROCESS_NAMES and "subprocess" not in test.tags:
             add("needs", f"uses {', '.join(sorted(test.uses & SUBPROCESS_NAMES))}, so it needs the subprocess tag")
     return out

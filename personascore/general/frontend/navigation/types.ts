@@ -8,7 +8,7 @@ import type { ComponentType } from "react";
 export interface ScreenEntry {
   /** A stable name for the screen, unique across the app; it names the screen in errors and keys its route. */
   readonly id: string;
-  /** The screen's absolute route pattern, with react-router parameters: `/o/:org`. */
+  /** The screen's absolute route pattern, with react-router parameters: `/w/:workspace`. */
   readonly path: string;
   /** Optional screen-specific shell shown while its code loads. */
   readonly pending?: ComponentType;

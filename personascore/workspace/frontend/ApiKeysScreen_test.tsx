@@ -9,10 +9,10 @@ import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { workspaceScreens } from "./screens";
 import { project } from "./workspace_testing";
 
-const path = "/api/orgs/org_1/api-keys";
+const path = "/api/workspaces/workspace_1/api-keys";
 const key = {
   id: "key_ci",
-  org_id: "org_1",
+  workspace_id: "workspace_1",
   project_id: "proj_1",
   name: "CI",
   grants: ["read"],
@@ -28,9 +28,9 @@ it("defaults to a project read key and shows its secret only until dismissed", a
       created = true;
       return json({ key, secret: "one-time-test-value" }, 201);
     },
-    "GET /api/orgs/org_1/projects": () => json([project({ id: "proj_1", name: "Release review" })]),
+    "GET /api/workspaces/workspace_1/projects": () => json([project({ id: "proj_1", name: "Release review" })]),
   });
-  const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  const { user } = await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   await user.type(await screen.findByRole("textbox", { name: "Integration name" }), "CI");
   await user.click(screen.getByRole("button", { name: /Access/ }));
   await user.click(await screen.findByRole("option", { name: "Release review" }));
@@ -64,9 +64,9 @@ it("keeps the existing key usable until its owner confirms revocation", async ()
       revoked = true;
       return new Response(null, { status: 204 });
     },
-    "GET /api/orgs/org_1/projects": () => json([]),
+    "GET /api/workspaces/workspace_1/projects": () => json([]),
   });
-  const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  const { user } = await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   (await screen.findByRole("button", { name: "Issue replacement" })).focus();
   await user.keyboard("{Enter}");
   const heading = await screen.findByRole("heading", { name: "Save your new key" });
@@ -84,9 +84,9 @@ it("shows a failed revocation inside the open confirmation so the owner can retr
   fakeApi({
     ["GET " + path]: () => json([key]),
     ["DELETE " + path + "/key_ci"]: () => failure(503, "Revocation unavailable. Try again."),
-    "GET /api/orgs/org_1/projects": () => json([]),
+    "GET /api/workspaces/workspace_1/projects": () => json([]),
   });
-  const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  const { user } = await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   await user.click(await screen.findByRole("button", { name: "Revoke key" }));
   const dialog = within(screen.getByRole("alertdialog"));
   await user.click(dialog.getByRole("button", { name: "Revoke key" }));
@@ -99,9 +99,9 @@ it("shows a failed revocation inside the open confirmation so the owner can retr
 it("opens the server-rendered developer guide in a separate tab", async () => {
   fakeApi({
     ["GET " + path]: () => json([]),
-    "GET /api/orgs/org_1/projects": () => json([]),
+    "GET /api/workspaces/workspace_1/projects": () => json([]),
   });
-  await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   const guide = await screen.findByRole("link", { name: "Developer guide (opens in a new tab)" });
   expect(guide.getAttribute("href")).toBe("/developers");
   expect(guide.getAttribute("target")).toBe("_blank");
@@ -110,8 +110,8 @@ it("opens the server-rendered developer guide in a separate tab", async () => {
 it("explains when the signed-in account cannot manage keys", async () => {
   fakeApi({
     ["GET " + path]: () => failure(403, "A workspace owner must manage API keys."),
-    "GET /api/orgs/org_1/projects": () => json([]),
+    "GET /api/workspaces/workspace_1/projects": () => json([]),
   });
-  await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   expect(await screen.findByText("A workspace owner must manage API keys.")).toBeTruthy();
 });

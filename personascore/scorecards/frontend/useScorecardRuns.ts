@@ -8,12 +8,12 @@ import { api, keys } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
 
-/** The card's runs; `card` may name any revision, since the API follows it to the whole lineage. */
-export function useScorecardRuns(project: string, card: string) {
+/** Runs pinned to any revision of the scorecard. */
+export function useScorecardRuns(project: string, scorecardId: string) {
   const live = useProjectEvents(project);
   return useQuery({
-    queryKey: keys.scorecardRuns(project, card),
-    queryFn: () => api.scorecardRuns(project, card),
+    queryKey: keys.scorecardRuns(project, scorecardId),
+    queryFn: () => api.scorecardRuns(project, scorecardId),
     // While the stream is not working, ask instead: every few seconds while a run is under way, so its state keeps
     // moving, and now and then otherwise, so the list does not go quietly out of date.
     refetchInterval: (query) => {

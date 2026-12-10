@@ -4,7 +4,7 @@
 from pydantic import Field
 from pymongo.errors import DuplicateKeyError
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import PersonaColor
 from personascore.ontology.backend.ids import PersonaId
@@ -28,7 +28,7 @@ class PersonaColors(ScopedRepository[ColorSlot]):
     async def ensure_indexes(self) -> None:
         """Reserve each ordinal and each persona at most once within a tenant."""
         for key in ("ordinal", "persona_id"):
-            await self._coll.create_index([("org_id", 1), ("project_id", 1), (key, 1)], unique=True)
+            await self._coll.create_index([("workspace_id", 1), ("project_id", 1), (key, 1)], unique=True)
 
     async def reserve(self, scope: ProjectScope, persona_id: str) -> PersonaColor:
         """Competing inserts retry against the winning ordinal; retries of one ID recover its color."""
@@ -42,8 +42,8 @@ class PersonaColors(ScopedRepository[ColorSlot]):
             ordinal = int(last["ordinal"]) + 1 if last else 0
             try:
                 slot = ColorSlot(
-                    id=f"{scope.org_id}/{scope.project_id}/{persona_id}",
-                    org_id=scope.org_id,
+                    id=f"{scope.workspace_id}/{scope.project_id}/{persona_id}",
+                    workspace_id=scope.workspace_id,
                     project_id=scope.project_id,
                     persona_id=persona_id,
                     ordinal=ordinal,

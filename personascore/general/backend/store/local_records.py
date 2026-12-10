@@ -18,7 +18,7 @@ from personascore.ontology.backend.scope import ProjectScope
 
 if TYPE_CHECKING:
     from personascore.general.backend.store.scoped import ProjectDocument
-    from personascore.ontology.backend.scope import OrgScope
+    from personascore.ontology.backend.scope import WorkspaceScope
 
 
 class Record(BaseModel):
@@ -67,7 +67,7 @@ class FileRepository[M: ProjectDocument](ProjectRecords[M]):
         self._model = model
 
     def _folder(self, scope: ProjectScope) -> Path:
-        return self._root / _filename(scope.org_id) / _filename(scope.project_id)
+        return self._root / _filename(scope.workspace_id) / _filename(scope.project_id)
 
     def _read(self, scope: ProjectScope, path: Path) -> M:
         record = Record.model_validate_json(path.read_bytes())
@@ -109,13 +109,13 @@ class FileRepository[M: ProjectDocument](ProjectRecords[M]):
 
         return await asyncio.to_thread(read_all)
 
-    async def project_scopes(self, scope: OrgScope) -> list[ProjectScope]:
+    async def project_scopes(self, scope: WorkspaceScope) -> list[ProjectScope]:
         """Return this collection's project directories under the specified owner."""
-        root = self._root / _filename(scope.org_id)
+        root = self._root / _filename(scope.workspace_id)
 
         def read_scopes() -> list[ProjectScope]:
             return [
-                ProjectScope(org_id=scope.org_id, project_id=path.name)
+                ProjectScope(workspace_id=scope.workspace_id, project_id=path.name)
                 for path in sorted(root.glob("proj_*"))
                 if path.is_dir()
             ]

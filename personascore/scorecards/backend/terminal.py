@@ -16,8 +16,9 @@ from personascore.general.backend.llm.features import feature_issues
 from personascore.general.backend.store.evaluations import CriterionResult, Score
 from personascore.general.backend.store.scoped import ProjectDocument
 from personascore.general.backend.store.score_runs import MAX_RUN_CARDS
-from personascore.general.backend.store.scorecards import CardContent, Scorecard
+from personascore.general.backend.store.scorecards import CardContent, ScorecardRevision
 from personascore.ontology.backend.enums import Viewport
+from personascore.ontology.backend.ids import ScorecardRevisionId
 from personascore.scorecards.backend.grading import GradingFailedError, grade
 from personascore.sites.backend.capture import MAX_FRAMES
 
@@ -28,39 +29,43 @@ if TYPE_CHECKING:
 MAX_PDF_BYTES = 20 * 1024 * 1024
 
 
-class CardGrade(BaseModel):
-    """One card's result across all usable repeats."""
+class ReportEvaluation(BaseModel):
+    """One scorecard's evaluation across all usable repeats."""
 
-    card: CardContent = Field(description="Exact rubric supplied to the grader.")
-    revision: str | None = Field(default=None, description="Stored revision ID when grading a saved card.")
+    scorecard: CardContent = Field(description="Exact rubric supplied to the grader.")
+    scorecard_revision_id: ScorecardRevisionId | None = Field(
+        default=None, description="Revision ID when grading a saved scorecard."
+    )
     score: Score | None = Field(default=None, description="Mean score across usable repeats.")
-    totals: list[Score] = Field(default_factory=list, description="Individual repeat totals, in order.")
-    criteria: list[CriterionResult] = Field(default_factory=list, description="Findings in criterion order.")
-    error: str | None = Field(default=None, description="Reason a card failed to produce a grade.")
+    sample_scores: list[Score] = Field(default_factory=list, description="Individual repeat totals, in order.")
+    criterion_results: list[CriterionResult] = Field(default_factory=list, description="Findings in criterion order.")
+    error: str | None = Field(default=None, description="Reason a scorecard failed to produce a grade.")
 
 
-class DocumentGrade(BaseModel):
-    """Report for one PDF capture shared by the selected cards."""
+class ScoringReport(BaseModel):
+    """Report for the selected scorecards' evaluations of one PDF."""
 
     version: int = Field(default=1, description="Version of the report file format.")
     source: str = Field(description="Supplied filename or captured URL.")
-    subject: str | None = Field(default=None, description="Stable page label for comparing multiple local captures.")
+    comparison_label: str | None = Field(
+        default=None, description="Stable page label for comparing multiple local captures."
+    )
     viewport: Viewport | None = Field(default=None, description="Screen size used for browser captures.")
     digest: str = Field(description="SHA-256 of the exact PDF sent to the grader.")
     pages: int = Field(description="Number of pages available as evidence.")
     model: str = Field(description="Model used to grade the evidence.")
     effort: str = Field(description="Model effort setting.")
     repeats: int = Field(description="Requested number of repeats per card.")
-    cards: list[CardGrade] = Field(description="Grades in selection order.")
+    evaluations: list[ReportEvaluation] = Field(description="Evaluations in scorecard selection order.")
     input_tokens: int = Field(description="Provider input tokens used so far.")
     output_tokens: int = Field(description="Provider output tokens used so far.")
     cost_usd: float = Field(description="Estimated provider cost in US dollars.")
 
 
-class SavedGrade(ProjectDocument):
+class SavedScoringReport(ProjectDocument):
     """A completed terminal report and the managed PDF it grades."""
 
-    report: DocumentGrade = Field(description="Scoring result with its pinned rubric and evidence.")
+    report: ScoringReport = Field(description="Scoring result with its pinned rubric and evidence.")
     original: str | None = Field(default=None, description="Native upload retained in this workspace.")
     cover: str | None = Field(default=None, description="First-page cover retained in this workspace.")
     evidence: str = Field(description="Path to the capture relative to the workspace's managed directory.")
@@ -83,14 +88,22 @@ def pdf_pages(pdf: bytes) -> int:
     return pages
 
 
-async def _score(llm: LlmRun, settings: Settings, card: CardContent, pdf: bytes, pages: int) -> CardGrade:
-    revision = card.id if isinstance(card, Scorecard) else None
+async def _score(llm: LlmRun, settings: Settings, scorecard: CardContent, pdf: bytes, pages: int) -> ReportEvaluation:
+    scorecard_revision_id = scorecard.id if isinstance(scorecard, ScorecardRevision) else None
     try:
-        criteria, totals = await grade(llm, settings, card, pdf=pdf, pages=pages)
+        criterion_results, sample_scores = await grade(llm, settings, scorecard, pdf=pdf, pages=pages)
     except (GradingFailedError, ModelUnavailable) as error:
-        return CardGrade(card=card, revision=revision, error=str(error) or "The grading model is unavailable.")
-    return CardGrade(
-        card=card, revision=revision, score=round(sum(totals) / len(totals), 1), totals=totals, criteria=criteria
+        return ReportEvaluation(
+            scorecard=scorecard,
+            scorecard_revision_id=scorecard_revision_id,
+            error=str(error) or "The grading model is unavailable.",
+        )
+    return ReportEvaluation(
+        scorecard=scorecard,
+        scorecard_revision_id=scorecard_revision_id,
+        score=round(sum(sample_scores) / len(sample_scores), 1),
+        sample_scores=sample_scores,
+        criterion_results=criterion_results,
     )
 
 
@@ -101,31 +114,31 @@ async def grade_document(
     *,
     pdf: bytes,
     source: str,
-    subject: str | None = None,
+    comparison_label: str | None = None,
     viewport: Viewport | None = None,
-) -> DocumentGrade:
+) -> ScoringReport:
     """Grade a bounded PDF once per selected card, preserving usable grades if any card fails."""
     if not 1 <= len(cards) <= MAX_RUN_CARDS:
         raise ValueError(f"Select between 1 and {MAX_RUN_CARDS} scorecards.")
     if any(card.archived for card in cards):
         raise ValueError("Select active scorecards.")
-    if settings.model_grade:
-        settings = settings.model_copy(update={"model_analysis": settings.model_grade})
+    if settings.standard_judge_model:
+        settings = settings.model_copy(update={"model_analysis": settings.standard_judge_model})
     # Apply the same PDF capability check as web quotes before opening a provider connection.
     if issue := feature_issues(settings, grade=settings.model_analysis)["scoring"]:
         raise ValueError(f"Configure {issue} before grading a document.")
     pages = pdf_pages(pdf)
     results = [await _score(llm, settings, card, pdf, pages) for card in cards]
-    return DocumentGrade(
+    return ScoringReport(
         source=source,
-        subject=subject,
+        comparison_label=comparison_label,
         viewport=viewport,
         digest=hashlib.sha256(pdf).hexdigest(),
         pages=pages,
         model=settings.model_analysis,
         effort=settings.effort_analysis,
         repeats=settings.grade_repeats,
-        cards=results,
+        evaluations=results,
         input_tokens=llm.input_tokens,
         output_tokens=llm.output_tokens,
         cost_usd=llm.cost_usd,

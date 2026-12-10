@@ -13,7 +13,11 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
-import type { CandidateOut, Grading, OptimizationDetailOut } from "@/general/frontend/backend_api/types";
+import type {
+  OptimizationCandidateOut,
+  CandidateEvaluation,
+  ContentOptimizationDetailOut,
+} from "@/general/frontend/backend_api/types";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
@@ -35,12 +39,12 @@ import { optimizeHref, optimizeWizardHref } from "./links";
 import { draftKey, freshDraft, loadDraft, type Draft } from "./OptimizeWizard";
 
 /** Where a candidate came from, in a few words. */
-function originOf(candidate: CandidateOut): string {
+function originOf(candidate: OptimizationCandidateOut): string {
   return candidate.origin === "starting" ? "Your version" : `Round ${candidate.round}`;
 }
 
 /** A candidate's score as shown: the figure, and its range once it has been judged more than once. */
-function ScoreLine({ candidate }: { candidate: CandidateOut }) {
+function ScoreLine({ candidate }: { candidate: OptimizationCandidateOut }) {
   if (candidate.score === null) return <Text tone="faint">Not judged yet</Text>;
   return (
     <Inline gap="xs" align="baseline">
@@ -55,28 +59,34 @@ function ScoreLine({ candidate }: { candidate: CandidateOut }) {
 }
 
 /** What the scorecards said about one candidate: every grading, with each question's score, evidence and suggestion. */
-function GradingNotes({ optimization, gradings }: { optimization: OptimizationDetailOut; gradings: Grading[] }) {
-  const cards = new Map(optimization.scorecards.map((c) => [c.card_id, c.name]));
+function GradingNotes({
+  optimization,
+  gradings,
+}: {
+  optimization: ContentOptimizationDetailOut;
+  gradings: CandidateEvaluation[];
+}) {
+  const cards = new Map(optimization.scorecards.map((c) => [c.scorecard_revision_id, c.name]));
   const several = new Set(gradings.map((g) => g.check)).size > 1;
   if (gradings.length === 0) return <Text tone="muted">No scorecard has answered yet.</Text>;
   return (
     <Stack>
       {gradings.map((g) => (
-        <Stack key={`${g.card_id}-${g.check}`} gap="xs">
+        <Stack key={`${g.scorecard_revision_id}-${g.check}`} gap="xs">
           <Text weight="semibold">
-            {cards.get(g.card_id) ?? "Scorecard"} · <ScoreMark score={g.total} size="sm" />
+            {cards.get(g.scorecard_revision_id) ?? "Scorecard"} · <ScoreMark score={g.score} size="sm" />
             {several ? (g.check === 1 ? " · first judging" : " · final check") : ""}
           </Text>
           <Rows>
-            {g.questions.map((q) => (
+            {g.criterion_results.map((q) => (
               <li key={q.criterion_id}>
                 <Stack gap="2xs">
                   <Inline justify="between" align="baseline" wrap={false}>
-                    <Text size="sm">{q.question}</Text>
+                    <Text size="sm">{q.criterion_title}</Text>
                     <ScoreMark score={q.score} size="sm" />
                   </Inline>
                   <Text size="sm" tone="muted">
-                    {q.noticed}
+                    {q.evidence}
                   </Text>
                   <Text size="sm">To improve: {q.improvement}</Text>
                 </Stack>
@@ -90,7 +100,11 @@ function GradingNotes({ optimization, gradings }: { optimization: OptimizationDe
 }
 
 /** The sentence on how the best stands against the founder's own version, once both were judged twice. */
-function outcomeSentence(optimization: OptimizationDetailOut, best: CandidateOut, own: CandidateOut): string | null {
+function outcomeSentence(
+  optimization: ContentOptimizationDetailOut,
+  best: OptimizationCandidateOut,
+  own: OptimizationCandidateOut,
+): string | null {
   if (best.score === null || own.score === null) return null;
   const gap = Math.round(best.score) - Math.round(own.score);
   const points = plural(Math.abs(gap), "point");
@@ -145,8 +159,8 @@ export function OptimizationScreen() {
   }
   const o = query.data;
   const working = isActive(o.job.state);
-  const best = o.candidates.find((c) => c.id === o.best_id);
-  const own = o.candidates.find((c) => c.id === o.starting_id);
+  const best = o.candidates.find((c) => c.id === o.best_candidate_id);
+  const own = o.candidates.find((c) => c.id === o.baseline_candidate_id);
   const judgedWith = o.scorecards.map((c) => c.name).join(", ");
 
   // The same format, goal and scorecards again, starting from the best there is: the next lap of the same work.
@@ -162,7 +176,7 @@ export function OptimizationScreen() {
       goal: o.goal,
       own: true,
       starting: best.content,
-      scorecard_ids: o.scorecards.map((c) => c.card_id),
+      scorecard_revision_ids: o.scorecards.map((c) => c.scorecard_revision_id),
       size: o.size,
     };
     try {
@@ -177,7 +191,7 @@ export function OptimizationScreen() {
   const bestIsOwn = best !== undefined && best.id === own?.id;
   const heading = bestIsOwn
     ? "Your version scored highest"
-    : o.checked
+    : o.final_check_completed
       ? "Best candidate"
       : working
         ? "Best so far"
@@ -217,7 +231,7 @@ export function OptimizationScreen() {
             <ContentView fields={o.fields} content={best.content} lead />
             {!bestIsOwn && best.idea && <Text tone="muted">What it tries: {best.idea}</Text>}
             {own && o.outcome && <Text>{outcomeSentence(o, best, own)}</Text>}
-            {!o.checked && !working && (
+            {!o.final_check_completed && !working && (
               <Text tone="muted">
                 The final check did not finish, so this rests on one judging. A single score can flatter a candidate.
               </Text>
@@ -256,7 +270,7 @@ export function OptimizationScreen() {
                           <Text size="sm" tone="muted">
                             {originOf(c)}
                             {c.origin !== "starting" && c.idea ? ` · ${c.idea}` : ""}
-                            {c.id === o.best_id ? " · Best" : ""}
+                            {c.id === o.best_candidate_id ? " · Best" : ""}
                           </Text>
                         </Stack>
                         <ScoreLine candidate={c} />

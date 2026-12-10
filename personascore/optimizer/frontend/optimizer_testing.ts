@@ -3,14 +3,14 @@
  * candidates with their scorecards' notes. Helpers only, no tests.
  */
 import type {
-  CandidateOut,
+  OptimizationCandidateOut,
   FormatField,
-  FormatTemplateOut,
-  Grading,
+  ContentFormatTemplateOut,
+  CandidateEvaluation,
   JobOut,
-  OptimizationDetailOut,
-  OptimizationOut,
-  OptimizationQuoteOut,
+  ContentOptimizationDetailOut,
+  ContentOptimizationOut,
+  ContentOptimizationQuoteOut,
 } from "@/general/frontend/backend_api/types";
 
 /** A hero's two fields as the server sends them, each with its key. */
@@ -36,7 +36,7 @@ export const PRICING_FIELDS: FormatField[] = [
 ];
 
 /** The ready-made formats a test offers: plain text, a hero and a search ad with platform limits. */
-export function templates(): FormatTemplateOut[] {
+export function templates(): ContentFormatTemplateOut[] {
   const base = { description: "", limits_note: "" };
   return [
     {
@@ -76,7 +76,7 @@ export function job(overrides: Partial<JobOut> = {}): JobOut {
 }
 
 /** A quick optimization of a hero, in its first round, judged with one scorecard. */
-export function optimization(overrides: Partial<OptimizationOut> = {}): OptimizationOut {
+export function optimization(overrides: Partial<ContentOptimizationOut> = {}): ContentOptimizationOut {
   return {
     id: "opt_1",
     project_id: "proj_1",
@@ -86,11 +86,11 @@ export function optimization(overrides: Partial<OptimizationOut> = {}): Optimiza
     size: "quick",
     rounds: 2,
     rounds_done: 0,
-    checked: false,
-    scorecards: [{ card_id: "card_1", name: "First impression" }],
-    best_id: null,
+    final_check_completed: false,
+    scorecards: [{ scorecard_revision_id: "card_1", name: "First impression" }],
+    best_candidate_id: null,
     best_score: null,
-    starting_id: null,
+    baseline_candidate_id: null,
     created_at: "2026-03-07T09:00:00Z",
     job: job(),
     ...overrides,
@@ -98,24 +98,24 @@ export function optimization(overrides: Partial<OptimizationOut> = {}): Optimiza
 }
 
 /** One grading with the scorecard: two questions, each with what was noticed and what would improve it. */
-export function grading(overrides: Partial<Grading> = {}): Grading {
+export function grading(overrides: Partial<CandidateEvaluation> = {}): CandidateEvaluation {
   return {
-    card_id: "card_1",
+    scorecard_revision_id: "card_1",
     check: 1,
-    total: 72,
-    questions: [
+    score: 72,
+    criterion_results: [
       {
         criterion_id: "relevance",
-        question: "Does it speak to my problem?",
+        criterion_title: "Does it speak to my problem?",
         score: 80,
-        noticed: "It names shop owners.",
+        evidence: "It names shop owners.",
         improvement: "Say what the numbers are for.",
       },
       {
         criterion_id: "proof",
-        question: "Is there proof?",
+        criterion_title: "Is there proof?",
         score: 64,
-        noticed: "No proof is given.",
+        evidence: "No proof is given.",
         improvement: "Add a figure a shop owner would trust.",
       },
     ],
@@ -124,7 +124,7 @@ export function grading(overrides: Partial<Grading> = {}): Grading {
 }
 
 /** A candidate hero from round one, judged twice: 72, between 70 and 74. */
-export function candidate(overrides: Partial<CandidateOut> = {}): CandidateOut {
+export function candidate(overrides: Partial<OptimizationCandidateOut> = {}): OptimizationCandidateOut {
   return {
     id: "cand_1",
     round: 1,
@@ -136,13 +136,13 @@ export function candidate(overrides: Partial<CandidateOut> = {}): CandidateOut {
     low: 70,
     high: 74,
     checks: 2,
-    gradings: [grading(), grading({ check: 2, total: 74 })],
+    gradings: [grading(), grading({ check: 2, score: 74 })],
     ...overrides,
   };
 }
 
 /** The founder's own hero, judged twice: 42, between 40 and 44. */
-export function ownVersion(overrides: Partial<CandidateOut> = {}): CandidateOut {
+export function ownVersion(overrides: Partial<OptimizationCandidateOut> = {}): OptimizationCandidateOut {
   return candidate({
     id: "cand_own",
     round: 0,
@@ -152,20 +152,20 @@ export function ownVersion(overrides: Partial<CandidateOut> = {}): CandidateOut 
     score: 42,
     low: 40,
     high: 44,
-    gradings: [grading({ total: 40 }), grading({ check: 2, total: 44 })],
+    gradings: [grading({ score: 40 }), grading({ check: 2, score: 44 })],
     ...overrides,
   });
 }
 
 /** A finished optimization whose best candidate beat the founder's version by more than the noise between two gradings. */
-export function finished(overrides: Partial<OptimizationDetailOut> = {}): OptimizationDetailOut {
+export function finished(overrides: Partial<ContentOptimizationDetailOut> = {}): ContentOptimizationDetailOut {
   return {
     ...optimization({
       rounds_done: 2,
-      checked: true,
-      best_id: "cand_1",
+      final_check_completed: true,
+      best_candidate_id: "cand_1",
       best_score: 72,
-      starting_id: "cand_own",
+      baseline_candidate_id: "cand_own",
       job: job({ state: "done", stage: "", done: 13, finished_at: "2026-03-07T09:04:00Z" }),
     }),
     fields: HERO_FIELDS,
@@ -182,7 +182,7 @@ export function finished(overrides: Partial<OptimizationDetailOut> = {}): Optimi
         low: 61,
         high: 61,
         checks: 1,
-        gradings: [grading({ total: 61 })],
+        gradings: [grading({ score: 61 })],
       }),
       ownVersion(),
     ],
@@ -192,12 +192,12 @@ export function finished(overrides: Partial<OptimizationDetailOut> = {}): Optimi
 }
 
 /** A quote for a standard optimization with one scorecard: 18 gradings, affordable. */
-export function quote(overrides: Partial<OptimizationQuoteOut> = {}): OptimizationQuoteOut {
+export function quote(overrides: Partial<ContentOptimizationQuoteOut> = {}): ContentOptimizationQuoteOut {
   return {
     id: "quote_1",
-    maximum: 18,
-    shortfall: 0,
-    org_id: "org_1",
+    maximum_credits: "18",
+    shortfall_credits: "0",
+    workspace_id: "workspace_1",
     gradings: 18,
     scorecards: 1,
     candidates: 15,

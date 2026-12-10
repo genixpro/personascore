@@ -55,7 +55,7 @@ export function LastScore({ project, card }: { project: string; card: CardListin
       <Text as="span" tone="muted">
         · {formatDate(last.scored_at)}
         {last.source_label && ` · ${last.source_label}`}
-        {last.version && last.version !== card.version && ` · version ${last.version}`}
+        {last.revision_number && last.revision_number !== card.revision_number && ` · revision ${last.revision_number}`}
       </Text>
     </Text>
   );

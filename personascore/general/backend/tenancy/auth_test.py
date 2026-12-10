@@ -63,14 +63,14 @@ async def _call(monkeypatch: pytest.MonkeyPatch, claims: dict[str, Any]) -> auth
 
     monkeypatch.setattr(auth, "_firebase_certs", certs)
     monkeypatch.setattr(auth.jwt, "decode", lambda *_a, **_k: claims)
-    settings = Settings(env="cloud", gcp_project=PROJECT, auth_dev_user=None)
+    settings = Settings(runtime_environment="cloud", gcp_project=PROJECT, auth_dev_user=None)
     return await auth.human_user(authorization="Bearer t", settings=settings, store=_Store())  # type: ignore[arg-type]
 
 
 async def test_a_valid_token_signs_the_user_in(monkeypatch: pytest.MonkeyPatch):
     """A token issued by this project's Firebase, after a real sign-in, gives the user its uid."""
     user = await _call(monkeypatch, _claims())
-    assert user.uid == "uid-1", f"expected uid-1 from the token's sub claim, got {user.uid!r}"
+    assert user.user_id == "uid-1", f"expected uid-1 from the token's sub claim, got {user.user_id!r}"
 
 
 @pytest.mark.parametrize(
@@ -102,7 +102,7 @@ async def test_a_signed_in_user_is_recorded_as_seen(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(auth, "_firebase_certs", certs)
     monkeypatch.setattr(auth.jwt, "decode", lambda *_a, **_k: _claims(name="Ada"))
-    settings = Settings(env="cloud", gcp_project=PROJECT, auth_dev_user=None)
+    settings = Settings(runtime_environment="cloud", gcp_project=PROJECT, auth_dev_user=None)
     user = await auth.human_user(authorization="Bearer t", settings=settings, store=store)  # type: ignore[arg-type]
     assert (user.email, user.name) == ("a@example.com", "Ada"), f"email and name come from the token, got {user}"
     assert store.users.seen == ["uid-1"], f"expected uid-1 recorded as seen once, got {store.users.seen}"
@@ -120,7 +120,7 @@ async def test_a_request_without_a_bearer_token_is_asked_to_sign_in(monkeypatch:
 
     monkeypatch.setattr(auth.jwt, "decode", never)
     store = _Store()
-    settings = Settings(env="cloud", gcp_project=PROJECT, auth_dev_user=None)
+    settings = Settings(runtime_environment="cloud", gcp_project=PROJECT, auth_dev_user=None)
     with pytest.raises(HTTPException) as caught:
         await auth.human_user(authorization=header, settings=settings, store=store)  # type: ignore[arg-type]
     assert (caught.value.status_code, caught.value.detail) == (401, "Sign in to continue."), (
@@ -142,7 +142,7 @@ async def test_the_bearer_scheme_is_case_insensitive_and_the_token_is_trimmed(mo
 
     monkeypatch.setattr(auth, "_firebase_certs", certs)
     monkeypatch.setattr(auth.jwt, "decode", decode)
-    settings = Settings(env="cloud", gcp_project=PROJECT, auth_dev_user=None)
+    settings = Settings(runtime_environment="cloud", gcp_project=PROJECT, auth_dev_user=None)
     await auth.human_user(authorization="bearer  tok123 ", settings=settings, store=_Store())  # type: ignore[arg-type]
     assert seen == ["tok123"], f"decode must get the token without scheme or spaces, got {seen}"
 
@@ -159,7 +159,7 @@ async def test_a_token_that_fails_to_decode_is_refused_as_expired(monkeypatch: p
     monkeypatch.setattr(auth, "_firebase_certs", certs)
     monkeypatch.setattr(auth.jwt, "decode", decode)
     store = _Store()
-    settings = Settings(env="cloud", gcp_project=PROJECT, auth_dev_user=None)
+    settings = Settings(runtime_environment="cloud", gcp_project=PROJECT, auth_dev_user=None)
     with pytest.raises(HTTPException) as caught:
         await auth.human_user(authorization="Bearer t", settings=settings, store=store)  # type: ignore[arg-type]
     assert (caught.value.status_code, caught.value.detail) == (401, "Your sign-in has expired. Sign in again."), (
@@ -182,10 +182,10 @@ async def test_a_token_without_a_subject_is_refused(monkeypatch: pytest.MonkeyPa
 async def test_the_dev_user_shortcut_works_only_locally(monkeypatch: pytest.MonkeyPatch, env, expect_dev):
     """AUTH_DEV_USER signs in without a token when env is local, and is ignored in the cloud (no token: 401)."""
     store = _Store()
-    settings = Settings(env=env, gcp_project=PROJECT, auth_dev_user="dev@example.com")
+    settings = Settings(runtime_environment=env, gcp_project=PROJECT, auth_dev_user="dev@example.com")
     if expect_dev:
         user = await auth.human_user(authorization=None, settings=settings, store=store)  # type: ignore[arg-type]
-        assert (user.uid, user.email) == ("dev:dev@example.com", "dev@example.com"), (
+        assert (user.user_id, user.email) == ("dev:dev@example.com", "dev@example.com"), (
             f"the local dev user must be dev:<email>, got {user}"
         )
         assert store.users.seen == [], f"the dev user must never be recorded in users, got {store.users.seen}"
@@ -301,7 +301,7 @@ async def test_verified_password_sessions_use_the_original_sign_in_time(
         assert caught.value.status_code == status, f"disabled={disabled}, revoked={revoked} should be denied"
     else:
         user = await _call(monkeypatch, claims)
-        assert user.uid == "uid-1", f"a valid session should open its Firebase UID, got {user.uid}"
+        assert user.user_id == "uid-1", f"a valid session should open its Firebase UID, got {user.user_id}"
     assert calls == ["uid-1"], f"revocation should be checked for the signed UID, got {calls}"
 
 

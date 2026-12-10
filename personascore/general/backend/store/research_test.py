@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.store_testing import SCOPE, claim, research, source
-from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, ResearchSection
+from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, ResearchModule
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import DEFAULT_SECTIONS
 
@@ -24,15 +24,15 @@ def test_a_claim_may_cite_only_sources_the_research_holds():
 
 @pytest.mark.unit
 def test_research_written_before_sections_could_be_chosen_covers_the_default_sections():
-    assert research().sections == list(DEFAULT_SECTIONS)
+    assert research().researched_modules == list(DEFAULT_SECTIONS)
 
 
 @pytest.mark.unit
 def test_research_holds_claims_only_of_the_sections_it_was_asked_for():
-    asked = [ResearchSection.role, ResearchSection.tools]
-    assert research(sections=asked, claims=[claim(kind=ClaimKind.tool)]).sections == asked
+    asked = [ResearchModule.role, ResearchModule.tools]
+    assert research(researched_modules=asked, claims=[claim(kind=ClaimKind.tool)]).researched_modules == asked
     with pytest.raises(ValidationError, match="not asked for"):
-        research(sections=asked, claims=[claim(kind=ClaimKind.pain)])
+        research(researched_modules=asked, claims=[claim(kind=ClaimKind.pain)])
 
 
 @pytest.mark.unit
@@ -62,7 +62,7 @@ def test_a_claim_s_backing_follows_the_kinds_of_its_sources():
     assert [found.backing(c) for c in found.claims] == [Backing.first_hand, Backing.cited]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_newest_research_is_the_persona_s_current_one(store: Store):
     def at(hour: int) -> datetime:
@@ -78,10 +78,10 @@ async def test_the_newest_research_is_the_persona_s_current_one(store: Store):
     assert {pid: r.id for pid, r in by_persona.items()} == {"per_1": "res_new", "per_2": "res_other"}
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_research_is_invisible_from_another_project(store: Store):
     await store.research.insert(SCOPE, research())
-    other = ProjectScope(org_id=SCOPE.org_id, project_id="proj_other")
+    other = ProjectScope(workspace_id=SCOPE.workspace_id, project_id="proj_other")
     assert await store.research.latest_for(other, "per_1") is None
     assert await store.research.latest_by_persona(other) == {}

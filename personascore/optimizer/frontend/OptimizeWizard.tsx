@@ -82,7 +82,7 @@ export interface Draft {
   // Whether the founder's current version is scored too, and that version by field key.
   own: boolean;
   starting: Content;
-  scorecard_ids: string[];
+  scorecard_revision_ids: string[];
   size: OptimizationSize;
 }
 
@@ -100,7 +100,7 @@ export function freshDraft(): Draft {
     goal: "",
     own: false,
     starting: {},
-    scorecard_ids: [],
+    scorecard_revision_ids: [],
     size: "standard",
   };
 }
@@ -482,8 +482,8 @@ function ScorecardsStep({ projectId, draft, update }: StepProps & { projectId: s
     );
   }
   // A card chosen earlier that has since been archived is dropped from the choice as it is shown.
-  const here = new Set(usable.map((c) => c.id));
-  const chosen = draft.scorecard_ids.filter((id) => here.has(id));
+  const here = new Set(usable.map((c) => c.scorecard_revision_id));
+  const chosen = draft.scorecard_revision_ids.filter((id) => here.has(id));
   const tooMany = chosen.length > MOST_SCORECARDS;
   return (
     <Stack gap="lg">
@@ -491,12 +491,12 @@ function ScorecardsStep({ projectId, draft, update }: StepProps & { projectId: s
         label="Which scorecards judge the candidates?"
         description={`One is usual. With several, a candidate's score is their average. At most ${MOST_SCORECARDS}.`}
         rows={usable.map((c) => ({
-          value: c.id,
+          value: c.scorecard_revision_id,
           label: c.name,
-          description: plural(c.criteria_count, "question"),
+          description: plural(c.criteria_count, "criterion"),
         }))}
         value={chosen}
-        onChange={(scorecard_ids) => update({ scorecard_ids })}
+        onChange={(scorecard_revision_ids) => update({ scorecard_revision_ids })}
         errorMessage={
           chosen.length === 0
             ? "Choose at least one scorecard."
@@ -546,7 +546,11 @@ function PriceAndStart({
   const cache = useQueryClient();
   const quote = useMutation({
     mutationFn: () =>
-      api.quoteOptimization(projectId, { scorecard_ids: scorecardIds, size: draft.size, has_starting: draft.own }),
+      api.quoteOptimization(projectId, {
+        scorecard_revision_ids: scorecardIds,
+        size: draft.size,
+        has_starting: draft.own,
+      }),
   });
   // The draft's request id makes a repeated press find the optimization the first one started.
   const start = useMutation({
@@ -556,7 +560,7 @@ function PriceAndStart({
         name: draft.name.trim(),
         goal: draft.goal.trim(),
         format: formatOf(draft, draft.checked ?? []),
-        scorecard_ids: scorecardIds,
+        scorecard_revision_ids: scorecardIds,
         size: draft.size,
         starting: draft.own ? (filledContent(draft.checked ?? [], draft.starting) as Record<string, never>) : null,
         quote_id: quoteId,
@@ -587,14 +591,14 @@ function PriceAndStart({
   return (
     <Stack gap="sm">
       <Text>
-        Up to {plural(terms.maximum, "score")}: {judged} over {plural(terms.rounds, "round")}, each judged with{" "}
-        {plural(terms.scorecards, "scorecard")}, then the best judged once more to confirm the winner. Judging that is
-        not done is not charged.
+        Up to {plural(Number(terms.maximum_credits), "credit")}: {judged} over {plural(terms.rounds, "round")}, each
+        judged with {plural(terms.scorecards, "scorecard")}, then the best judged once more to confirm the winner.
+        Judging that is not done is not charged.
       </Text>
-      {terms.shortfall ? (
+      {terms.shortfall_credits !== "0" ? (
         <Inline>
-          <Text>{plural(terms.shortfall, "more score")} needed.</Text>
-          <Link href={`/o/${terms.org_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
+          <Text>{plural(Number(terms.shortfall_credits), "more credit")} needed.</Text>
+          <Link href={`/w/${terms.workspace_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
             Workspace balance
           </Link>
           <Button onPress={() => quote.mutate()}>Refresh price</Button>
@@ -602,7 +606,7 @@ function PriceAndStart({
       ) : (
         <Inline>
           <Button variant="pri" isPending={start.isPending} onPress={() => start.mutate(terms.id)}>
-            Start · up to {plural(terms.maximum, "score")}
+            Start · up to {plural(Number(terms.maximum_credits), "credit")}
           </Button>
         </Inline>
       )}

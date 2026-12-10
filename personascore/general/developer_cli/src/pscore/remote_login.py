@@ -77,11 +77,11 @@ def _profile(host: str, access: str) -> dict[str, str | None]:
     try:
         if not isinstance(me, dict):
             raise session.unexpected_reply(host)
-        uid, account, orgs = me["uid"], me["email"] or me["uid"], me["orgs"]
-        if isinstance(uid, str) and isinstance(account, str) and isinstance(orgs, list):
-            org = orgs[0]["id"] if len(orgs) == 1 else None
-            if org is None or isinstance(org, str):
-                return {"uid": uid, "account": account, "org": org, "project": None}
+        user_id, account, workspaces = me["user_id"], me["email"] or me["user_id"], me["workspaces"]
+        if isinstance(user_id, str) and isinstance(account, str) and isinstance(workspaces, list):
+            workspace = workspaces[0]["id"] if len(workspaces) == 1 else None
+            if workspace is None or isinstance(workspace, str):
+                return {"user_id": user_id, "account": account, "workspace": workspace, "project": None}
     except (KeyError, TypeError):
         pass
     raise session.unexpected_reply(host)

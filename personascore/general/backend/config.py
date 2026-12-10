@@ -11,7 +11,7 @@ from personascore.general.backend.config_sources import REPO_ROOT, InstallationS
 from personascore.general.backend.events.settings import EventSettings
 from personascore.general.backend.llm.settings import ModelEffort, ModelSettings
 from personascore.general.backend.runtime_settings import LimitSettings, PlatformSettings, WebSettings
-from personascore.general.backend.storage_settings import ArtifactSettings, DataBackend, RecordSettings
+from personascore.general.backend.storage_settings import ArtifactSettings, RecordSettings, RecordStoreBackend
 from personascore.general.backend.tenancy.settings import AuthSettings
 from personascore.general.backend.work_settings import CaptureSettings, WorkSettings
 
@@ -21,8 +21,8 @@ __all__ = [
     "STANDARD_MODELS",
     "STANDARD_PANEL",
     "STANDARD_SAMPLES",
-    "DataBackend",
     "ModelEffort",
+    "RecordStoreBackend",
     "Settings",
     "get_settings",
 ]
@@ -70,17 +70,17 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
         if self.auth_mode:
             return self.auth_mode
         if self.deployment_preset == "self-hosted":
-            return "local"
+            return "password"
         if self.deployment_preset == "local" or (
-            self.deployment_preset is None and self.env == "local" and self.auth_dev_user
+            self.deployment_preset is None and self.runtime_environment == "local" and self.auth_dev_user
         ):
-            return "disabled"
+            return "shared_identity"
         return "firebase"
 
     @property
     def shared_email(self) -> str | None:
         """Identity used only when interactive sign-in is disabled."""
-        return (self.auth_dev_user or "dev@example.com") if self.selected_auth_mode == "disabled" else None
+        return (self.auth_dev_user or "dev@example.com") if self.selected_auth_mode == "shared_identity" else None
 
     @property
     def human_authority(self) -> str:
@@ -91,13 +91,13 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
         """Choose defaults once. Explicit task settings and historical model names retain their meaning."""
         super().model_post_init(context)
         if self.deployment_preset in ("gcp", "self-hosted"):
-            if "env" not in self.model_fields_set:
-                self.env = "cloud"
-            if "work_backend" not in self.model_fields_set:
-                self.work_backend = "cloud_tasks" if self.deployment_preset == "gcp" else "database"
+            if "runtime_environment" not in self.model_fields_set:
+                self.runtime_environment = "cloud"
+            if "task_queue_backend" not in self.model_fields_set:
+                self.task_queue_backend = "cloud_tasks" if self.deployment_preset == "gcp" else "record_store"
         # Keep explicit storage settings when an operator selects a deployment preset.
-        if self.deployment_preset == "gcp" and "files_backend" not in self.model_fields_set:
-            self.files_backend = "gcs"
+        if self.deployment_preset == "gcp" and "artifact_store_backend" not in self.model_fields_set:
+            self.artifact_store_backend = "gcs"
         if self.deployment_preset not in ("local", "self-hosted"):
             return
         self._self_hosted_models()
@@ -122,16 +122,16 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
                 self.model_embedding = "openai:text-embedding-3-small"
             elif self.gemini_api_key:
                 self.model_embedding = "gemini:gemini-embedding-001"
-        if "model_portrait" not in self.model_fields_set:
-            self.model_portrait = "gemini:gemini-3.1-flash-image"
+        if "image_generation_model" not in self.model_fields_set:
+            self.image_generation_model = "gemini:gemini-3.1-flash-image"
         if "model_extract" not in self.model_fields_set:
             self.model_extract = self.model_analysis
 
     @property
     def standard_model(self) -> str:
         """The model or fixed panel a new Standard score will run."""
-        if self.model_grade:
-            return self.model_grade
+        if self.standard_judge_model:
+            return self.standard_judge_model
         return self.model_analysis if self.deployment_preset in ("local", "self-hosted") else STANDARD_PANEL
 
     @property
@@ -141,19 +141,26 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
             return "disabled"
         if not self.stripe_webhook_secret.startswith("whsec_"):
             return "disabled"
-        if self.stripe_mode == "live" and not self.billing_origin.startswith("https://"):
-            return "disabled"
+        if self.stripe_mode == "live":
+            try:
+                if not self.resolved_checkout_return_origin.startswith("https://"):
+                    return "disabled"
+            except ValueError:
+                return "disabled"
         return self.stripe_mode
 
     @property
-    def agent_origin(self) -> str:
+    def resolved_checkout_return_origin(self) -> str:
+        """Use the default public origin unless Checkout has its own return host."""
+        return (self.checkout_return_origin or self.resolved_public_origin).rstrip("/")
+
+    @property
+    def resolved_public_origin(self) -> str:
         """Use a configured canonical origin for OAuth even behind a proxy with a different Host."""
-        if self.mcp_origin:
-            return self.mcp_origin.rstrip("/")
-        if self.env == "cloud":
-            if self.billing_origin.startswith("https://"):
-                return self.billing_origin.rstrip("/")
-            raise ValueError("Set MCP_ORIGIN to the HTTPS origin of this deployment.")
+        if self.public_origin:
+            return self.public_origin.rstrip("/")
+        if self.runtime_environment == "cloud":
+            raise ValueError("Set PUBLIC_ORIGIN to the HTTPS origin of this deployment.")
         return f"http://localhost:{self.pscore_web_port}"
 
     def vertex_project(self) -> str:
@@ -163,11 +170,11 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
         return self.gcp_project
 
     @property
-    def selected_data_backend(self) -> DataBackend:
+    def selected_record_store_backend(self) -> RecordStoreBackend:
         """Keep explicitly configured MongoDB installations and hosted defaults on MongoDB."""
-        if self.data_backend:
-            return self.data_backend
-        if self.env != "local" or {"mongodb_uri", "mongodb_db"} & self.model_fields_set:
+        if self.record_store_backend:
+            return self.record_store_backend
+        if self.runtime_environment != "local" or {"mongodb_uri", "mongodb_db"} & self.model_fields_set:
             return "mongodb"
         return "filesystem"
 

@@ -1,7 +1,7 @@
 // @module-tag unit
 /** How buying roles, weights, a persona's research status, claims' backing and sources are worded on the personas screens. */
 import { describe, expect, it } from "vitest";
-import type { Backing, BuyingRole, ClaimKind, ResearchSection } from "@/general/frontend/backend_api/types";
+import type { Backing, BuyingRole, ClaimKind, ResearchModule } from "@/general/frontend/backend_api/types";
 import {
   BACKING_MARKS,
   RESEARCH_SECTIONS,
@@ -15,7 +15,7 @@ import {
   roleWithMeaning,
   sourceAddress,
   sourceName,
-  weightLabel,
+  authoringWeightLabel,
 } from "./format";
 import { claim, persona, research, researchJob } from "./personas_testing";
 
@@ -32,10 +32,10 @@ describe("roles and weights", () => {
     expect(roleWithMeaning("end_customer" as BuyingRole), "with no meaning made up for it").toBe("End customer");
   });
 
-  it("says what a weight does to the panel's average, and shows an unknown weight as its number", () => {
-    expect(weightLabel(0), "weight 0 is shown but not counted").toBe("0 · shown but not counted");
-    expect(weightLabel(4), "weight 4 counts most").toBe("4 · counts most");
-    expect(weightLabel(7), "a weight outside 0 to 4").toBe("7");
+  it("shows the authoring priority for a committee weight, and shows an unknown weight as its number", () => {
+    expect(authoringWeightLabel(0), "zero authoring priority").toBe("0 · no priority");
+    expect(authoringWeightLabel(4), "maximum authoring priority").toBe("4 · highest priority");
+    expect(authoringWeightLabel(7), "a weight outside 0 to 4").toBe("7");
   });
 });
 
@@ -96,11 +96,13 @@ describe("claims", () => {
 
   it("shows only the claim sections a research run was asked for, in the registry's order", () => {
     expect(
-      claimSections(research({ sections: ["buying", "role", "pains"] })).map((section) => section.id),
+      claimSections(research({ researched_modules: ["buying", "role", "pains"] })).map((section) => section.id),
       "the role is not a claim section, and the order is the registry's, not the run's",
     ).toEqual(["pains", "buying"]);
     expect(
-      claimSections(research({ sections: ["role", "objections", "rumours" as ResearchSection] })).map((s) => s.id),
+      claimSections(research({ researched_modules: ["role", "objections", "rumours" as ResearchModule] })).map(
+        (s) => s.id,
+      ),
       "a section a newer server added, which this build cannot show, is left out",
     ).toEqual(["objections"]);
   });

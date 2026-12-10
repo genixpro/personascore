@@ -35,6 +35,16 @@ class JudgeConfiguration(BaseModel):
         return cls.standard_terms(settings.effort_analysis, settings.grading_criteria_per_call)
 
     @classmethod
+    def premium(cls, settings: Settings) -> JudgeConfiguration:
+        """Pin the provider and sample count for the built-in Premium Judge."""
+        entry = JudgeModel(
+            model=settings.premium_model or settings.model_analysis,
+            effort=settings.premium_effort,
+            repeats=settings.grade_repeats,
+        )
+        return cls(models=(entry,), criteria_per_call=settings.grading_criteria_per_call)
+
+    @classmethod
     def standard_terms(cls, reasoning: ModelEffort, criteria_per_call: int) -> JudgeConfiguration:
         """Reconstruct historical Standard using only the terms persisted on that run."""
         models: list[JudgeModel] = []

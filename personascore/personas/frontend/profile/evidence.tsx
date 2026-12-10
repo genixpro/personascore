@@ -4,7 +4,7 @@
  * summary. Used by the persona profile's tabs (PersonaProfile.tsx) and the compact preview (ProfilePreview.tsx).
  */
 import { ConfidenceMark } from "@/general/frontend/ui/display/Measures";
-import type { ResearchConfidence, ResearchOut, SourceOut } from "@/general/frontend/backend_api/types";
+import type { ResearchConfidence, ResearchReportOut, SourceOut } from "@/general/frontend/backend_api/types";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
@@ -24,7 +24,9 @@ export interface NumberedSource {
  * Numbering by place lets a chip be matched to its row in the list even when several sources share one site. An
  * id the research does not hold is left out rather than drawn as an empty chip.
  */
-export function sourceNumbering(research: Pick<ResearchOut, "sources">): (ids: readonly string[]) => NumberedSource[] {
+export function sourceNumbering(
+  research: Pick<ResearchReportOut, "sources">,
+): (ids: readonly string[]) => NumberedSource[] {
   const numbered = new Map<string, NumberedSource>(
     research.sources.map((source, index) => [source.id, { source, n: index + 1 }]),
   );
@@ -151,7 +153,7 @@ export function SourceRow({ source, n }: NumberedSource) {
  * The research's summary of the role, with a chip for each source it rests on, or a line saying it rests on none.
  * Large where it opens the Overview; body size where it opens a preview.
  */
-export function RoleSummary({ research, level = 2 }: { research: ResearchOut; level?: 2 | 3 }) {
+export function RoleSummary({ research, level = 2 }: { research: ResearchReportOut; level?: 2 | 3 }) {
   const roleSources = sourceNumbering(research)(research.role_source_ids);
   return (
     <Section title="Their role" level={level}>

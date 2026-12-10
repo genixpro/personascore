@@ -31,13 +31,13 @@ const labels: Record<Grant, string> = {
 
 /** Remount on workspace changes so one owner's displayed secret cannot follow navigation. */
 export function ApiKeysScreen() {
-  const { org = "" } = useAddressParams();
-  return <Inventory key={org} org={org} />;
+  const { workspace = "" } = useAddressParams();
+  return <Inventory key={workspace} workspace={workspace} />;
 }
 
-function Inventory({ org }: { org: string }) {
-  const inventory = useQuery({ queryKey: ["org", org, "api-keys"], queryFn: () => api.apiKeys(org) });
-  const projects = useQuery({ queryKey: keys.projects(org), queryFn: () => api.projects(org) });
+function Inventory({ workspace }: { workspace: string }) {
+  const inventory = useQuery({ queryKey: ["workspace", workspace, "api-keys"], queryFn: () => api.apiKeys(workspace) });
+  const projects = useQuery({ queryKey: keys.projects(workspace), queryFn: () => api.projects(workspace) });
   const [name, setName] = useState("");
   const [reach, setReach] = useState("");
   const [grants, setGrants] = useState<Grant[]>(["read"]);
@@ -151,7 +151,7 @@ function Inventory({ org }: { org: string }) {
             event.preventDefault();
             if (busy || !valid) return;
             void change(() =>
-              api.issueKey(org, {
+              api.issueKey(workspace, {
                 name,
                 workspace_wide: wide,
                 project_id: wide ? null : reach,
@@ -237,7 +237,7 @@ function Inventory({ org }: { org: string }) {
                         <Button
                           size="sm"
                           isDisabled={busy || expired}
-                          onPress={() => void change(() => api.rotateKey(org, k.id))}
+                          onPress={() => void change(() => api.rotateKey(workspace, k.id))}
                         >
                           Issue replacement
                         </Button>
@@ -271,7 +271,7 @@ function Inventory({ org }: { org: string }) {
           title={`Revoke ${revoking.name}?`}
           confirmLabel="Revoke key"
           isPending={busy}
-          onConfirm={() => void change(() => api.revokeKey(org, revoking.id))}
+          onConfirm={() => void change(() => api.revokeKey(workspace, revoking.id))}
         >
           Clients using this key will lose access immediately.
           {error && <Text role="alert">{error}</Text>}

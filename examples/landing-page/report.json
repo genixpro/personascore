@@ -1,19 +1,19 @@
 {
   "version": 1,
   "source": "examples/landing-page/index.html",
-  "subject": null,
+  "comparison_label": null,
   "viewport": "desktop",
   "digest": "1bfbccf45460e8c4f03bd0e2df60e1aabdb2568d0e338e67a08ba829fa476f32",
   "pages": 1,
   "model": "offline-fixture",
   "effort": "medium",
   "repeats": 2,
-  "cards": [
+  "evaluations": [
     {
-      "card": {
+      "scorecard": {
         "name": "Shift handover",
         "description": "Evaluate the first impression of a warehouse supervisor who coordinates shift changes.",
-        "source": {
+        "authoring_source": {
           "kind": "none",
           "persona_ids": [],
           "persona_refs": [],
@@ -24,7 +24,7 @@
         "criteria": [
           {
             "id": "relevance",
-            "question": "Does this page speak to someone in my role, at a company like mine?",
+            "title": "Does this page speak to someone in my role, at a company like mine?",
             "weight": 25.0,
             "anchors": [
               {
@@ -95,7 +95,7 @@
           },
           {
             "id": "promise",
-            "question": "Is it clear what the product does and what would change for me?",
+            "title": "Is it clear what the product does and what would change for me?",
             "weight": 20.0,
             "anchors": [
               {
@@ -166,7 +166,7 @@
           },
           {
             "id": "proof",
-            "question": "Is there evidence for the things I would need to believe?",
+            "title": "Is there evidence for the things I would need to believe?",
             "weight": 25.0,
             "anchors": [
               {
@@ -237,7 +237,7 @@
           },
           {
             "id": "objections",
-            "question": "Are the doubts I would arrive with answered?",
+            "title": "Are the doubts I would arrive with answered?",
             "weight": 20.0,
             "anchors": [
               {
@@ -308,7 +308,7 @@
           },
           {
             "id": "next_step",
-            "question": "Is the next step proportionate to a first visit?",
+            "title": "Is the next step proportionate to a first visit?",
             "weight": 10.0,
             "anchors": [
               {
@@ -381,16 +381,16 @@
         "archived": false,
         "calibration": null
       },
-      "revision": null,
+      "scorecard_revision_id": null,
       "score": 63.0,
-      "totals": [
+      "sample_scores": [
         62.5,
         63.5
       ],
-      "criteria": [
+      "criterion_results": [
         {
           "criterion_id": "relevance",
-          "question": "Does this page speak to someone in my role, at a company like mine?",
+          "criterion_title": "Does this page speak to someone in my role, at a company like mine?",
           "weight": 25.0,
           "score": 80.0,
           "low": 80.0,
@@ -401,7 +401,7 @@
         },
         {
           "criterion_id": "promise",
-          "question": "Is it clear what the product does and what would change for me?",
+          "criterion_title": "Is it clear what the product does and what would change for me?",
           "weight": 20.0,
           "score": 82.5,
           "low": 80.0,
@@ -412,7 +412,7 @@
         },
         {
           "criterion_id": "proof",
-          "question": "Is there evidence for the things I would need to believe?",
+          "criterion_title": "Is there evidence for the things I would need to believe?",
           "weight": 25.0,
           "score": 50.0,
           "low": 50.0,
@@ -423,7 +423,7 @@
         },
         {
           "criterion_id": "objections",
-          "question": "Are the doubts I would arrive with answered?",
+          "criterion_title": "Are the doubts I would arrive with answered?",
           "weight": 20.0,
           "score": 30.0,
           "low": 30.0,
@@ -434,7 +434,7 @@
         },
         {
           "criterion_id": "next_step",
-          "question": "Is the next step proportionate to a first visit?",
+          "criterion_title": "Is the next step proportionate to a first visit?",
           "weight": 10.0,
           "score": 80.0,
           "low": 80.0,

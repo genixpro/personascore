@@ -6,7 +6,7 @@
  *
  * No tabs and no outline: a reviewer reads all of it, top to bottom, and several previews can share one screen.
  */
-import type { DirectoryDetail, ResearchOut } from "@/general/frontend/backend_api/types";
+import type { DirectoryDetail, ResearchReportOut } from "@/general/frontend/backend_api/types";
 import { characterLabel } from "@/general/frontend/ui/display/Chips";
 import { Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
@@ -47,7 +47,7 @@ export function ProfilePreview({ profile }: { profile: DirectoryDetail }) {
 }
 
 /** The whole research on one page: the role, the key to the marks, each chosen section in full, the sources. */
-export function ResearchRecord({ research }: { research: ResearchOut }) {
+export function ResearchRecord({ research }: { research: ResearchReportOut }) {
   return (
     <Stack gap="lg">
       <RoleSummary research={research} level={3} />

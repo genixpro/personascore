@@ -17,7 +17,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from personascore.general.backend.store.formats import FormatContent, FormatField, Repeat
+from personascore.general.backend.store.formats import ContentFormatDefinition, FormatField, Repeat
 from personascore.ontology.backend.enums import FieldKind
 
 
@@ -34,7 +34,7 @@ class LimitSource(StrEnum):
     """The format sets no limits."""
 
 
-class FormatTemplate(FormatContent):
+class FormatTemplate(ContentFormatDefinition):
     """One ready-made format, as offered at the start of an optimization."""
 
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", description="The template's fixed name in code.")

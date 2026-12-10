@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.work.tasks import Task
 from personascore.ontology.backend.stored import now
 
@@ -16,7 +16,7 @@ from personascore.ontology.backend.stored import now
 VISIBILITY = timedelta(minutes=5)
 
 
-class Delivery(BaseModel):
+class TaskDelivery(BaseModel):
     """One worker's fenced claim on a task."""
 
     key: str = Field(alias="_id", description="Queue identifier.")
@@ -25,11 +25,11 @@ class Delivery(BaseModel):
     payload: dict[str, object] = Field(description="Task arguments.")
 
 
-class Deliveries:
+class DurableTaskQueue:
     """Persist before acknowledging enqueue. Only the current claimant can finish a task."""
 
     def __init__(self, db: Db) -> None:
-        self.rows = db["work_deliveries"]
+        self.rows = db["task_deliveries"]
 
     async def ensure_indexes(self) -> None:
         """Index scheduled and retried work by its next delivery time."""
@@ -50,7 +50,7 @@ class Deliveries:
             return False
         return True
 
-    async def claim(self, moment: datetime) -> Delivery | None:
+    async def claim(self, moment: datetime) -> TaskDelivery | None:
         """Atomically lease one due task for this worker."""
         # A worker that vanishes leaves the row available as soon as its visibility lease expires.
         row = await self.rows.find_one_and_update(
@@ -58,15 +58,15 @@ class Deliveries:
             {"$set": {"available": moment + VISIBILITY, "owner": uuid4().hex}},
             return_document=ReturnDocument.AFTER,
         )
-        return Delivery.model_validate(row) if row else None
+        return TaskDelivery.model_validate(row) if row else None
 
-    async def renew(self, job: Delivery) -> bool:
+    async def renew(self, delivery: TaskDelivery) -> bool:
         """Keep a live claim available only to its holder."""
         result = await self.rows.update_one(
-            {"_id": job.key, "owner": job.owner}, {"$set": {"available": now() + VISIBILITY}}
+            {"_id": delivery.key, "owner": delivery.owner}, {"$set": {"available": now() + VISIBILITY}}
         )
         return bool(result.matched_count)
 
-    async def finish(self, job: Delivery) -> None:
+    async def finish(self, delivery: TaskDelivery) -> None:
         """Acknowledge completion while the worker still owns the claim."""
-        await self.rows.delete_one({"_id": job.key, "owner": job.owner})
+        await self.rows.delete_one({"_id": delivery.key, "owner": delivery.owner})

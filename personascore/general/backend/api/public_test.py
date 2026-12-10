@@ -2,18 +2,18 @@
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID
+from personascore.conftest import PROJECT_ID, WORKSPACE_ID
 from personascore.general.backend.api.client_testing import api_client
 from personascore.general.backend.config import Settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_revoking_a_project_key_ends_access(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch):
     """A secret works only for its project and only while its owner keeps it active."""
-    inventory = f"/api/orgs/{ORG_ID}/api-keys"
+    inventory = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     resource = f"/api/v1/projects/{PROJECT_ID}"
     async with api_client(store, monkeypatch) as client:
         issued = await client.post(inventory, json={"name": "CI", "project_id": PROJECT_ID})
@@ -39,18 +39,25 @@ async def test_simultaneous_scoring_retries_start_and_charge_once(store, project
     async with api_client(store, monkeypatch) as client:
         token = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys", json={"name": "CI", "project_id": PROJECT_ID, "grants": ["read", "run"]}
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
+                json={"name": "CI", "project_id": PROJECT_ID, "grants": ["read", "run"]},
             )
         ).json()["secret"]
         auth = {"Authorization": f"Bearer {token}"}
         headers = {**auth, "Idempotency-Key": str(uuid4())}
         path = f"/api/v1/projects/{PROJECT_ID}"
-        listed = await client.get(path + "/scorecards", headers=auth)
-        body = {"url": "https://example.com", "scorecard_ids": [listed.json()[0]["id"]]}
+        listed = await client.get(path + "/runnable-scorecard-revisions", headers=auth)
+        body = {
+            "scoring_input": {"kind": "web", "url": "https://example.com"},
+            "scorecard_revision_ids": [listed.json()[0]["scorecard_revision_id"]],
+        }
         quote = await client.post(
             path + "/quotes",
             headers={**auth, "Idempotency-Key": str(uuid4())},
-            json={"action": "score", "subject": body["url"], "scorecard_ids": body["scorecard_ids"]},
+            json={
+                "pricing_target": {"kind": "score_run", "scoring_input": body["scoring_input"]},
+                "scorecard_revision_ids": body["scorecard_revision_ids"],
+            },
         )
         assert quote.status_code == 201, quote.text
         body["quote_id"] = quote.json()["id"]
@@ -66,15 +73,19 @@ async def test_simultaneous_scoring_retries_start_and_charge_once(store, project
         assert (await client.get(replay.headers["Location"], headers=auth)).json()["state"] == "queued"
         assert (await client.get(path + "/score-runs", headers=auth)).json()["items"] == [replay.json()]
         assert (
-            await client.post(path + "/score-runs", headers=headers, json=body | {"url": "https://different.example"})
+            await client.post(
+                path + "/score-runs",
+                headers=headers,
+                json=body | {"scoring_input": {"kind": "web", "url": "https://different.example"}},
+            )
         ).status_code == 409
-        ledger = await store.wallet.history(project.scope.org)
+        ledger = await store.wallet.history(project.scope.workspace)
         assert len([e for e in ledger if e.kind == "reserve"]) == 1
 
 
 async def test_replacement_remains_active_after_old_key_is_revoked(store, project, monkeypatch):
     """Rotation permits overlap while preserving the project restriction and grants."""
-    path = f"/api/orgs/{ORG_ID}/api-keys"
+    path = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     async with api_client(store, monkeypatch) as client:
         old = (await client.post(path, json={"name": "CI", "project_id": PROJECT_ID})).json()
         old_id = old["key"]["id"]
@@ -93,7 +104,9 @@ async def test_workspace_keys_share_a_request_limit(store, project, monkeypatch)
     settings = Settings(public_api_requests_per_minute=1)
     async with api_client(store, monkeypatch, settings=settings) as client:
         for expected in (200, 429):
-            key = (await client.post(f"/api/orgs/{ORG_ID}/api-keys", json={"name": "CI", "project_id": PROJECT_ID})).json()
+            key = (
+                await client.post(f"/api/workspaces/{WORKSPACE_ID}/api-keys", json={"name": "CI", "project_id": PROJECT_ID})
+            ).json()
             result = await client.get(f"/api/v1/projects/{PROJECT_ID}", headers={"Authorization": "Bearer " + key["secret"]})
             assert result.status_code == expected, result.text
         assert int(result.headers["Retry-After"]) > 0
@@ -108,19 +121,19 @@ async def test_service_keys_cannot_access_other_tenants_on_any_public_route(stor
     async with api_client(store, monkeypatch) as client:
         key = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys",
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
                 json={"name": "CI", "workspace_wide": True, "grants": ["read", "run", "write", "create_projects"]},
             )
         ).json()
         for path, methods in schema()["paths"].items():
             foreign = path.format(
-                org_id="org_elsewhere",
+                workspace_slug="workspace-elsewhere",
                 project_id="proj_elsewhere",
                 persona_id="per_elsewhere",
                 run_id="run_elsewhere",
                 job_id="job_elsewhere",
-                capture_id="cap_elsewhere",
-                upload_id="cap_aaaaaaaaaaaaaaaa",
+                evidence_id="evd_elsewhere",
+                document_id="doc_aaaaaaaaaaaaaaaa",
             )
             for method in methods:
                 result = await client.request(
@@ -136,7 +149,7 @@ async def test_nonmember_cannot_manage_another_workspaces_keys(store, project, m
     """Inventory, issuance, replacement and revocation all require owner membership."""
     from personascore.general.backend.api.client_testing import OTHER_USER
 
-    base = f"/api/orgs/{ORG_ID}/api-keys"
+    base = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     async with api_client(store, monkeypatch, user=OTHER_USER) as client:
         for method, path in [("GET", base), ("POST", base), ("POST", base + "/key_1/rotate"), ("DELETE", base + "/key_1")]:
             result = await client.request(method, path, json={"name": "test", "project_id": PROJECT_ID})
@@ -144,7 +157,7 @@ async def test_nonmember_cannot_manage_another_workspaces_keys(store, project, m
 
 
 async def test_workspace_integration_can_prepare_a_project_and_research_before_scoring(
-    store, org, queue, files, monkeypatch
+    store, workspace, queue, files, monkeypatch
 ):
     """One customer integration follows job links and gets grounded findings and graded evidence."""
     from uuid import uuid4
@@ -152,7 +165,7 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
     from personascore.general.backend.store.references import target
     from personascore.general.backend.store.store_testing import scorecard
     from personascore.ontology.backend.enums import CardTemplate
-    from personascore.ontology.backend.scope import OrgScope, ProjectScope
+    from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
     from personascore.ontology.backend.sids import SidKind
     from personascore.personas.backend import research
     from personascore.personas.backend.research_testing import LINK, answer, locate, provider_response, researching
@@ -166,7 +179,7 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
     async with api_client(store, monkeypatch, settings=settings, files=files) as client:
         key = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys",
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
                 json={"name": "CI", "workspace_wide": True, "grants": ["read", "run", "write", "create_projects"]},
             )
         ).json()
@@ -177,17 +190,18 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
             assert response.status_code == 201, response.text
             return response.json()
 
-        collection = f"/api/v1/orgs/{ORG_ID}/projects"
+        collection = "/api/v1/workspaces/test-workspace/projects"
         project = await post(
-            collection, {"name": "Release review", "product_url": "https://example.com", "brief": "Browser tools."}
+            collection,
+            {"name": "Release review", "product": {"url": "https://example.com", "description": "Browser tools."}},
         )
         assert (await client.get(collection, headers=auth)).json()["items"] == [project]
-        internal_project = await target(store, OrgScope(ORG_ID), SidKind.project, project["id"])
+        internal_project = await target(store, WorkspaceScope(WORKSPACE_ID), SidKind.project, project["id"])
         assert internal_project is not None
-        scope = ProjectScope(ORG_ID, internal_project)
+        scope = ProjectScope(WORKSPACE_ID, internal_project)
         path = "/api/v1/projects/" + project["id"]
         brief = (await client.get(path + "/product", headers=auth)).json()["product"]
-        assert (await client.put(path + "/product", headers=auth, json=brief)).status_code == 200
+        assert (await client.put(path + "/product", headers=auth, json={"product": brief})).status_code == 200
         assert (await post(path + "/product/analysis", {"url": "https://example.com"}))["state"] == "queued"
         assert (await post(path + "/personas/suggestions"))["state"] == "queued"
         assert (await client.get(path + "/personas/suggestions", headers=auth)).status_code == 200
@@ -197,7 +211,9 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
         assert missing_quote.status_code == 409
         assert "quote" in missing_quote.json()["detail"]
         # Each piece of work is quoted first and its quote approved by passing its id.
-        research_quote = await post(path + "/quotes", {"action": "research", "subject": persona["id"]})
+        research_quote = await post(
+            path + "/quotes", {"pricing_target": {"kind": "persona_research", "persona_id": persona["id"]}}
+        )
         job = await post(person + f"/research?quote_id={research_quote['id']}")
         pain = "Teams lose track of competing launches."
         llm, _ = researching(provider_response(answer(pains=[pain]), {pain: [LINK + "thread"]}), store)
@@ -209,19 +225,28 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
             scope,
             scorecard(
                 "card_ci",
-                org_id=scope.org_id,
+                workspace_id=scope.workspace_id,
                 project_id=scope.project_id,
                 criteria=template_criteria(CardTemplate.first_impression),
             ),
         )
-        listed = await client.get(path + "/scorecards", headers=auth)
+        listed = await client.get(path + "/runnable-scorecard-revisions", headers=auth)
         assert listed.status_code == 200
         (choice,) = listed.json()
-        assert choice["id"].startswith("scorecard:") and choice["id"].endswith("@1")
-        assert (choice["name"], choice["version"]) == (card.name, card.version)
-        selection = {"scorecard_ids": [choice["id"]]}
-        score_quote = await post(path + "/quotes", {"action": "score", "subject": "https://example.com", **selection})
-        run = await post(path + "/score-runs", {"url": "https://example.com", "quote_id": score_quote["id"], **selection})
+        assert choice["scorecard_revision_id"].startswith("scorecard:") and choice["scorecard_revision_id"].endswith("@1")
+        assert (choice["name"], choice["revision_number"]) == (card.name, card.revision_number)
+        selection = {"scorecard_revision_ids": [choice["scorecard_revision_id"]]}
+        score_quote = await post(
+            path + "/quotes",
+            {
+                "pricing_target": {"kind": "score_run", "scoring_input": {"kind": "web", "url": "https://example.com"}},
+                **selection,
+            },
+        )
+        run = await post(
+            path + "/score-runs",
+            {"scoring_input": {"kind": "web", "url": "https://example.com"}, "quote_id": score_quote["id"], **selection},
+        )
         findings = [
             Finding(criterion=c.id, score=72, page=1, evidence="Product screenshot.", improvement="Add a caption.")
             for c in template_criteria(CardTemplate.first_impression)
@@ -235,14 +260,16 @@ async def test_workspace_integration_can_prepare_a_project_and_research_before_s
             internal_run,
         )
         result = (await client.get(path + "/score-runs/" + run["id"], headers=auth)).json()
-        assert result["cards"][0]["score"] == 72
-        assert (await client.get(path + "/captures/" + result["capture"]["id"] + "/pdf", headers=auth)).status_code == 200
+        assert result["evaluation_summaries"][0]["score"] == 72
+        assert (
+            await client.get(path + "/scoring-evidence/" + result["evidence"]["id"] + "/pdf", headers=auth)
+        ).status_code == 200
         assert (await client.delete(person, headers=auth)).status_code == 204
 
 
 async def test_keys_require_a_valid_owner_selected_scope(store, project, monkeypatch):
     """An empty scope never silently issues a workspace credential."""
-    base = f"/api/orgs/{ORG_ID}/api-keys"
+    base = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     async with api_client(store, monkeypatch) as client:
         for body in (
             {"name": "CI"},
@@ -259,7 +286,7 @@ async def test_expired_keys_cannot_authenticate_or_issue_a_replacement(store, pr
 
     from personascore.general.backend.store import api_keys
 
-    base = f"/api/orgs/{ORG_ID}/api-keys"
+    base = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     async with api_client(store, monkeypatch) as client:
         key = (await client.post(base, json={"name": "CI", "project_id": PROJECT_ID, "expires_in_days": 1})).json()
         later = api_keys.now() + timedelta(days=2)
@@ -290,17 +317,20 @@ async def test_read_grant_is_limited_to_its_project_even_inside_the_workspace(st
     from uuid import uuid4
 
     async with api_client(store, monkeypatch) as client:
-        sibling = (await client.post(f"/api/orgs/{ORG_ID}/projects", json={"name": "Sibling"})).json()["id"]
-        base = f"/api/orgs/{ORG_ID}/api-keys"
+        sibling = (await client.post(f"/api/workspaces/{WORKSPACE_ID}/projects", json={"name": "Sibling"})).json()["id"]
+        base = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
         key = (await client.post(base, json={"name": "Reader", "project_id": PROJECT_ID})).json()
         headers = {"Authorization": "Bearer " + key["secret"], "Idempotency-Key": str(uuid4())}
         path = f"/api/v1/projects/{PROJECT_ID}"
-        for suffix, body in [("/personas", {"name": "Buyer"}), ("/score-runs", {"scorecard_ids": ["scorecard:unknown@1"]})]:
+        for suffix, body in [
+            ("/personas", {"name": "Buyer"}),
+            ("/score-runs", {"scorecard_revision_ids": ["scorecard:unknown@1"]}),
+        ]:
             denied = await client.post(path + suffix, json=body, headers=headers)
             assert denied.status_code == 403
             assert denied.json()["code"] == "permission_denied"
         assert (await client.get("/api/v1/projects/" + sibling, headers=headers)).status_code == 404
-        assert (await client.get(f"/api/v1/orgs/{ORG_ID}/projects", headers=headers)).status_code == 404
+        assert (await client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/projects", headers=headers)).status_code == 404
 
 
 async def test_cursor_pages_skip_an_already_returned_record(store, project, monkeypatch):
@@ -310,7 +340,9 @@ async def test_cursor_pages_skip_an_already_returned_record(store, project, monk
     for ident in ("per_a", "per_b", "per_c"):
         await store.personas.insert(SCOPE, persona(ident, name=ident))
     async with api_client(store, monkeypatch) as client:
-        key = (await client.post(f"/api/orgs/{ORG_ID}/api-keys", json={"name": "Reader", "project_id": PROJECT_ID})).json()
+        key = (
+            await client.post(f"/api/workspaces/{WORKSPACE_ID}/api-keys", json={"name": "Reader", "project_id": PROJECT_ID})
+        ).json()
         headers = {"Authorization": "Bearer " + key["secret"]}
         path = f"/api/v1/projects/{PROJECT_ID}/personas"
         first = (await client.get(path, params={"limit": 2}, headers=headers)).json()
@@ -319,23 +351,24 @@ async def test_cursor_pages_skip_an_already_returned_record(store, project, monk
         await store.personas.delete(SCOPE, "per_b")
         last = (await client.get(path, params={"cursor": first["next_cursor"]}, headers=headers)).json()
         assert [p["id"] for p in last["items"]] == ["persona:per-c"]
+        assert "workspace_id" not in first["items"][0]
         assert last["next_cursor"] is None
 
 
-async def test_public_project_creation_honors_the_shared_project_cap(store, org, monkeypatch):
+async def test_public_project_creation_honors_the_shared_project_cap(store, workspace, monkeypatch):
     """A workspace integration receives the existing cap conflict even if each request has a fresh ID."""
     from uuid import uuid4
 
-    settings = Settings(max_projects_per_org=1)
+    settings = Settings(max_projects_per_workspace=1)
     async with api_client(store, monkeypatch, settings=settings) as client:
-        await client.post(f"/api/orgs/{ORG_ID}/projects", json={"name": "Existing"})
+        await client.post(f"/api/workspaces/{WORKSPACE_ID}/projects", json={"name": "Existing"})
         key = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys",
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
                 json={"name": "Builder", "workspace_wide": True, "grants": ["create_projects"]},
             )
         ).json()
-        url = f"/api/v1/orgs/{ORG_ID}/projects"
+        url = "/api/v1/workspaces/test-workspace/projects"
         headers = {"Authorization": "Bearer " + key["secret"], "Idempotency-Key": str(uuid4())}
         for _ in range(2):
             response = await client.post(url, json={"name": "Second"}, headers=headers)
@@ -350,7 +383,8 @@ async def test_public_persona_creation_honors_the_project_s_persona_cap(store, p
     async with api_client(store, monkeypatch, settings=Settings(max_personas_per_project=0)) as client:
         key = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys", json={"name": "Writer", "project_id": PROJECT_ID, "grants": ["write"]}
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
+                json={"name": "Writer", "project_id": PROJECT_ID, "grants": ["write"]},
             )
         ).json()
         response = await client.post(
@@ -370,7 +404,8 @@ async def test_creating_a_persona_with_write_permission_never_starts_model_work(
     async with api_client(store, monkeypatch) as client:
         key = (
             await client.post(
-                f"/api/orgs/{ORG_ID}/api-keys", json={"name": "Writer", "project_id": PROJECT_ID, "grants": ["write"]}
+                f"/api/workspaces/{WORKSPACE_ID}/api-keys",
+                json={"name": "Writer", "project_id": PROJECT_ID, "grants": ["write"]},
             )
         ).json()
         response = await client.post(
@@ -382,13 +417,13 @@ async def test_creating_a_persona_with_write_permission_never_starts_model_work(
         assert queue.tasks == []
 
 
-async def test_workspace_members_need_ownership_to_manage_keys(store, org, monkeypatch):
+async def test_workspace_members_need_ownership_to_manage_keys(store, workspace, monkeypatch):
     """Being in the workspace is sufficient for other screens but cannot authorize key administration."""
     from personascore.general.backend.api.client_testing import OTHER_USER
     from personascore.ontology.backend.enums import MemberRole
 
-    await store.memberships.add(ORG_ID, OTHER_USER.uid, MemberRole.member)
-    base = f"/api/orgs/{ORG_ID}/api-keys"
+    await store.memberships.add(WORKSPACE_ID, OTHER_USER.user_id, MemberRole.member)
+    base = f"/api/workspaces/{WORKSPACE_ID}/api-keys"
     async with api_client(store, monkeypatch, user=OTHER_USER) as client:
         for method, path in [
             ("GET", base),
@@ -403,14 +438,20 @@ async def test_workspace_members_need_ownership_to_manage_keys(store, org, monke
 async def test_workspace_project_cursor_accepts_a_returned_slug(store, project, monkeypatch):
     """The public workspace picker can continue a page without a database identifier."""
     async with api_client(store, monkeypatch) as client:
-        sibling = await client.post(f"/api/orgs/{ORG_ID}/projects", json={"name": "Also a project"})
+        sibling = await client.post(f"/api/workspaces/{WORKSPACE_ID}/projects", json={"name": "Also a project"})
         assert sibling.status_code == 201
-        key = (await client.post(f"/api/orgs/{ORG_ID}/api-keys", json={"name": "Read", "workspace_wide": True})).json()
+        key = (
+            await client.post(f"/api/workspaces/{WORKSPACE_ID}/api-keys", json={"name": "Read", "workspace_wide": True})
+        ).json()
         headers = {"Authorization": "Bearer " + key["secret"]}
-        path = "/api/v1/orgs/test-workspace/projects"
-        first = (await client.get(path, headers=headers, params={"limit": 1})).json()
+        path = "/api/v1/workspaces/test-workspace/projects"
+        request = await client.get(path, headers=headers, params={"limit": 1})
+        assert request.status_code == 200, request.text
+        first = request.json()
         last = (await client.get(path, headers=headers, params={"cursor": first["next_cursor"]})).json()
         assert {page["items"][0]["id"] for page in (first, last)} == {"acme-onboarding", "also-a-project"}
+        assert {page["items"][0]["workspace_slug"] for page in (first, last)} == {"test-workspace"}
+        assert "workspace_id" not in first["items"][0]
         assert last["next_cursor"] is None
         assert (await client.get(path, headers=headers, params={"cursor": "missing-project"})).status_code == 422
 
@@ -418,13 +459,13 @@ async def test_workspace_project_cursor_accepts_a_returned_slug(store, project, 
 async def test_read_key_retrieves_a_runs_first_page_without_the_full_pdf(store, files, project, monkeypatch):
     from personascore.general.backend.store.store_testing import SCOPE, capture, score_run
 
-    await store.captures.insert(SCOPE, capture("cap_retained", cover_path="private/cover"))
-    await store.score_runs.insert(SCOPE, score_run("run_retained", capture_id="cap_retained"))
+    await store.scoring_evidence.insert(SCOPE, capture("evd_retained", cover_path="private/cover"))
+    await store.score_runs.insert(SCOPE, score_run("run_retained", evidence_id="evd_retained"))
     await files.put_bytes("private/cover", b"first page")
     async with api_client(store, monkeypatch, files=files) as client:
-        key = (await client.post(f"/api/orgs/{ORG_ID}/api-keys", json={"name": "history", "project_id": PROJECT_ID})).json()[
-            "secret"
-        ]
+        key = (
+            await client.post(f"/api/workspaces/{WORKSPACE_ID}/api-keys", json={"name": "history", "project_id": PROJECT_ID})
+        ).json()["secret"]
         path = f"/api/v1/projects/{project.id}/score-runs/run_retained/cover"
         response = await client.get(path, headers={"Authorization": "Bearer " + key})
         assert response.status_code == 200 and response.content == b"first page"

@@ -1,6 +1,6 @@
 /**
  * A scorecard's History tab: every page scored with this card, finished or not, newest first. History follows the
- * card across its edits, so a run graded with an earlier version is listed too, marked as such.
+ * card across its edits, so a run graded with an earlier revision is listed too, marked as such.
  */
 import { transientReadFailure } from "@/general/frontend/backend_api/client";
 import type { CardDetail } from "@/general/frontend/backend_api/types";
@@ -12,7 +12,7 @@ import { useScorecardRuns } from "./useScorecardRuns";
 
 /** The card's runs, or why there are none to show. */
 export function ScorecardHistoryTab({ project, card }: { project: string; card: CardDetail }) {
-  const runs = useScorecardRuns(project, card.id);
+  const runs = useScorecardRuns(project, card.scorecard_id);
   if (runs.isPending) return <Loading layout="list" label="Loading scores" />;
   if (!runs.data || (runs.error && !transientReadFailure(runs.error)))
     return <ErrorState title="Scores could not be loaded" error={runs.error} onRetry={() => void runs.refetch()} />;
@@ -23,7 +23,7 @@ export function ScorecardHistoryTab({ project, card }: { project: string; card: 
         <Empty
           title="No pages scored with this scorecard yet"
           action={
-            <Link button="pri" size="sm" href={scorecardTabHref(project, card.current_id, "score")}>
+            <Link button="pri" size="sm" href={scorecardTabHref(project, card.current_revision_id, "score")}>
               Score a page
             </Link>
           }
@@ -33,7 +33,12 @@ export function ScorecardHistoryTab({ project, card }: { project: string; card: 
   return (
     <>
       <RefreshNotice query={runs} />
-      <RunsTable projectId={project} runs={runs.data} current={card.current_id} lineage={card.lineage} />
+      <RunsTable
+        projectId={project}
+        runs={runs.data}
+        current={card.current_revision_id}
+        scorecard_id={card.scorecard_id}
+      />
     </>
   );
 }

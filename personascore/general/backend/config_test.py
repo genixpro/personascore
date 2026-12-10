@@ -46,14 +46,16 @@ def test_an_unconfigured_install_cannot_make_a_paid_request():
 
 def test_cloud_discovery_requires_an_operator_owned_origin():
     """A self-hosted instance must never direct an OAuth client back to the official service."""
-    with pytest.raises(ValueError, match="MCP_ORIGIN"):
-        _ = Settings.model_validate({"env": "cloud"}).agent_origin
+    with pytest.raises(ValueError, match="PUBLIC_ORIGIN"):
+        _ = Settings.model_validate({"runtime_environment": "cloud"}).resolved_public_origin
 
 
-def test_cloud_discovery_accepts_the_configured_checkout_origin():
-    """Existing hosted installations already supply a canonical HTTPS checkout origin."""
-    settings = Settings.model_validate({"env": "cloud", "billing_origin": "https://selfhost.example"})
-    assert settings.agent_origin == "https://selfhost.example"
+def test_checkout_uses_the_public_origin_unless_overridden():
+    settings = Settings(runtime_environment="cloud", public_origin="https://app.example")
+    assert settings.resolved_checkout_return_origin == "https://app.example"
+    settings.checkout_return_origin = "https://shop.example/"
+    assert settings.resolved_checkout_return_origin == "https://shop.example"
+    assert settings.resolved_public_origin == "https://app.example"
 
 
 @pytest.mark.parametrize(
@@ -61,12 +63,12 @@ def test_cloud_discovery_accepts_the_configured_checkout_origin():
     [
         ({}, "filesystem"),
         ({"mongodb_db": "existing"}, "mongodb"),
-        ({"env": "cloud"}, "mongodb"),
-        ({"mongodb_db": "existing", "data_backend": "sqlite"}, "sqlite"),
+        ({"runtime_environment": "cloud"}, "mongodb"),
+        ({"mongodb_db": "existing", "record_store_backend": "sqlite"}, "sqlite"),
     ],
 )
 def test_data_backend_selection(fields, backend):
-    assert Settings.model_validate(fields).selected_data_backend == backend
+    assert Settings.model_validate(fields).selected_record_store_backend == backend
 
 
 def test_fresh_laptop_selects_direct_models_from_its_only_key():
@@ -77,7 +79,7 @@ def test_fresh_laptop_selects_direct_models_from_its_only_key():
 
 def test_explicit_grader_does_not_change_the_extraction_model():
     settings = Settings.model_validate(
-        {"deployment_preset": "self-hosted", "gemini_api_key": "offline", "model_grade": "compatible:local-judge"}
+        {"deployment_preset": "self-hosted", "gemini_api_key": "offline", "standard_judge_model": "compatible:local-judge"}
     )
     assert settings.standard_model == "compatible:local-judge"
     assert settings.model_analysis.startswith("gemini:")
@@ -85,22 +87,26 @@ def test_explicit_grader_does_not_change_the_extraction_model():
 
 def test_explicit_gcp_preset_configures_the_hosted_runtime():
     settings = Settings.model_validate({"deployment_preset": "gcp", "auth_dev_user": "old-local-user"})
-    assert (settings.selected_auth_mode, settings.work_backend, settings.files_backend) == ("firebase", "cloud_tasks", "gcs")
+    assert (settings.selected_auth_mode, settings.task_queue_backend, settings.artifact_store_backend) == (
+        "firebase",
+        "cloud_tasks",
+        "gcs",
+    )
     assert settings.billing_mode == "prepaid"
 
 
 def test_a_sectioned_file_yields_to_environment_and_explicit_overrides(tmp_path, monkeypatch):
     path = tmp_path / "instance.toml"
-    path.write_text('[records]\ndata_backend = "sqlite"\n[deployment]\ndeployment_preset = "local"\n')
+    path.write_text('[records]\nrecord_store_backend = "sqlite"\n[deployment]\ndeployment_preset = "local"\n')
     monkeypatch.setenv("PSCORE_CONFIG", str(path))
     from_file = Settings()
-    assert (from_file.selected_data_backend, from_file.billing_mode) == ("sqlite", "unmetered")
-    monkeypatch.setenv("DATA_BACKEND", "filesystem")
-    assert Settings().selected_data_backend == "filesystem"
-    assert Settings(data_backend="mongodb").selected_data_backend == "mongodb"
+    assert (from_file.selected_record_store_backend, from_file.billing_mode) == ("sqlite", "unmetered")
+    monkeypatch.setenv("RECORD_STORE_BACKEND", "filesystem")
+    assert Settings().selected_record_store_backend == "filesystem"
+    assert Settings(record_store_backend="mongodb").selected_record_store_backend == "mongodb"
 
 
-@pytest.mark.parametrize(("key", "value"), [("files_backend", "gcss"), ("work_backend", "databse")])
+@pytest.mark.parametrize(("key", "value"), [("artifact_store_backend", "gcss"), ("task_queue_backend", "databse")])
 def test_misspelled_backend_cannot_fall_back_to_local(key, value):
     with pytest.raises(ValidationError, match=key):
         Settings.model_validate({key: value})
@@ -141,3 +147,23 @@ def test_config_rejects_a_misspelled_toml_key(tmp_path, monkeypatch):
     monkeypatch.setenv("PSCORE_CONFIG", str(config))
     with pytest.raises(SettingsError, match=r"records\.data_backed"):
         Settings()
+
+
+def test_clean_install_resolves_record_artifact_and_queue_settings(tmp_path, monkeypatch):
+    config = tmp_path / "installation.toml"
+    config.write_text(
+        '[records]\nrecord_store_backend = "sqlite"\n'
+        '[artifacts]\nartifact_store_backend = "local"\n'
+        '[work]\ntask_queue_backend = "record_store"\n'
+        '[auth]\nauth_mode = "password"\n'
+        '[web]\npublic_origin = "https://install.example"\n'
+    )
+    monkeypatch.setenv("PSCORE_CONFIG", str(config))
+    monkeypatch.setenv("RECORD_STORE_BACKEND", "filesystem")
+    settings, sources = inspect_settings(Settings)
+    assert settings.selected_record_store_backend == "filesystem"
+    assert sources["record_store_backend"] == "environment"
+    assert settings.artifact_store_backend == "local"
+    assert settings.task_queue_backend == "record_store"
+    assert settings.selected_auth_mode == "password"
+    assert settings.resolved_public_origin == "https://install.example"

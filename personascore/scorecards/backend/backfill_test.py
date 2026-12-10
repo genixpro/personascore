@@ -19,26 +19,26 @@ from personascore.scorecards.backend.rubrics import FIRST_IMPRESSION
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.parametrize("previous_policy", [None, 1])
 async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(
     store, project, queue, monkeypatch, previous_policy
 ):
-    """Dry runs write no jobs, and an already upgraded lineage is skipped on a later inventory."""
+    """Dry runs write no jobs, and an already upgraded scorecard_id is skipped on a later inventory."""
     previous = CalibrationRecord(policy=1, rubric_version=1, outcome="passed") if previous_policy else None
     old = await store.scorecards.insert(
         SCOPE, scorecard("card_old", archived=True, criteria=FIRST_IMPRESSION, calibration=previous)
     )
     settings = Settings()
-    assert await backfill(store, settings, SCOPE.org_id, apply=False, limit=1) == (1, 0)
-    assert await backfill(store, settings, SCOPE.org_id, apply=True, limit=1) == (1, 1)
-    assert await backfill(store, settings, SCOPE.org_id, apply=True, limit=1) == (1, 0)
+    assert await backfill(store, settings, SCOPE.workspace_id, apply=False, limit=1) == (1, 0)
+    assert await backfill(store, settings, SCOPE.workspace_id, apply=True, limit=1) == (1, 1)
+    assert await backfill(store, settings, SCOPE.workspace_id, apply=True, limit=1) == (1, 0)
     (task,) = queue.named(drafts.TASK)
     proposal = ProposedCard(
         criteria=[
             ProposedCriterion(
                 id=c.id,
-                question="Evidence quality",
+                title="Evidence quality",
                 weight=99,
                 anchors=[ProposedAnchor(score=a.score, text=a.text) for a in FIRST_IMPRESSION[0].anchors],
             )
@@ -60,11 +60,11 @@ async def test_backfill_keeps_old_revisions_and_only_queues_pending_work(
         request=DraftRequest.model_validate_json(task.payload["request"]),
         backfill=True,
     )
-    assert await backfill(store, settings, SCOPE.org_id, apply=False, limit=1) == (0, 0)
-    newest = await store.scorecards.current(SCOPE, old.lineage)
-    assert newest is not None and newest.version == old.version + 1 and newest.archived
+    assert await backfill(store, settings, SCOPE.workspace_id, apply=False, limit=1) == (0, 0)
+    newest = await store.scorecards.current(SCOPE, old.scorecard_id)
+    assert newest is not None and newest.revision_number == old.revision_number + 1 and newest.archived
     assert [(c.id, c.weight) for c in newest.criteria] == [(c.id, c.weight) for c in old.criteria]
-    assert all(c.question == "Evidence quality" for c in newest.criteria)
+    assert all(c.title == "Evidence quality" for c in newest.criteria)
     assert all(len(c.anchors) == 16 for c in newest.criteria)
     assert (await store.scorecards.get(SCOPE, old.id)) == old
 
@@ -79,9 +79,9 @@ def test_backfill_entry_point_uses_explicit_scope_and_limit(monkeypatch):
 
     run = AsyncMock()
     monkeypatch.setattr(module, "run", run)
-    monkeypatch.setattr(sys, "argv", ["calibrate-scorecards", "--org", "org_example", "--limit", "3", "--apply"])
+    monkeypatch.setattr(sys, "argv", ["calibrate-scorecards", "--workspace", "workspace_example", "--limit", "3", "--apply"])
     module.main()
-    run.assert_awaited_once_with("org_example", apply=True, limit=3)
+    run.assert_awaited_once_with("workspace_example", apply=True, limit=3)
 
 
 @pytest.mark.unit
@@ -98,11 +98,11 @@ async def test_in_process_backfill_drains_queued_work_before_exit(monkeypatch, c
     enqueue = AsyncMock(return_value=(2, 1))
     monkeypatch.setattr(module, "Store", Mock())
     monkeypatch.setattr(module, "backfill", enqueue)
-    monkeypatch.setattr(module, "get_settings", lambda: Settings(work_backend="local"))
+    monkeypatch.setattr(module, "get_settings", lambda: Settings(task_queue_backend="in_process"))
     monkeypatch.setattr(module, "MemoryQueue", lambda: queue)
     monkeypatch.setattr(module, "set_queue", select_queue)
     monkeypatch.setattr(module, "close_clients", closed)
-    await module.run("org_example", apply=True, limit=1)
+    await module.run("workspace_example", apply=True, limit=1)
     drained.assert_awaited_once()
     closed.assert_awaited_once()
     assert select_queue.call_args_list[0].args == (queue,)
@@ -111,7 +111,7 @@ async def test_in_process_backfill_drains_queued_work_before_exit(monkeypatch, c
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.parametrize("already_calibrated", [True, False])
 async def test_delayed_backfill_yields_to_a_newer_revision(store, project, queue, already_calibrated):
     """A skipped backfill never retargets a founder's newer revision on its own."""
@@ -119,7 +119,7 @@ async def test_delayed_backfill_yields_to_a_newer_revision(store, project, queue
 
     old = await store.scorecards.insert(SCOPE, scorecard("card_old"))
     settings = Settings()
-    assert await backfill(store, settings, SCOPE.org_id, apply=True, limit=1) == (1, 1)
+    assert await backfill(store, settings, SCOPE.workspace_id, apply=True, limit=1) == (1, 1)
     (task,) = queue.named(drafts.TASK)
     edits: dict[str, object] = {"name": "Updated independently"}
     if already_calibrated:
@@ -137,16 +137,16 @@ async def test_delayed_backfill_yields_to_a_newer_revision(store, project, queue
     )
     job = await store.jobs.get(SCOPE, task.payload["job_id"])
     assert job is not None and job.state == ("done" if already_calibrated else "failed")
-    assert not seen and (await store.scorecards.current(SCOPE, old.lineage)) == newer
+    assert not seen and (await store.scorecards.current(SCOPE, old.scorecard_id)) == newer
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_backfill_cannot_overwrite_a_rename_while_calibrating(store, project, queue, monkeypatch):
     """A rewrite that loses a revision race leaves the new current rubric pending."""
     old = await store.scorecards.insert(SCOPE, scorecard("card_old"))
     settings = Settings()
-    await backfill(store, settings, SCOPE.org_id, apply=True, limit=1)
+    await backfill(store, settings, SCOPE.workspace_id, apply=True, limit=1)
     (task,) = queue.named(drafts.TASK)
 
     async def calibrate(*args, **kwargs):
@@ -167,7 +167,7 @@ async def test_backfill_cannot_overwrite_a_rename_while_calibrating(store, proje
         backfill=True,
     )
     job = await store.jobs.get(SCOPE, task.payload["job_id"])
-    newest = await store.scorecards.current(SCOPE, old.lineage)
+    newest = await store.scorecards.current(SCOPE, old.scorecard_id)
     assert job is not None and job.state == "failed"
     assert newest is not None and newest.name == "Renamed"
     assert newest.calibration is None and await store.scorecards.count(SCOPE) == 2
@@ -183,7 +183,9 @@ async def test_cloud_backfill_waits_for_a_primary_before_the_inventory(monkeypat
     ready = AsyncMock(side_effect=[False, True])
     pause = AsyncMock()
     monkeypatch.setattr(module, "Store", Mock())
-    monkeypatch.setattr(module, "get_settings", lambda: Settings(env="cloud", work_backend="cloud_tasks"))
+    monkeypatch.setattr(
+        module, "get_settings", lambda: Settings(runtime_environment="cloud", task_queue_backend="cloud_tasks")
+    )
     monkeypatch.setattr(module, "database_ready", ready, raising=False)
     monkeypatch.setattr(module.asyncio, "sleep", pause)
     monkeypatch.setattr(module, "close_clients", AsyncMock())

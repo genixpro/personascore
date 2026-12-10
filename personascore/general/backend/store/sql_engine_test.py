@@ -63,6 +63,19 @@ def test_reopened_installation_reads_only_committed_changes(engine_factory):
         assert records["projects"]["one"]["nested"] == {"edited": True}
 
 
+def test_old_sql_schema_requires_a_fresh_store(tmp_path: Path):
+    import sqlite3
+    from contextlib import closing
+
+    path = tmp_path / "previous.sqlite3"
+    with closing(sqlite3.connect(path)) as previous:
+        previous.execute("CREATE TABLE pscore_schema (version INTEGER PRIMARY KEY)")
+        previous.execute("INSERT INTO pscore_schema (version) VALUES (1)")
+        previous.commit()
+    with pytest.raises(ValueError, match="fresh record store"), SQLiteEngine(path).transaction():
+        pass
+
+
 def _increment(engine):
     with engine.transaction() as records:
         counter = records.setdefault("counters", {}).setdefault("id", {"_id": "id", "value": 0})
@@ -82,13 +95,13 @@ def test_scoped_query_reads_only_rows_from_its_scope(engine_factory):
     """The SQL scope index narrows raw records before the common repository predicate runs."""
     with engine_factory().transaction() as records:
         records["projects"] = {
-            key: {"_id": key, "org_id": org, "project_id": project}
-            for key, org, project in [("one", "org1", "p1"), ("two", "org1", "p2"), ("three", "org2", "p1")]
+            key: {"_id": key, "workspace_id": workspace, "project_id": project}
+            for key, workspace, project in [("one", "org1", "p1"), ("two", "org1", "p2"), ("three", "org2", "p1")]
         }
     with engine_factory().transaction() as records:
-        assert set(records.select_candidates("projects", {"org_id": "org1", "project_id": "p1"})) == {"one"}
+        assert set(records.select_candidates("projects", {"workspace_id": "org1", "project_id": "p1"})) == {"one"}
         assert set(records.select_candidates("projects", {"_id": "two"})) == {"two"}
-        assert records.select_candidates("projects", {"_id": "one", "org_id": "org2"}) == {}
+        assert records.select_candidates("projects", {"_id": "one", "workspace_id": "org2"}) == {}
 
 
 def test_postgres_startup_errors_hide_credentials(monkeypatch: pytest.MonkeyPatch):
@@ -141,7 +154,7 @@ def test_sqlite_startup_names_the_invalid_path_setting(tmp_path: Path):
 def _hold_uncommitted_write(engine, ready):
     with engine.transaction() as records:
         records["jobs"] = {"job": {"_id": "job", "status": "claimed"}}
-        records["wallet"] = {"org": {"_id": "org", "balance": 0}}
+        records["wallet"] = {"workspace": {"_id": "workspace", "balance": 0}}
         ready.send("uncommitted")
         ready.recv()
 
@@ -151,7 +164,7 @@ def test_killed_writer_releases_its_lock_without_partial_data(engine_factory):
     """A fresh process can continue from the last committed state after a writer is killed."""
     engine = engine_factory()
     with engine.transaction() as records:
-        records["wallet"] = {"org": {"_id": "org", "balance": 2}}
+        records["wallet"] = {"workspace": {"_id": "workspace", "balance": 2}}
     context = multiprocessing.get_context("spawn")
     parent, child = context.Pipe()
     with parent, child:
@@ -166,7 +179,7 @@ def test_killed_writer_releases_its_lock_without_partial_data(engine_factory):
             process.close()
     with engine_factory().transaction() as records:
         assert "jobs" not in records
-        assert records["wallet"]["org"]["balance"] == 2
+        assert records["wallet"]["workspace"]["balance"] == 2
 
 
 @pytest.mark.network

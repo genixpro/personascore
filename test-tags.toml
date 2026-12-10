@@ -45,9 +45,9 @@ description = "The deployed app driven through a real browser. Reserved: no such
 
 # ---- needs: every one that applies ----
 
-[tags.mongo]
+[tags.record_store]
 dimension = "needs"
-description = "Uses an isolated Store. The standard suite covers filesystem and MongoDB. PERSONASCORE_TEST_DATA_BACKEND selects one backend."
+description = "Uses an isolated Store. The standard suite covers filesystem and MongoDB. PSCORE_TEST_RECORD_STORE_BACKEND selects one backend."
 
 [tags.postgresql]
 dimension = "needs"

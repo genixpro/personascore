@@ -1,6 +1,6 @@
 /**
  * Opening a capture's PDF (the screenshots a run was graded on) in a new browser tab, at a given page: the hook
- * that does it and the "Open capture" button that asks for it.
+ * that does it and the "Open evidence PDF" button that asks for it.
  *
  * The PDF sits behind sign-in, and a plain link cannot carry the Authorization header, so it is downloaded through
  * the API client and handed to the browser as an object URL. Two things follow from that, and the hook hides
@@ -15,8 +15,8 @@ import { Button } from "@/general/frontend/ui/controls/Button";
 /** What is said when the browser refuses the new tab. The download is not attempted: there is nowhere to show it. */
 export const POPUP_BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, then try again.";
 
-/** What a screen needs to offer "Open capture" buttons; made by `useCapturePdf`, drawn by `OpenCaptureButton`. */
-export interface CapturePdf {
+/** What a screen needs to offer "Open evidence PDF" buttons; made by `useEvidencePdf`, drawn by `OpenEvidenceButton`. */
+export interface EvidencePdf {
   /**
    * Open the PDF in a new tab at this one-based page. Call it from a click, so the browser allows the tab. `from`
    * names the control that asked, and comes back as `from` below.
@@ -27,7 +27,7 @@ export interface CapturePdf {
   /** Why the last attempt failed, in words to show; null when it worked or none was made. */
   error: string | null;
   /**
-   * The control that asked last. A screen has many "Open capture" buttons; this is how the one that was pressed
+   * The control that asked last. A screen has many "Open evidence PDF" buttons; this is how the one that was pressed
    * shows the wait and any failure beside itself, where the person is looking.
    */
   from: string | null;
@@ -38,7 +38,7 @@ export interface CapturePdf {
  * jumping to several pages costs one download; the copy is released when the screen is left or shows another
  * capture. Pass null for a capture that has no PDF: `open` then does nothing.
  */
-export function useCapturePdf(projectId: string, captureId: string | null): CapturePdf {
+export function useEvidencePdf(projectId: string, captureId: string | null): EvidencePdf {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [from, setFrom] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function useCapturePdf(projectId: string, captureId: string | null): Capt
       // The new tab needs no way back to this one.
       tab.opener = null;
       setOpening(true);
-      download.current ??= api.capturePdf(projectId, captureId).then((pdf) => URL.createObjectURL(pdf));
+      download.current ??= api.scoringEvidencePdf(projectId, captureId).then((pdf) => URL.createObjectURL(pdf));
       const current = download.current;
       void current
         .then(
@@ -96,9 +96,9 @@ export function useCapturePdf(projectId: string, captureId: string | null): Capt
   return { open, opening, error, from };
 }
 
-export interface OpenCaptureButtonProps {
-  /** The screen's opener, from `useCapturePdf`. */
-  pdf: CapturePdf;
+export interface OpenEvidenceButtonProps {
+  /** The screen's opener, from `useEvidencePdf`. */
+  pdf: EvidencePdf;
   /** The one-based page to open at. */
   page: number;
   /**
@@ -111,11 +111,16 @@ export interface OpenCaptureButtonProps {
 }
 
 /**
- * An "Open capture" button. It shows the wait while the PDF downloads for it, stands back while it downloads for
+ * An "Open evidence PDF" button. It shows the wait while the PDF downloads for it, stands back while it downloads for
  * another button, and reports a failure beside itself, as an alert.
  */
-export function OpenCaptureButton({ pdf, page, variant = "sec", label = "Open capture" }: OpenCaptureButtonProps) {
-  // Tells this button's own attempts from the other buttons' (see `CapturePdf.from`).
+export function OpenEvidenceButton({
+  pdf,
+  page,
+  variant = "sec",
+  label = "Open evidence PDF",
+}: OpenEvidenceButtonProps) {
+  // Tells this button's own attempts from the other buttons' (see `EvidencePdf.from`).
   const id = useId();
   const mine = pdf.from === id;
   return (
@@ -123,7 +128,7 @@ export function OpenCaptureButton({ pdf, page, variant = "sec", label = "Open ca
       <Button
         variant={variant}
         size={variant === "sec" ? "sm" : undefined}
-        aria-label={variant === "link" ? `Open capture at page ${page}` : undefined}
+        aria-label={variant === "link" ? `${label} at page ${page}` : undefined}
         isPending={mine && pdf.opening}
         isDisabled={!mine && pdf.opening}
         onPress={() => pdf.open(page, id)}

@@ -13,14 +13,14 @@ from personascore.general.backend.api.schemas import AddressedOut, JobOut, Out, 
 from personascore.general.backend.store.committees import DESCRIPTION_MAX as COMMITTEE_DESCRIPTION_MAX
 from personascore.general.backend.store.committees import NAME_MAX as COMMITTEE_NAME_MAX
 from personascore.general.backend.store.committees import CommitteeMember
-from personascore.general.backend.store.personas import DEFAULT_WEIGHT, MAX_WEIGHT
+from personascore.general.backend.store.personas import DEFAULT_COMMITTEE_WEIGHT, MAX_AUTHORING_WEIGHT
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
-from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchSection
-from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId
+from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchModule
+from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId, SuggestionsId
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.persona_reference import PersonaReference
-from personascore.ontology.backend.sections import Sections
+from personascore.ontology.backend.sections import ResearchModuleSelection
 
 # Limits on what the add-persona form accepts: generous for real input, small enough that a persona always fits in
 # a grading prompt whole.
@@ -34,7 +34,7 @@ class ResearchSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    sections: Sections = Field(description="The modules to research: the role and at least one more.")
+    research_modules: ResearchModuleSelection = Field(description="The modules to research: the role and at least one more.")
 
 
 class PersonaOut(AddressedOut):
@@ -49,10 +49,12 @@ class PersonaOut(AddressedOut):
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
     favorited: bool = Field(default=False, description="Whether the persona is a favorite in its project.")
     buying_role: BuyingRole = Field(description="The part they play when the product is bought.")
-    weight: int = Field(description="Default weight when added to a committee, from 0 to 4.")
-    sections: list[ResearchSection] = Field(description="The parts its research covers: the role and at least one more.")
+    default_committee_weight: int = Field(description="Default authoring weight when added to a committee, from 0 to 4.")
+    research_modules: list[ResearchModule] = Field(
+        description="The parts its research covers: the role and at least one more."
+    )
     created_at: datetime = Field(description="When it was added (UTC).")
-    listing_id: str | None = Field(
+    copied_from_listing_id: str | None = Field(
         default=None, description="The directory listing it was copied from; null if it was not copied from one."
     )
     character_job: JobOut | None = Field(default=None, description="Latest character generation job.")
@@ -99,7 +101,7 @@ class ClaimOut(Out):
     backing: Backing = Field(description="How it is backed: first-hand sources, other sources, or none.")
 
 
-class ResearchOut(Out):
+class ResearchReportOut(Out):
     """What one research run found about a persona."""
 
     model_config = ConfigDict(json_schema_extra=optional_response_fields)
@@ -115,10 +117,10 @@ class ResearchOut(Out):
         json_schema_extra={"x-response-optional": True},
     )
     role_source_ids: list[SourceId] = Field(description="The sources the provider tied to the role summary.")
-    sections: list[ResearchSection] = Field(
-        description="The sections the run was asked for. A section not listed was not researched, not found empty."
+    researched_modules: list[ResearchModule] = Field(
+        description="The research_modules the run was asked for. A section not listed was not researched, not found empty."
     )
-    claims: list[ClaimOut] = Field(description="The claims of the sections asked for, hypotheses included.")
+    claims: list[ClaimOut] = Field(description="The claims of the research_modules asked for, hypotheses included.")
     demographics: list[DemographicObservation] | None = Field(
         default=None,
         description="Structured observations, null on legacy research.",
@@ -131,13 +133,13 @@ class ResearchOut(Out):
 class PersonaDetailOut(PersonaOut):
     """One persona with its current research."""
 
-    research: ResearchOut | None = Field(default=None, description="Its current research; null if it has none yet.")
+    research: ResearchReportOut | None = Field(default=None, description="Its current research; null if it has none yet.")
 
 
-class SuggestedPersonaOut(Out):
+class PersonaSuggestionOut(Out):
     """One persona the model proposed. It is not a persona until it is added."""
 
-    id: str = Field(description="Its place in the suggestions, `cand_1` on.")
+    id: str = Field(description="Its place in the suggestions, `suggestion_1` on.")
     name: str = Field(description="A role.")
     segment: str = Field(description="Where they work.")
     description: str = Field(description="What they are responsible for, want and worry about.")
@@ -146,14 +148,15 @@ class SuggestedPersonaOut(Out):
     reason: str = Field(description="Why this person matters for this product.")
 
 
-class PersonaSuggestionsOut(Out):
+class PersonaSuggestionSetOut(Out):
     """The newest personas suggested for the project, and the newest suggestion run."""
 
+    id: SuggestionsId | None = Field(default=None, description="Newest completed suggestion set ID.")
     job: JobOut | None = Field(default=None, description="The newest suggestion run; null if none was started.")
-    created_at: datetime | None = Field(default=None, description="When the candidates were written; null if none yet.")
-    candidates: list[SuggestedPersonaOut] = Field(
-        default_factory=list[SuggestedPersonaOut],
-        description="The newest finished run's candidates, without any the project has since added.",
+    created_at: datetime | None = Field(default=None, description="When the suggestions were written; null if none yet.")
+    suggestions: list[PersonaSuggestionOut] = Field(
+        default_factory=list[PersonaSuggestionOut],
+        description="The newest finished run's suggestions, without any the project has since added.",
     )
 
 
@@ -173,8 +176,11 @@ class PersonaCreate(BaseModel):
         default="", description="Who they are, what they are trying to do and what worries them. Optional."
     )
     buying_role: BuyingRole = Field(default=BuyingRole.user, description="The part they play when the product is bought.")
-    weight: int = Field(
-        default=DEFAULT_WEIGHT, ge=0, le=MAX_WEIGHT, description="Default weight when added to a committee, from 0 to 4."
+    default_committee_weight: int = Field(
+        default=DEFAULT_COMMITTEE_WEIGHT,
+        ge=0,
+        le=MAX_AUTHORING_WEIGHT,
+        description="Default authoring weight when added to a committee, from 0 to 4.",
     )
 
 
@@ -184,7 +190,9 @@ class NewPersona(PersonaCreate):
     request_id: UUID = Field(
         description="Made by the wizard when it opens and kept across retries; fixes the new persona's id."
     )
-    sections: Sections = Field(description="The parts of the persona to research: the role and at least one more.")
+    research_modules: ResearchModuleSelection = Field(
+        description="The parts of the persona to research: the role and at least one more."
+    )
     quote_id: str | None = Field(
         default=None,
         description="The research price the user accepted, priced with this request id. Without one the "
@@ -204,7 +212,7 @@ class CommitteeCreate(BaseModel):
         default="", description="Whose judgment this group stands for. Optional."
     )
     members: list[CommitteeMember] = Field(
-        min_length=1, description="The project's personas on the committee, each once, with its weight here."
+        min_length=1, description="The project's personas on the committee, each once, with their authoring weights."
     )
 
 
@@ -234,7 +242,9 @@ class CommitteeMemberOut(Out):
     name: str = Field(description="The persona's name.")
     persona_color: PersonaColor | None = Field(description="Permanent color for a project persona.")
     character: PersonaCharacter | None = Field(description="Generated fictional identity, once ready.")
-    weight: int = Field(description="How much this persona's score counts in the committee's average, 0 to 4.")
+    authoring_weight: int = Field(
+        description="Relative priority of this persona's needs when drafting a scorecard, from 0 to 4."
+    )
 
 
 class CommitteeOut(AddressedOut):

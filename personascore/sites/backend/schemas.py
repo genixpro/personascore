@@ -5,46 +5,55 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
-from personascore.general.backend.api.schemas import Out, optional_response_fields
-from personascore.general.backend.store.captures import Capture
+from personascore.general.backend.api.schemas import Out
+from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 from personascore.ontology.backend.enums import CaptureOutcome, Viewport
-from personascore.ontology.backend.ids import CaptureId
+from personascore.ontology.backend.ids import ScoringEvidenceId
 
 
-class CaptureOut(Out):
-    """One attempt to capture a page: what was asked for and how it ended. The PDF is fetched separately."""
+class WebCaptureOut(Out):
+    """Browser-specific facts about the web page captured for scoring."""
 
-    model_config = ConfigDict(json_schema_extra=optional_response_fields)
+    url: str = Field(description="The requested web address.")
+    final_url: str | None = Field(description="The address after redirects, when known.")
+    viewport: Viewport = Field(description="Viewport used for the capture.")
+    frames_skipped: int = Field(description="Number of scroll positions omitted by sampling.")
 
-    native: bool = Field(
-        default=False,
-        description="Whether the evidence is a native document.",
-        json_schema_extra={"x-response-optional": True},
+
+class ScoringEvidenceOut(Out):
+    """Retained scoring evidence, with browser metadata only for web captures."""
+
+    id: ScoringEvidenceId = Field(description="Identifier for the scoring evidence.")
+    document_id: str | None = Field(description="Prepared document ID for native evidence.")
+    web_capture: WebCaptureOut | None = Field(description="Browser metadata for web evidence.")
+    outcome: CaptureOutcome = Field(description="How evidence preparation ended.")
+    detail: str | None = Field(description="Preparation failure reason, when available.")
+    page_count: int = Field(description="Number of pages in the evidence PDF.")
+    pdf_sha256: str | None = Field(description="SHA-256 of the evidence PDF, when available.")
+    created_at: datetime = Field(description="Evidence creation time in UTC.")
+
+
+def scoring_evidence_out(capture: ScoringEvidence) -> ScoringEvidenceOut:
+    """Publish references and display metadata while keeping private file paths internal."""
+    web = (
+        WebCaptureOut(
+            url=capture.url,
+            final_url=capture.final_url,
+            viewport=capture.viewport,
+            frames_skipped=capture.frames_skipped,
+        )
+        if capture.url is not None and capture.viewport is not None
+        else None
     )
-    id: CaptureId = Field(description="The capture's id.")
-    url: str = Field(description="The address that was asked for.")
-    final_url: str | None = Field(default=None, description="The address that answered, after redirects.")
-    viewport: Viewport = Field(description="The screen size it was taken at.")
-    outcome: CaptureOutcome = Field(description="How the attempt ended. Only `ok` has a PDF.")
-    detail: str | None = Field(default=None, description="For a capture that is not `ok`: what happened.")
-    frames: int = Field(description="How many screenshots the PDF holds, one per PDF page.")
-    frames_skipped: int = Field(description="How many scroll positions were left out of a page longer than the cap.")
-    created_at: datetime = Field(description="When it was taken (UTC).")
-
-
-def capture_out(capture: Capture) -> CaptureOut:
-    """A stored capture as the API sends it. Where its files are kept is not part of the answer."""
-    return CaptureOut(
+    return ScoringEvidenceOut(
         id=capture.id,
-        native=capture.original_path is not None,
-        url=capture.url,
-        final_url=capture.final_url,
-        viewport=capture.viewport,
+        document_id=capture.document_id,
+        web_capture=web,
         outcome=capture.outcome,
         detail=capture.detail,
-        frames=capture.frames,
-        frames_skipped=capture.frames_skipped,
+        page_count=capture.page_count,
+        pdf_sha256=capture.pdf_sha256,
         created_at=capture.created_at,
     )

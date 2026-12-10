@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from personascore.general.backend.store.optimizations import PinnedCard
+from personascore.general.backend.store.optimizations import PinnedScorecardRevision
 from personascore.general.backend.store.store_testing import candidate, criterion, grading, scorecard
 from personascore.optimizer.backend.scoring import beyond_noise, check_score, ranked, summary, total_of
 
 pytestmark = pytest.mark.unit
 
-BUYERS = PinnedCard(card_id="card_1", name="Buyers")
-COLD = PinnedCard(card_id="card_2", name="Cold visitor")
+BUYERS = PinnedScorecardRevision(scorecard_revision_id="card_1", name="Buyers")
+COLD = PinnedScorecardRevision(scorecard_revision_id="card_2", name="Cold visitor")
 
 
 def test_a_grading_s_total_weighs_each_question_by_the_card_s_weights():
@@ -20,7 +20,7 @@ def test_a_grading_s_total_weighs_each_question_by_the_card_s_weights():
 
 
 def test_a_check_s_score_counts_its_scorecards_equally():
-    gradings = [grading(80), grading(50, card_id="card_2")]
+    gradings = [grading(80), grading(50, scorecard_revision_id="card_2")]
     assert check_score([BUYERS], gradings) == 80.0
     assert check_score([BUYERS, COLD], gradings) == 65.0
 

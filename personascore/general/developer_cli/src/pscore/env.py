@@ -30,7 +30,7 @@ LOCAL_DIR = REPO_ROOT / ".local"
 # other projects on the same machine; change them in `.env` if they clash.
 DEFAULT_ENV = {
     "DEPLOYMENT_PRESET": "local",
-    "DATA_BACKEND": "filesystem",
+    "RECORD_STORE_BACKEND": "filesystem",
     "MONGODB_URI": "mongodb://localhost:27017",
     "MONGODB_DB": "personascore_dev",
     "AUTH_DEV_USER": "dev@example.com",
@@ -87,8 +87,8 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
     missing = {k: v for k, v in worktree_defaults(path.parent).items() if k not in current}
     if path.exists():
         missing.pop("DEPLOYMENT_PRESET", None)
-    if path.exists() and "DATA_BACKEND" in missing:
-        missing["DATA_BACKEND"] = "mongodb"
+    if path.exists() and "RECORD_STORE_BACKEND" in missing:
+        missing["RECORD_STORE_BACKEND"] = "mongodb"
     if missing:
         head = "" if path.exists() else "# Local settings for this checkout. Not committed. See .env.example.\n"
         body = path.read_text(encoding="utf-8") if path.exists() else ""

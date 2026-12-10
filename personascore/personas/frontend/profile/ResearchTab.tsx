@@ -5,7 +5,7 @@
  */
 import { useEffect } from "react";
 import { useLocation } from "react-router";
-import type { ResearchOut, ResearchSection } from "@/general/frontend/backend_api/types";
+import type { ResearchReportOut, ResearchModule } from "@/general/frontend/backend_api/types";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { Stack } from "@/general/frontend/ui/layout/Layout";
@@ -18,12 +18,12 @@ import { Demographics } from "./Demographics";
 import { Finding, sourceNumbering } from "./evidence";
 
 /** The id of a section's element on the Research tab, which the outline and the Overview's links point at. */
-export function sectionAnchor(section: ResearchSection): string {
+export function sectionAnchor(section: ResearchModule): string {
   return `research-${section}`;
 }
 
 /** The Research tab. */
-export function ResearchTab({ research }: { research: ResearchOut }) {
+export function ResearchTab({ research }: { research: ResearchReportOut }) {
   const sections = claimSections(research);
   const { hash } = useLocation();
   // Arriving from an Overview card's "See all": bring its section into view once the tab has drawn it.
@@ -83,7 +83,7 @@ export function ResearchSectionBody({
   anchored = true,
 }: {
   section: ClaimSection;
-  research: ResearchOut;
+  research: ResearchReportOut;
   level?: 2 | 3;
   anchored?: boolean;
 }) {

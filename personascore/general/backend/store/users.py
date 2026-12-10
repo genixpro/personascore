@@ -12,7 +12,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.ontology.backend.stored import StoredModel, now
 
 # Exported so api/auth.py and store/validate.py name the collection from one place.
@@ -20,7 +20,7 @@ COLLECTION = "users"
 
 
 class UserRecord(StoredModel):
-    """A signed-in user. `id` is the Firebase uid; `created_at` is the first time they were seen."""
+    """A signed-in user. `id` is the installation user ID; `created_at` is the first time they were seen."""
 
     email: str | None = Field(default=None, description="The email address on the user's Firebase token.")
     name: str | None = Field(default=None, description="The display name on the user's Firebase token, if any.")
@@ -44,9 +44,9 @@ class UserRepository:
             upsert=True,
         )
 
-    async def get(self, uid: str) -> UserRecord | None:
-        """The user with this Firebase uid, or None if they have never signed in."""
-        doc = await self._coll.find_one({"_id": uid})
+    async def get(self, user_id: str) -> UserRecord | None:
+        """The user with this installation user ID, or None if they have never signed in."""
+        doc = await self._coll.find_one({"_id": user_id})
         return UserRecord.model_validate(doc) if doc else None
 
     async def get_many(self, uids: list[str]) -> dict[str, UserRecord]:

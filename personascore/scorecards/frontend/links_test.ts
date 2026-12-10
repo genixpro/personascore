@@ -54,8 +54,8 @@ describe("scorecards links", () => {
   it("encodes the ids, so one containing a slash cannot point at another route", () => {
     expect(scoresHref("a/b"), "the project's slash is escaped").toBe("/p/a%2Fb/scores");
     expect(scoreRunHref("proj_1", "a?b"), "the run's question mark is escaped").toBe("/p/proj_1/scores/a%3Fb");
-    expect(scorecardWizardHref("proj_1", "judges", "per/1"), "the persona rides in the query, escaped").toBe(
-      "/p/proj_1/scorecards/new/judges?persona=per%2F1",
+    expect(scorecardWizardHref("proj_1", "authoring-source", "per/1"), "the persona rides in the query, escaped").toBe(
+      "/p/proj_1/scorecards/new/authoring-source?persona=per%2F1",
     );
   });
 });

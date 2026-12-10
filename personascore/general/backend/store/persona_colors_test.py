@@ -10,8 +10,8 @@ from personascore.general.backend.store.personas import PersonaPatch
 from personascore.general.backend.store.store_testing import SCOPE, persona
 from personascore.ontology.backend.scope import ProjectScope
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
-SIBLING = ProjectScope(org_id=SCOPE.org_id, project_id="proj_sibling")
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
+SIBLING = ProjectScope(workspace_id=SCOPE.workspace_id, project_id="proj_sibling")
 
 
 async def test_retried_imports_and_concurrent_personas_keep_permanent_colors(store: Store):
@@ -31,7 +31,7 @@ async def test_older_personas_keep_their_colors_after_repeated_backfill(store: S
     """Color assignments survive a rename and a second pass through the project."""
     await store.persona_colors.ensure_indexes()
     for pid in ("per_b", "per_a"):
-        doc = persona(pid, created_at=datetime(2026, 1, 1, tzinfo=UTC)).to_mongo()
+        doc = persona(pid, created_at=datetime(2026, 1, 1, tzinfo=UTC)).to_record()
         del doc["persona_color"]
         await store.db["personas"].insert_one(doc)
     await store.persona_colors.backfill(SCOPE)

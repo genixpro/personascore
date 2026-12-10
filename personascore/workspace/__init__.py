@@ -1,1 +1,1 @@
-"""Organizations, their members and their projects."""
+"""Workspaces, their members and their projects."""

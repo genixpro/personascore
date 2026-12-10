@@ -15,15 +15,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from personascore.general.backend.config import get_settings
 from personascore.general.backend.store import FileStore, Store, get_files, project_folder
-from personascore.general.backend.store.captures import Capture
+from personascore.general.backend.store.documents import Document
 from personascore.general.backend.store.files import GcsFileStore, LocalFileStore
-from personascore.general.backend.store.uploads import Upload
+from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 from personascore.general.backend.work import task
 from personascore.ontology.backend import now
-from personascore.ontology.backend.enums import CaptureOutcome, Viewport
-from personascore.ontology.backend.ids import new_id
+from personascore.ontology.backend.enums import CaptureOutcome
+from personascore.ontology.backend.ids import ScoringEvidenceId, new_id
 from personascore.ontology.backend.scope import ProjectScope
-from personascore.sites.backend.capture import capture_folder
+from personascore.sites.backend.capture import scoring_evidence_folder
 from personascore.sites.backend.documents import FORMATS, MAX_BYTES, read_original
 from personascore.sites.backend.remote import identity_token
 
@@ -49,25 +49,26 @@ class UploadSpec(BaseModel):
 class UploadSession(BaseModel):
     """Where a file-capable client may transfer this one document."""
 
-    id: str = Field(description="Immutable document version.")
+    document_id: str = Field(description="Immutable document version.")
     upload_url: str | None = Field(description="Private resumable transfer URI, or null for local authenticated transfer.")
 
 
 class DocumentHandoff(BaseModel):
     """Reference to an authenticated file-selection page."""
 
-    id: str = Field(description="Document version to check and score.")
+    document_id: str = Field(description="Document version to check and score.")
     browser_url: str = Field(description="Signed-in upload page for the person who owns the file.")
 
 
 class DocumentStatus(BaseModel):
     """Preparation progress safe to return to a member of the project."""
 
-    id: str = Field(description="Project-scoped document version.")
+    document_id: str = Field(description="Project-scoped document version.")
     filename: str = Field(description="Original display filename.")
     state: str = Field(description="Preparation status.")
     detail: str | None = Field(description="Reason preparation failed.")
-    pages: int = Field(description="Number of printable pages.")
+    page_count: int = Field(description="Number of printable pages.")
+    evidence_id: ScoringEvidenceId | None = Field(description="The scoring evidence once preparation completes.")
 
 
 class Rendered(BaseModel):
@@ -83,11 +84,11 @@ class Rendered(BaseModel):
 def quarantine() -> FileStore:
     """Use separate retention and permissions for untrusted inputs."""
     settings = get_settings()
-    if settings.files_backend == "gcs":
+    if settings.artifact_store_backend == "gcs":
         if not settings.quarantine_bucket or settings.quarantine_bucket == settings.gcs_bucket:
             raise HTTPException(503, "Document intake storage is unavailable.")
         return GcsFileStore(settings.quarantine_bucket)
-    return LocalFileStore(Path(settings.files_root) / ".quarantine")
+    return LocalFileStore(Path(settings.artifact_store_root) / ".quarantine")
 
 
 async def close_quarantine() -> None:
@@ -99,9 +100,19 @@ async def close_quarantine() -> None:
         quarantine.cache_clear()
 
 
-def object_path(scope: ProjectScope, uid: str) -> str:
+def evidence_id_for_document(document_id: str) -> str:
+    """Use a stable, independent evidence ID so retrying preparation can recover published files."""
+    return "evd_" + uuid5(NAMESPACE_URL, f"document-evidence/{document_id}").hex[:16]
+
+
+def object_path(scope: ProjectScope, document_id: str) -> str:
     """Use only scoped server-generated identifiers in object names."""
-    return f"{project_folder(scope.org_id, scope.project_id)}uploads/{uid}/original"
+    return f"{project_folder(scope.workspace_id, scope.project_id)}uploads/{document_id}/original"
+
+
+def document_original_path(scope: ProjectScope, document_id: str) -> str:
+    """The private original is released beside its evidence after verification."""
+    return scoring_evidence_folder(scope, evidence_id_for_document(document_id)) + "original"
 
 
 async def issue_upload(
@@ -116,37 +127,38 @@ async def issue_upload(
     """Reserve capacity before creating a transfer session."""
     row = await _reserve(spec, scope, store, request_id)
     if row.state != "waiting":
-        return UploadSession(id=row.id, upload_url=None)
+        return UploadSession(document_id=row.id, upload_url=None)
     url = await files.begin_upload(object_path(scope, row.id), "application/octet-stream", spec.size, origin)
-    return UploadSession(id=row.id, upload_url=url)
+    return UploadSession(document_id=row.id, upload_url=url)
 
 
-async def _reserve(spec: UploadSpec, scope: ProjectScope, store: Store, request_id: UUID | None) -> Upload:
-    async with store.leases.hold(f"document-quota:{scope.org_id}") as held:
+async def _reserve(spec: UploadSpec, scope: ProjectScope, store: Store, request_id: UUID | None) -> Document:
+    async with store.leases.hold(f"document-quota:{scope.workspace_id}") as held:
         if held is None:
             raise HTTPException(429, "Busy reserving an upload. Try again.")
-        uid = (
-            "cap_" + uuid5(NAMESPACE_URL, f"{scope.org_id}/{scope.project_id}/{request_id}").hex[:16]
+        document_id = (
+            "doc_" + uuid5(NAMESPACE_URL, f"{scope.workspace_id}/{scope.project_id}/{request_id}").hex[:16]
             if request_id
-            else new_id("cap")
+            else new_id("doc")
         )
         # A retried client reuses its version only when the exact byte commitment matches.
-        prior = await store.uploads.get(scope, uid)
+        prior = await store.documents.get(scope, document_id)
         if prior:
             if (prior.filename, prior.size, prior.sha256) != (spec.filename, spec.size, spec.sha256):
                 raise HTTPException(409, "This request ID was already used for another file.")
             return prior
         # Count only new reservations against the daily limit.
-        if await store.uploads.recent(scope) >= 100:
+        if await store.documents.recent(scope) >= 100:
             raise HTTPException(429, "The daily document intake limit was reached.")
-        return await store.uploads.insert(
-            scope, Upload(id=uid, org_id=scope.org_id, project_id=scope.project_id, **spec.model_dump())
+        return await store.documents.insert(
+            scope,
+            Document(id=document_id, workspace_id=scope.workspace_id, project_id=scope.project_id, **spec.model_dump()),
         )
 
 
-async def lookup(scope: ProjectScope, uid: str, store: Store) -> Upload:
+async def lookup(scope: ProjectScope, document_id: str, store: Store) -> Document:
     """Read only the project's own reservation."""
-    row = await store.uploads.get(scope, uid)
+    row = await store.documents.get(scope, document_id)
     if row is None:
         raise HTTPException(404, "Document not found.")
     if row.state == "waiting" and row.created_at + timedelta(days=1) <= now():
@@ -161,7 +173,7 @@ async def render(data: bytes, suffix: str) -> Rendered:
     headers = {"Content-Type": "application/octet-stream"}
     if origin:
         headers["Authorization"] = f"Bearer {await identity_token(origin)}"
-    elif settings.env == "local" and settings.local_document_port:
+    elif settings.runtime_environment == "local" and settings.local_document_port:
         origin = f"http://127.0.0.1:{settings.local_document_port}"
     else:
         raise ValueError("The document preparation service is unavailable.")
@@ -180,22 +192,23 @@ async def render(data: bytes, suffix: str) -> Rendered:
 
 
 @task(TASK)
-async def prepare_upload(org_id: str, project_id: str, upload_id: str) -> None:
+async def prepare_upload(workspace_id: str, project_id: str, document_id: str) -> None:
     """Handle redeliveries and publish only a complete, verified capture."""
-    await _prepare_reserved(Store(), ProjectScope(org_id=org_id, project_id=project_id), upload_id)
+    await _prepare_reserved(Store(), ProjectScope(workspace_id=workspace_id, project_id=project_id), document_id)
 
 
-async def _prepare_reserved(store: Store, scope: ProjectScope, upload_id: str) -> None:
-    async with store.leases.hold(f"document:{upload_id}") as held:
+async def _prepare_reserved(store: Store, scope: ProjectScope, document_id: str) -> None:
+    async with store.leases.hold(f"document:{document_id}") as held:
         if held is None:
             return
-        row = await lookup(scope, upload_id, store)
+        row = await lookup(scope, document_id, store)
         if row.state != "preparing":
             return
         # A retry after evidence publication only needs to finish the status update.
-        existing = await store.captures.get(scope, row.id)
+        evidence_id = evidence_id_for_document(row.id)
+        existing = await store.scoring_evidence.get(scope, evidence_id)
         if existing:
-            await store.uploads.transition(scope, row.id, "preparing", "ready", pages=existing.frames)
+            await store.documents.transition(scope, row.id, "preparing", "ready", page_count=existing.page_count)
             return
         staging, files = quarantine(), get_files()
         # Only release evidence from the original byte sequence reserved by the caller.
@@ -212,35 +225,32 @@ async def _prepare_reserved(store: Store, scope: ProjectScope, upload_id: str) -
                 raise ValueError("File contents changed. Upload the document again.")
             output = await render(data, Path(row.filename).suffix.lower())
             # Store every output before making this version available to score.
-            folder = capture_folder(scope, row.id)
-            await files.put_bytes(folder + "original", data)
+            folder = scoring_evidence_folder(scope, evidence_id)
+            await files.put_bytes(document_original_path(scope, row.id), data)
             await files.put_bytes(folder + "evidence.pdf", output.pdf, "application/pdf")
             await files.put_bytes(folder + "cover.webp", output.cover, "image/webp")
-            await store.captures.insert_once(
+            await store.scoring_evidence.insert_once(
                 scope,
-                Capture(
-                    id=row.id,
-                    org_id=scope.org_id,
+                ScoringEvidence(
+                    id=evidence_id,
+                    document_id=row.id,
+                    workspace_id=scope.workspace_id,
                     project_id=scope.project_id,
-                    url=row.filename,
-                    viewport=Viewport.desktop,
                     outcome=CaptureOutcome.ok,
-                    frames=output.pages,
+                    page_count=output.pages,
                     preparation_version="native-v1",
-                    original_digest=row.sha256,
-                    original_path=folder + "original",
                     pdf_path=folder + "evidence.pdf",
                     cover_path=folder + "cover.webp",
-                    digest=hashlib.sha256(output.pdf).hexdigest(),
+                    pdf_sha256=hashlib.sha256(output.pdf).hexdigest(),
                 ),
             )
-            await store.uploads.transition(scope, row.id, "preparing", "ready", pages=output.pages)
+            await store.documents.transition(scope, row.id, "preparing", "ready", page_count=output.pages)
         except ValueError as error:
-            await store.uploads.transition(scope, row.id, "preparing", "failed", detail=str(error))
+            await store.documents.transition(scope, row.id, "preparing", "failed", detail=str(error))
         await staging.delete_tree(path.rsplit("/", 1)[0] + "/")
 
 
-async def prepare_installed(path: Path, scope: ProjectScope, store: Store) -> Capture:
+async def prepare_installed(path: Path, scope: ProjectScope, store: Store) -> ScoringEvidence:
     """Submit an installation CLI file to the same scan and publication path as a hosted upload."""
     data = await asyncio.to_thread(read_original, path)
     spec = UploadSpec(filename=path.name, size=len(data), sha256=hashlib.sha256(data).hexdigest())
@@ -249,23 +259,23 @@ async def prepare_installed(path: Path, scope: ProjectScope, store: Store) -> Ca
     key = object_path(scope, row.id)
     await staging.put_bytes(key, data)
     generation = await staging.generation(key) if isinstance(staging, GcsFileStore) else None
-    await store.uploads.preparing(scope, row.id, generation)
+    await store.documents.preparing(scope, row.id, generation)
     return await _wait_for_preparation(store, scope, row.id)
 
 
-async def _wait_for_preparation(store: Store, scope: ProjectScope, uid: str) -> Capture:
+async def _wait_for_preparation(store: Store, scope: ProjectScope, document_id: str) -> ScoringEvidence:
     """Join a concurrent Eventarc delivery and take over if its lease is subsequently released."""
     deadline = asyncio.get_running_loop().time() + 240
     while True:
-        await _prepare_reserved(store, scope, uid)
-        status = await lookup(scope, uid, store)
+        await _prepare_reserved(store, scope, document_id)
+        status = await lookup(scope, document_id, store)
         if status.state != "preparing":
             break
         if asyncio.get_running_loop().time() >= deadline:
-            raise ValueError(f"Document {uid} is still preparing.")
+            raise ValueError(f"Document {document_id} is still preparing.")
         await asyncio.sleep(1)
     # A failed scan never releases evidence, even when another process handled the conversion.
-    capture = await store.captures.get(scope, uid)
+    capture = await store.scoring_evidence.get(scope, evidence_id_for_document(document_id))
     if status.state != "ready" or capture is None:
         raise ValueError(status.detail or "Document preparation failed.")
     return capture

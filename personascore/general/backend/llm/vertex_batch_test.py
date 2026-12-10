@@ -25,7 +25,11 @@ def _batch(monkeypatch):
     module = "personascore.general.backend.llm.vertex_batch"
     monkeypatch.setattr(module + ".GcsFileStore", lambda _: files)
     monkeypatch.setattr(module + ".genai.Client", lambda **_: client)
-    return VertexGradingBatch(Settings(), ProjectScope("org_one", "proj_one"), "run_one", "claude-haiku-5-5"), files, batches
+    return (
+        VertexGradingBatch(Settings(), ProjectScope("workspace_one", "proj_one"), "run_one", "claude-haiku-5-5"),
+        files,
+        batches,
+    )
 
 
 async def test_interrupted_submission_adopts_its_existing_provider_job(monkeypatch):

@@ -1,7 +1,7 @@
 /** Compare the same standalone scorecard on a baseline page and its revision. */
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
-import type { ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import type { ScoreRunDetailOut } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { formatDate } from "@/general/frontend/ui/display/format";
 import { Toolbar } from "@/general/frontend/ui/controls/Toolbar";
@@ -13,7 +13,7 @@ import { Text } from "@/general/frontend/ui/layout/Text";
 import { MarginNote } from "@/general/frontend/ui/paper/Marks";
 import { Sheet, SheetBox, SheetFoot, SheetHeader } from "@/general/frontend/ui/paper/Sheet";
 import { compareRuns, type Change } from "./compare";
-import { pageName, signedChange } from "./format";
+import { scoringInputLabel, signedChange } from "./format";
 import { ScoreFigure } from "@/general/frontend/ui/screen/ScoreReading";
 
 export interface RevisionReviewProps {
@@ -73,8 +73,8 @@ export function RevisionSheet({
   revision,
   decision,
 }: {
-  baseline: ScorecardRunDetailOut;
-  revision: ScorecardRunDetailOut;
+  baseline: ScoreRunDetailOut;
+  revision: ScoreRunDetailOut;
   decision?: string | null;
 }) {
   const comparison = compareRuns(baseline, revision);
@@ -82,7 +82,7 @@ export function RevisionSheet({
     <Sheet aria-label="Revision review">
       <SheetHeader
         title="Revision review"
-        meta={pageName(revision.url)}
+        meta={scoringInputLabel(revision.scoring_input)}
         aside={
           <Inline gap="sm">
             <RunBox label="Baseline" run={baseline} />
@@ -93,7 +93,7 @@ export function RevisionSheet({
         {comparison ? (
           <ChangeMark change={comparison.total} />
         ) : (
-          <Text as="p">Compare runs using the same scorecard version and grading settings.</Text>
+          <Text as="p">Compare runs using the same scorecard revision and grading settings.</Text>
         )}
       </SheetHeader>
       {comparison && (
@@ -130,8 +130,8 @@ export function RevisionSheet({
 }
 
 /** Show the single card's score and range for one side of the comparison. */
-function RunBox({ label, run }: { label: string; run: ScorecardRunDetailOut }) {
-  const card = run.cards[0];
+function RunBox({ label, run }: { label: string; run: ScoreRunDetailOut }) {
+  const card = run.evaluation_summaries[0];
   return (
     <SheetBox label={`${label} · ${formatDate(run.created_at)}`}>
       {card && card.score !== null ? <ScoreFigure {...card} score={card.score} /> : <Text>No score</Text>}

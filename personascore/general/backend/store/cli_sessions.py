@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from personascore.general.backend.store.mongo import Db, Doc
+from personascore.general.backend.store.database_types import Db, Doc
 from personascore.ontology.backend.stored import now
 
 
@@ -24,7 +24,7 @@ class SessionInfo(BaseModel):
 class TerminalIdentity(SessionInfo):
     """Original human identity and sign-in time used for account revocation checks."""
 
-    uid: str = Field(description="The account that approved this terminal.")
+    user_id: str = Field(description="The account that approved this terminal.")
     browser_digest: str | None = Field(default=None, description="Approving installation session digest.")
     auth_time: float = Field(description="Original verified sign-in timestamp.")
 
@@ -50,10 +50,10 @@ class CliSessions:
     async def ensure_indexes(self) -> None:
         """Expire abandoned approvals and completed sessions."""
         await self.collection.create_index("expires_at", expireAfterSeconds=0)
-        await self.collection.create_index("uid")
+        await self.collection.create_index("user_id")
 
     async def approve(
-        self, *, uid: str, challenge: str, origin: str, auth_time: float, browser_digest: str | None = None
+        self, *, user_id: str, challenge: str, origin: str, auth_time: float, browser_digest: str | None = None
     ) -> str:
         """Bind a short-lived browser approval to the original login and terminal."""
         session = secrets.token_urlsafe(18)
@@ -63,7 +63,7 @@ class CliSessions:
             {
                 "_id": session,
                 "id": session,
-                "uid": uid,
+                "user_id": user_id,
                 "origin": origin,
                 "auth_time": auth_time,
                 "browser_digest": browser_digest,
@@ -115,14 +115,14 @@ class CliSessions:
         doc = await self.collection.find_one(query)
         return TerminalIdentity.model_validate(doc) if doc else None
 
-    async def inventory(self, uid: str) -> list[SessionInfo]:
+    async def inventory(self, user_id: str) -> list[SessionInfo]:
         """List approved terminals for the signed-in account."""
-        docs = await self.collection.find({"uid": uid, "code": None, "expires_at": {"$gt": now()}}).to_list()
+        docs = await self.collection.find({"user_id": user_id, "code": None, "expires_at": {"$gt": now()}}).to_list()
         return [SessionInfo.model_validate(doc) for doc in docs]
 
-    async def revoke(self, uid: str, session: str) -> bool:
+    async def revoke(self, user_id: str, session: str) -> bool:
         """Remove every credential in this account's selected session."""
-        return bool((await self.collection.delete_one({"_id": session, "uid": uid})).deleted_count)
+        return bool((await self.collection.delete_one({"_id": session, "user_id": user_id})).deleted_count)
 
     async def disconnect(self, token: str, origin: str) -> None:
         """End the caller's session even if its last access token has expired."""

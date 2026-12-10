@@ -40,9 +40,11 @@ def feature_issues(settings: Settings, *, grade: str | None = None, verify_worke
     if settings.model_analysis.startswith(("compatible:", "openai:")) or settings.model_analysis.startswith("gpt-"):
         research = "MODEL_ANALYSIS with cited web search and fetch"
     embedding = settings.model_embedding or ""
-    image = settings.model_portrait
+    image = settings.image_generation_model
     artwork = (
-        missing_setting(settings, image) if "gemini" in image and "image" in image else "MODEL_PORTRAIT with image output"
+        missing_setting(settings, image)
+        if "gemini" in image and "image" in image
+        else "IMAGE_GENERATION_MODEL with image output"
     )
     calibration = (
         missing_setting(settings, embedding)

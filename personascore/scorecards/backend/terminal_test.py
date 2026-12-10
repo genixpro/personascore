@@ -40,8 +40,13 @@ async def test_pdf_scoring_preserves_the_grade_and_evidence_digest():
         )
     finally:
         await llm.aclose()
-    assert result.cards[0].score == 70
-    assert result.cards[0].criteria[0].evidence == "Evidence on page one"
+    report = result.model_dump(mode="json")
+    assert "cards" not in report
+    evaluation = report["evaluations"][0]
+    assert evaluation["score"] == 70 and evaluation["sample_scores"] == [70]
+    assert evaluation["criterion_results"][0]["evidence"] == "Evidence on page one"
+    assert evaluation["scorecard"]["name"] == "Buyer"
+    assert evaluation["scorecard_revision_id"] is None
     assert result.pages == 1
     assert len(result.digest) == 64
 
@@ -85,7 +90,9 @@ async def test_an_unusable_grade_keeps_the_card_failure_in_the_report():
         )
     finally:
         await llm.aclose()
-    assert result.cards[0].score is None and result.cards[0].error
+    evaluation = result.evaluations[0]
+    assert evaluation.score is None and evaluation.error
+    assert not evaluation.sample_scores and not evaluation.criterion_results
 
 
 def test_evidence_size_is_bounded_before_parsing(monkeypatch: pytest.MonkeyPatch):
@@ -118,9 +125,21 @@ async def test_archived_scorecards_cannot_be_graded():
         await llm.aclose()
 
 
+async def test_portable_scoring_needs_a_scorecard():
+    llm, seen = replying()
+    try:
+        with pytest.raises(ValueError, match="Select between 1 and"):
+            await grade_document(llm, Settings(), [], pdf=b"", source="sample.pdf")
+        assert seen == []
+    finally:
+        await llm.aclose()
+
+
 async def test_cli_checks_the_compatible_endpoint_before_sending_evidence():
     card = CardContent(name="Local", criteria=template_criteria(CardTemplate.first_impression))
-    settings = Settings(deployment_preset="local", model_grade="compatible:judge", compatible_base_url="http://localhost")
+    settings = Settings(
+        deployment_preset="local", standard_judge_model="compatible:judge", compatible_base_url="http://localhost"
+    )
     llm, _ = replying()
     try:
         with pytest.raises(ValueError, match="COMPATIBLE_PDF_INPUT"):

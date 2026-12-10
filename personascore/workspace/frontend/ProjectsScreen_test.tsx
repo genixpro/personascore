@@ -2,7 +2,7 @@
 // @module-tag component
 // @module-tag dom
 /**
- * The projects screen through its route (`/o/:org`): what it lists, what it shows when there is nothing to list or
+ * The projects screen through its route (`/w/:workspace`): what it lists, what it shows when there is nothing to list or
  * the list fails, and the "New project" form from opening it to landing on the created project. The API is a fake
  * that records what was sent (api_testing.ts).
  */
@@ -14,24 +14,23 @@ import { insightsScreens } from "@/insights/frontend/screens";
 import { workspaceScreens } from "./screens";
 import { project } from "./workspace_testing";
 
-const LIST = "GET /api/orgs/org_1/projects";
-const CREATE = "POST /api/orgs/org_1/projects";
+const LIST = "GET /api/workspaces/workspace_1/projects";
+const CREATE = "POST /api/workspaces/workspace_1/projects";
 
 /**
- * Open the projects screen of `org_1`. The project's overview, where a row and a new project lead, is the insights
- * module's screen, so it is routed here as the app routes it.
+ * Open the projects screen of `workspace_1` with the overview route used by project links.
  */
-const renderProjects = () => renderScreens([...workspaceScreens, ...insightsScreens], "/o/org_1");
+const renderProjects = () => renderScreens([...workspaceScreens, ...insightsScreens], "/w/workspace_1");
 
 describe("ProjectsScreen", () => {
-  it("lists the organisation's projects with name, product URL and created date, in the API's order", async () => {
+  it("lists the workspace's projects with name, product URL and created date, in the API's order", async () => {
     fakeApi({
       [LIST]: () =>
         json([
           project({
             id: "proj_2",
             name: "Beacon",
-            product: { url: null, brief: "", category: "", alternatives: [] },
+            product: { url: null, description: "", category: "", alternatives: [] },
             created_at: "2026-04-01T09:00:00Z",
           }),
           project({ id: "proj_1", name: "Acme Analytics", created_at: "2026-03-05T10:00:00Z" }),
@@ -72,7 +71,7 @@ describe("ProjectsScreen", () => {
     expect(address(), "the row links to the project's overview").toBe("/p/proj_1");
   });
 
-  it("says there are no projects yet when the organisation has none", async () => {
+  it("says there are no projects yet when the workspace has none", async () => {
     fakeApi({ [LIST]: () => json([]) });
     await renderProjects();
     expect(await screen.findByText("No projects yet"), "the empty state is shown").toBeTruthy();
@@ -83,11 +82,11 @@ describe("ProjectsScreen", () => {
   it("shows why the list could not be loaded, and loads it on retry", async () => {
     let attempts = 0;
     fakeApi({
-      [LIST]: () => (++attempts === 1 ? failure(403, "You are not a member of this organisation.") : json([])),
+      [LIST]: () => (++attempts === 1 ? failure(403, "You are not a member of this workspace.") : json([])),
     });
     const { user } = await renderProjects();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent, "the server's reason is shown").toContain("You are not a member of this organisation.");
+    expect(alert.textContent, "the server's reason is shown").toContain("You are not a member of this workspace.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No projects yet"), "the retry asked again and showed the answer").toBeTruthy();
   });
@@ -98,7 +97,7 @@ describe("ProjectsScreen", () => {
       name: "Beacon",
       product: {
         url: "https://beacon.example",
-        brief: "Uptime alerts for small teams.",
+        description: "Uptime alerts for small teams.",
         category: "",
         alternatives: [],
       },
@@ -111,7 +110,7 @@ describe("ProjectsScreen", () => {
     await user.click(await screen.findByRole("button", { name: "New project" }));
     await user.type(screen.getByRole("textbox", { name: "Project name" }), "  Beacon ");
     await user.type(screen.getByRole("textbox", { name: "Product URL" }), "https://beacon.example");
-    await user.type(screen.getByRole("textbox", { name: "Brief" }), "Uptime alerts for small teams.");
+    await user.type(screen.getByRole("textbox", { name: "Product description" }), "Uptime alerts for small teams.");
     await user.click(screen.getByRole("button", { name: "Create project" }));
 
     expect(
@@ -120,9 +119,11 @@ describe("ProjectsScreen", () => {
     ).toBeTruthy();
     expect(address(), "the address is the new project's").toBe("/p/proj_9");
     expect(
-      api.sent("POST", "/api/orgs/org_1/projects").map((c) => c.body),
+      api.sent("POST", "/api/workspaces/workspace_1/projects").map((c) => c.body),
       "exactly one project was posted, with the name trimmed",
-    ).toEqual([{ name: "Beacon", product_url: "https://beacon.example", brief: "Uptime alerts for small teams." }]);
+    ).toEqual([
+      { name: "Beacon", product: { url: "https://beacon.example", description: "Uptime alerts for small teams." } },
+    ]);
     expect(
       api.sent("GET", "/api/projects/proj_9"),
       "the overview used the created project instead of asking for it again",
@@ -134,7 +135,11 @@ describe("ProjectsScreen", () => {
       [LIST]: () => json([]),
       [CREATE]: () =>
         json(
-          project({ id: "proj_9", name: "Beacon", product: { url: null, brief: "", category: "", alternatives: [] } }),
+          project({
+            id: "proj_9",
+            name: "Beacon",
+            product: { url: null, description: "", category: "", alternatives: [] },
+          }),
           201,
         ),
     });
@@ -145,9 +150,9 @@ describe("ProjectsScreen", () => {
     await screen.findByRole("heading", { name: "Beacon", level: 1 });
     expect(address(), "the project was created and opened").toBe("/p/proj_9");
     expect(
-      api.sent("POST", "/api/orgs/org_1/projects").map((c) => c.body),
+      api.sent("POST", "/api/workspaces/workspace_1/projects").map((c) => c.body),
       "an empty address is sent as null, not as an empty string",
-    ).toEqual([{ name: "Beacon", product_url: null, brief: "" }]);
+    ).toEqual([{ name: "Beacon", product: { url: null, description: "" } }]);
   });
 
   it("does not post a project without a name", async () => {
@@ -155,8 +160,10 @@ describe("ProjectsScreen", () => {
     const { user, address } = await renderProjects();
     await user.click(await screen.findByRole("button", { name: "New project" }));
     await user.click(screen.getByRole("button", { name: "Create project" }));
-    expect(api.sent("POST", "/api/orgs/org_1/projects"), "nothing was sent for an empty name").toHaveLength(0);
-    expect(address(), "the form stays open on the projects screen").toBe("/o/org_1");
+    expect(api.sent("POST", "/api/workspaces/workspace_1/projects"), "nothing was sent for an empty name").toHaveLength(
+      0,
+    );
+    expect(address(), "the form stays open on the projects screen").toBe("/w/workspace_1");
     expect(
       screen.getByRole<HTMLInputElement>("textbox", { name: "Project name" }).validity.valueMissing,
       "the name field is the one marked as missing",
@@ -173,7 +180,7 @@ describe("ProjectsScreen", () => {
     expect(alert.textContent, "the reason is shown beside the form's buttons").toBe(
       "The product URL must start with https://.",
     );
-    expect(address(), "a failed create does not navigate").toBe("/o/org_1");
+    expect(address(), "a failed create does not navigate").toBe("/w/workspace_1");
     expect(
       screen.getByRole<HTMLInputElement>("textbox", { name: "Project name" }).value,
       "the name is still there to correct and resubmit",
@@ -188,6 +195,6 @@ describe("ProjectsScreen", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("textbox", { name: "Project name" }), "the form is gone").toBeNull();
     expect(screen.getByRole("button", { name: "New project" }), "the button that opens it is back").toBeTruthy();
-    expect(api.sent("POST", "/api/orgs/org_1/projects"), "nothing was created").toHaveLength(0);
+    expect(api.sent("POST", "/api/workspaces/workspace_1/projects"), "nothing was created").toHaveLength(0);
   });
 });

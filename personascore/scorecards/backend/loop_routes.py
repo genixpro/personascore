@@ -8,7 +8,7 @@ from pydantic import Field
 
 from personascore.general.backend.api.schemas import AddressedOut
 from personascore.general.backend.store import Store
-from personascore.general.backend.store.loops import ImprovementLoop, LoopDecision, LoopGoal
+from personascore.general.backend.store.loops import ImprovementDecision, ImprovementLoop, ImprovementLoopCreate
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.score_runs import ScoreRun
 from personascore.general.backend.tenancy.auth import get_store
@@ -20,14 +20,14 @@ from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sids import SidKind
 from personascore.scorecards.backend.improvement import is_revision, review_web_run
 
-router = APIRouter(prefix="/api/projects/{project_id}/loops")
+router = APIRouter(prefix="/api/projects/{project_id}/improvement-loops")
 
 
-class LoopOut(AddressedOut, LoopGoal):
+class ImprovementLoopOut(AddressedOut, ImprovementLoopCreate):
     """A goal a teammate can resume from Improve."""
 
     id: Annotated[str, id_pattern("loop")] = Field(description="The saved loop identifier.")
-    outcome: LoopDecision | None = Field(description="Recorded outcome, or null while the goal is active.")
+    decision: ImprovementDecision | None = Field(description="Recorded outcome, or null while the goal is active.")
 
 
 async def _completed_single(store: Store, scope: ProjectScope, run_id: str) -> ScoreRun | None:
@@ -39,40 +39,44 @@ async def _completed_single(store: Store, scope: ProjectScope, run_id: str) -> S
     return run if job is not None and job.state == JobState.done else None
 
 
-@router.get("", response_model=list[LoopOut])
-async def list_loops(project: Project = Depends(load_project), store: Store = Depends(get_store)) -> list[LoopOut]:
+@router.get("", response_model=list[ImprovementLoopOut])
+async def list_improvement_loops(
+    project: Project = Depends(load_project), store: Store = Depends(get_store)
+) -> list[ImprovementLoopOut]:
     """List only work explicitly started by a member of this project."""
     scope = project.scope
     valid = {run.id for run in await store.score_runs.list_card_runs(scope) if len(run.cards) == 1}
     return [
-        await addressed(store, scope, SidKind.loop, LoopOut.model_validate(loop, from_attributes=True))
-        for loop in await store.loops.list(scope, newest_first=True)
-        if loop.baseline in valid and (loop.outcome is None or loop.outcome.revision in valid)
+        await addressed(store, scope, SidKind.loop, ImprovementLoopOut.model_validate(loop, from_attributes=True))
+        for loop in await store.improvement_loops.list(scope, newest_first=True)
+        if loop.baseline_run_id in valid and (loop.decision is None or loop.decision.comparison_run_id in valid)
     ]
 
 
-@router.post("", response_model=LoopOut, status_code=201)
-async def start_loop(body: LoopGoal, project: Project = Depends(load_project), store: Store = Depends(get_store)) -> LoopOut:
+@router.post("", response_model=ImprovementLoopOut, status_code=201)
+async def create_improvement_loop(
+    body: ImprovementLoopCreate, project: Project = Depends(load_project), store: Store = Depends(get_store)
+) -> ImprovementLoopOut:
     """Anchor a named goal to an existing usable score in this project."""
-    if await _completed_single(store, project.scope, body.baseline) is None:
+    if await _completed_single(store, project.scope, body.baseline_run_id) is None:
         raise HTTPException(409, "Choose a completed baseline scored with one scorecard.")
     loop = ImprovementLoop(id=new_id("loop"), **project.scope.filter(), **body.model_dump())
-    await store.loops.insert(project.scope, loop)
-    return await addressed(store, project.scope, SidKind.loop, LoopOut.model_validate(loop, from_attributes=True))
+    await store.improvement_loops.insert(project.scope, loop)
+    return await addressed(store, project.scope, SidKind.loop, ImprovementLoopOut.model_validate(loop, from_attributes=True))
 
 
 @router.post("/{loop_id}/decision")
-async def finish_loop(
-    loop_id: str, body: LoopDecision, project: Project = Depends(load_project), store: Store = Depends(get_store)
-) -> LoopOut:
+async def record_improvement_decision(
+    loop_id: str, body: ImprovementDecision, project: Project = Depends(load_project), store: Store = Depends(get_store)
+) -> ImprovementLoopOut:
     """Pin the later evidence and save the team's decision without computing a misleading delta."""
     scope = project.scope
-    loop = await store.loops.get(scope, loop_id)
+    loop = await store.improvement_loops.get(scope, loop_id)
     if loop is None:
         raise HTTPException(404, "That loop was not found.")
     # Validate both evidence pins inside this project before recording a final decision.
-    baseline = await _completed_single(store, scope, loop.baseline)
-    revision = await _completed_single(store, scope, body.revision)
+    baseline = await _completed_single(store, scope, loop.baseline_run_id)
+    revision = await _completed_single(store, scope, body.comparison_run_id)
     if (
         baseline is None
         or revision is None
@@ -81,7 +85,7 @@ async def finish_loop(
         )
     ):
         raise HTTPException(409, "Choose a later score for the same page, card revision, and grading settings.")
-    if not await store.loops.finish(scope, loop_id, body):
+    if not await store.improvement_loops.record_decision(scope, loop_id, body):
         raise HTTPException(409, "A teammate has already recorded the decision.")
-    out = LoopOut(id=loop.id, goal=loop.goal, baseline=loop.baseline, outcome=body)
+    out = ImprovementLoopOut(id=loop.id, goal=loop.goal, baseline_run_id=loop.baseline_run_id, decision=body)
     return await addressed(store, scope, SidKind.loop, out)

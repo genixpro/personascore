@@ -7,17 +7,17 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `env` | `ENV` | Where the app runs: `local` or `cloud`. Developer shortcuts such as `auth_dev_user` work only when this is `local`. |
+| `runtime_environment` | `RUNTIME_ENVIRONMENT` | Where the app runs: `local` or `cloud`. Developer shortcuts such as `auth_dev_user` work only when this is `local`. |
 | `deployment_preset` | `DEPLOYMENT_PRESET` | Deployment defaults. Omit to retain an existing installation's behavior. |
 | `gcp_project` | `GCP_PROJECT` | Google Cloud project id for Vertex AI, Cloud Tasks and Cloud Run jobs, and the Firebase project whose ID tokens the API accepts. |
-| `region` | `REGION` | Google Cloud region of the work queue and the worker job. |
+| `work_region` | `WORK_REGION` | Google Cloud region of the task queue and worker job. |
 
 ## `[auth]`
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `auth_mode` | `AUTH_MODE` | Human sign-in method. |
-| `auth_allow_private_network` | `AUTH_ALLOW_PRIVATE_NETWORK` | Allow a shared disabled-auth identity beyond loopback. |
+| `auth_mode` | `AUTH_MODE` | Human sign-in mode: shared identity, password, OIDC or Firebase. |
+| `auth_allow_private_network` | `AUTH_ALLOW_PRIVATE_NETWORK` | Allow the shared identity beyond loopback. |
 | `oidc_issuer` | `OIDC_ISSUER` | Trusted OIDC issuer URL. |
 | `oidc_client_id` | `OIDC_CLIENT_ID` | Registered OIDC client identifier. |
 | `oidc_client_secret` | `OIDC_CLIENT_SECRET` | OIDC confidential client secret. |
@@ -25,8 +25,8 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | `firebase_api_key` | `FIREBASE_API_KEY` | Firebase web API key, sent to the browser by /api/config. Public by design. |
 | `firebase_auth_domain` | `FIREBASE_AUTH_DOMAIN` | Firebase Auth domain the browser signs in through. |
 | `firebase_app_id` | `FIREBASE_APP_ID` | Firebase web app id sent to the browser. |
-| `auth_dev_user` | `AUTH_DEV_USER` | Local only: skip sign-in and act as this email address. Ignored unless `env` is `local`. |
-| `directory_reviewer_uids` | `DIRECTORY_REVIEWER_UIDS` | User ids permitted to review directory submissions. |
+| `auth_dev_user` | `AUTH_DEV_USER` | Skip sign-in and act as this email address when `runtime_environment` is `local`. |
+| `directory_reviewer_user_ids` | `DIRECTORY_REVIEWER_USER_IDS` | User ids permitted to review directory submissions. |
 
 ## `[models]`
 
@@ -34,12 +34,12 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | --- | --- | --- |
 | `model_embedding` | `MODEL_EMBEDDING` | Provider-qualified embedding model for rubric calibration. |
 | `compatible_pdf_input` | `COMPATIBLE_PDF_INPUT` | Compatible chat endpoint accepts PDFs and structured grades. |
-| `model_grade` | `MODEL_GRADE` | Single judge to pin on new Standard quotes. |
+| `standard_judge_model` | `STANDARD_JUDGE_MODEL` | Single judge to pin on new Standard quotes. |
 | `premium_model` | `PREMIUM_MODEL` | Premium model override; defaults to analysis model. |
 | `premium_effort` | `PREMIUM_EFFORT` | Premium reasoning effort. |
 | `vertex_region` | `VERTEX_REGION` | Vertex AI region Claude is called in, e.g. `global` or `us-east5`. |
 | `model_extract` | `MODEL_EXTRACT` | Model id (Gemini or Claude) for structuring and other calls that name no model. |
-| `model_portrait` | `MODEL_PORTRAIT` | Vertex image model for persona portraits and scorecard avatars. |
+| `image_generation_model` | `IMAGE_GENERATION_MODEL` | Vertex image model for persona portraits and scorecard avatars. |
 | `grading_batch_min_cards` | `GRADING_BATCH_MIN_CARDS` | Fewest scorecards in one Standard run that send its grades to the provider Batch APIs. Smaller runs grade on demand so the person who started them sees scores in minutes; batch is cheaper but can take hours. Kept low enough that an on-demand run finishes well inside the job time limit (work/jobs.py). |
 | `grading_batch_region` | `GRADING_BATCH_REGION` | Regional Vertex partner-model Batch endpoint. |
 | `judge_models` | `JUDGE_MODELS` | Models enabled for custom Judges. Defaults to every model with benchmark measurements. |
@@ -61,8 +61,8 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `data_backend` | `DATA_BACKEND` | Repository storage engine. |
-| `data_root` | `DATA_ROOT` | Filesystem repository directory. |
+| `record_store_backend` | `RECORD_STORE_BACKEND` | Repository storage engine. |
+| `record_store_root` | `RECORD_STORE_ROOT` | Filesystem repository directory. |
 | `sqlite_path` | `SQLITE_PATH` | SQLite database path. |
 | `postgresql_url` | `POSTGRESQL_URL` | PostgreSQL connection URI. |
 | `mongodb_uri` | `MONGODB_URI` | MongoDB connection string. |
@@ -72,18 +72,18 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `files_backend` | `FILES_BACKEND` | Where stored files are kept: `local` (a folder, `files_root`) or `gcs` (the bucket `gcs_bucket`). |
-| `files_root` | `FILES_ROOT` | Folder for stored files when `files_backend` is `local`. |
-| `gcs_bucket` | `GCS_BUCKET` | Cloud Storage bucket for stored files when `files_backend` is `gcs`. |
+| `artifact_store_backend` | `ARTIFACT_STORE_BACKEND` | Where stored files are kept: `local` (a folder, `artifact_store_root`) or `gcs` (the bucket `gcs_bucket`). |
+| `artifact_store_root` | `ARTIFACT_STORE_ROOT` | Folder for stored files when `artifact_store_backend` is `local`. |
+| `gcs_bucket` | `GCS_BUCKET` | Cloud Storage bucket for stored files when `artifact_store_backend` is `gcs`. |
 
 ## `[work]`
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `work_backend` | `WORK_BACKEND` | How background work runs: `local` on this process's event loop, `memory` held for tests, `database` consumed by a separate worker, or `cloud_tasks` handed to Cloud Tasks, which starts the worker job. |
-| `work_queue` | `WORK_QUEUE` | Cloud Tasks queue name when `work_backend` is `cloud_tasks`. |
-| `work_service_account` | `WORK_SERVICE_ACCOUNT` | Service account email Cloud Tasks uses to start the worker job. None means `app-runtime@<gcp_project>.iam.gserviceaccount.com`. |
-| `worker_job` | `WORKER_JOB` | Cloud Run job that runs one task of background work. |
+| `task_queue_backend` | `TASK_QUEUE_BACKEND` | How tasks are dispatched: `in_process` on this process's event loop, `memory` for tests, `record_store` for a separate worker or `cloud_tasks` for a Cloud Run worker job. |
+| `cloud_tasks_queue` | `CLOUD_TASKS_QUEUE` | Cloud Tasks queue name when `task_queue_backend` is `cloud_tasks`. |
+| `cloud_tasks_service_account` | `CLOUD_TASKS_SERVICE_ACCOUNT` | Service account email Cloud Tasks uses to start the worker job. None means `app-runtime@<gcp_project>.iam.gserviceaccount.com`. |
+| `cloud_run_worker_job` | `CLOUD_RUN_WORKER_JOB` | Cloud Run job that runs one task of background work. |
 
 ## `[capture]`
 
@@ -102,11 +102,11 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | Key | Environment variable | Description |
 | --- | --- | --- |
 | `billing_mode` | `BILLING_MODE` | Workspace credit policy. |
-| `personal_starter_scores` | `PERSONAL_STARTER_SCORES` | One-time starter scores for newly created personal prepaid workspaces. |
-| `stripe_mode` | `STRIPE_MODE` | Stripe environment for score purchases. |
+| `personal_starter_credits` | `PERSONAL_STARTER_CREDITS` | One-time starter credits for newly created personal prepaid workspaces. |
+| `stripe_mode` | `STRIPE_MODE` | Stripe environment for credit purchases. |
 | `stripe_secret_key` | `STRIPE_SECRET_KEY` | Stripe API key for the selected mode. |
 | `stripe_webhook_secret` | `STRIPE_WEBHOOK_SECRET` | Signing secret for this Stripe endpoint. |
-| `billing_origin` | `BILLING_ORIGIN` | Trusted app origin for Checkout returns. |
+| `checkout_return_origin` | `CHECKOUT_RETURN_ORIGIN` | Optional trusted origin for Checkout returns. Defaults to the public origin. |
 
 ## `[events]`
 
@@ -120,7 +120,7 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `mcp_origin` | `MCP_ORIGIN` | Canonical public origin serving MCP and owner consent. |
+| `public_origin` | `PUBLIC_ORIGIN` | Canonical browser, API and MCP origin. |
 | `mcp_proxy_host` | `MCP_PROXY_HOST` | Exact backend Host used by the trusted hosting proxy. |
 | `pscore_api_port` | `PSCORE_API_PORT` | Local API port. |
 | `pscore_web_port` | `PSCORE_WEB_PORT` | Local web port for MCP client discovery. |
@@ -134,15 +134,16 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 
 | Key | Environment variable | Description |
 | --- | --- | --- |
-| `max_projects_per_org` | `MAX_PROJECTS_PER_ORG` | Most projects one organization may hold. |
+| `max_projects_per_workspace` | `MAX_PROJECTS_PER_WORKSPACE` | Most projects one workspace may hold. |
 | `max_personas_per_project` | `MAX_PERSONAS_PER_PROJECT` | Most personas one project may hold. |
-| `max_character_runs_per_day` | `MAX_CHARACTER_RUNS_PER_DAY` | Daily character generation limit per organization. |
-| `max_avatar_runs_per_day` | `MAX_AVATAR_RUNS_PER_DAY` | Scorecard avatars one organization may start in 24 hours: the brake on what the icons cost. |
-| `max_score_runs_per_day` | `MAX_SCORE_RUNS_PER_DAY` | Most scoring runs one organization may start in any 24 hours, across its projects. |
-| `max_suggestion_runs_per_day` | `MAX_SUGGESTION_RUNS_PER_DAY` | Most website readings, and most persona suggestion runs, one organization may start in 24 hours. |
-| `max_scorecard_drafts_per_day` | `MAX_SCORECARD_DRAFTS_PER_DAY` | Most scorecard questions the model may propose for one organization in 24 hours. |
-| `max_optimizations_per_day` | `MAX_OPTIMIZATIONS_PER_DAY` | Most content optimizations one organization may start in any 24 hours. |
-| `max_research_runs_per_day` | `MAX_RESEARCH_RUNS_PER_DAY` | Most persona research runs one organization may start in any 24 hours. |
+| `max_character_runs_per_day` | `MAX_CHARACTER_RUNS_PER_DAY` | Daily character generation limit per workspace. |
+| `max_avatar_runs_per_day` | `MAX_AVATAR_RUNS_PER_DAY` | Scorecard avatars one workspace may start in 24 hours: the brake on what the icons cost. |
+| `max_score_runs_per_day` | `MAX_SCORE_RUNS_PER_DAY` | Most scoring runs one workspace may start in any 24 hours, across its projects. |
+| `max_persona_suggestion_runs_per_day` | `MAX_PERSONA_SUGGESTION_RUNS_PER_DAY` | Most persona suggestion runs a workspace may start in 24 hours. |
+| `max_product_analyses_per_day` | `MAX_PRODUCT_ANALYSES_PER_DAY` | Most product analyses a workspace may start in 24 hours. |
+| `max_scorecard_drafts_per_day` | `MAX_SCORECARD_DRAFTS_PER_DAY` | Most scorecard drafts a workspace may start in 24 hours. |
+| `max_optimizations_per_day` | `MAX_OPTIMIZATIONS_PER_DAY` | Most content optimizations one workspace may start in any 24 hours. |
+| `max_research_runs_per_day` | `MAX_RESEARCH_RUNS_PER_DAY` | Most persona research runs one workspace may start in any 24 hours. |
 
 ## `[capture_service]`
 

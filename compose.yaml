@@ -1,15 +1,14 @@
 name: personascore
 x-settings: &settings
   DEPLOYMENT_PRESET: self-hosted
-  DATA_BACKEND: postgresql
+  RECORD_STORE_BACKEND: postgresql
   POSTGRESQL_URL: postgresql://personascore:${POSTGRES_PASSWORD:?set a hex database password}@db/personascore
-  WORK_BACKEND: database
-  FILES_BACKEND: local
-  FILES_ROOT: /var/lib/personascore/files
+  TASK_QUEUE_BACKEND: record_store
+  ARTIFACT_STORE_BACKEND: local
+  ARTIFACT_STORE_ROOT: /var/lib/personascore/files
   CAPTURE_PRIVATE_ORIGIN: http://capture:8080
   CAPTURE_SHARED_SECRET: ${CAPTURE_SHARED_SECRET:?set a random capture secret}
-  MCP_ORIGIN: ${MCP_ORIGIN:-http://localhost:8080}
-  BILLING_ORIGIN: ${MCP_ORIGIN:-http://localhost:8080}
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
 x-runtime: &runtime
   env_file: ${PSCORE_ENV_FILE:-.env}
   environment: *settings

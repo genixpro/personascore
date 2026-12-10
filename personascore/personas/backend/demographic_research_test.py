@@ -14,7 +14,7 @@ from personascore.ontology.backend.demographics import (
     DemographicObservation,
     scorecard_demographics,
 )
-from personascore.ontology.backend.enums import ResearchSection
+from personascore.ontology.backend.enums import ResearchModule
 from personascore.personas.backend.demographic_research import (
     Candidate,
     candidates,
@@ -120,7 +120,7 @@ async def test_write_up_accepts_attributed_data_and_drops_unverified_and_legacy_
     result = await write_up(
         read_answer(lines_of(output)),
         [response],
-        sections=[ResearchSection.role, ResearchSection.demographics],
+        research_modules=[ResearchModule.role, ResearchModule.demographics],
         read_evidence=read,
     )
     assert called == [PAGE]

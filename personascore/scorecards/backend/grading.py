@@ -27,7 +27,7 @@ from personascore.general.backend.llm.judges import JudgeConfiguration, JudgeMod
 from personascore.general.backend.llm.ledger import CallInfo, batch_row_id
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
 from personascore.general.backend.store.evaluations import CriterionResult
-from personascore.general.backend.store.scorecards import CardContent, Scorecard
+from personascore.general.backend.store.scorecards import CardContent, ScorecardRevision
 from personascore.ontology.backend.measures import grading_agreement
 
 log = logging.getLogger(__name__)
@@ -110,9 +110,7 @@ def weighted_total(card: CardContent, grade: Grade) -> float:
 
 def prompt_for(card: CardContent) -> str:
     """Send the standalone rubric. Code applies the weights after grading."""
-    criteria = [
-        {"id": c.id, "question": c.question, "anchors": {str(a.score): a.text for a in c.anchors}} for c in card.criteria
-    ]
+    criteria = [{"id": c.id, "title": c.title, "anchors": {str(a.score): a.text for a in c.anchors}} for c in card.criteria]
     # A display-name change must not steer a calibrated grade. A fixed template's criteria completely define it.
     about = f"\n\nWhat the scorecard is for:\n{json.dumps(card.description)}" if card.description else ""
     prefix = "Scorecard: " + json.dumps(card.name)
@@ -141,7 +139,7 @@ def summarise(card: CardContent, grades: list[Grade]) -> tuple[list[CriterionRes
         results.append(
             CriterionResult(
                 criterion_id=c.id,
-                question=c.question,
+                criterion_title=c.title,
                 weight=c.weight,
                 agreement=grading_agreement(scores),
                 score=round(mean, 1),
@@ -193,7 +191,7 @@ async def _grade_once(
         chosen_agent, content = agent, [document, CachePoint(), prompt]
     else:
         chosen_agent, content = agent, [prompt, document]
-    purpose = f"grade {card.id}" if isinstance(card, Scorecard) else "grade local rubric"
+    purpose = f"grade {card.id}" if isinstance(card, ScorecardRevision) else "grade local rubric"
     try:
         result = await llm.run(
             chosen_agent,
@@ -323,7 +321,7 @@ async def _panel(
     batched: bool,
 ) -> tuple[list[CriterionResult], list[float]]:
     """Fill every configured slot. A rejected slot can only be replaced by the same judge."""
-    card_id = card.id if isinstance(card, Scorecard) else "local"
+    card_id = card.id if isinstance(card, ScorecardRevision) else "local"
 
     async def group_sample(selected: Settings, slot: int, index: int, group: CardContent) -> Grade:
         model = selected.model_analysis

@@ -29,12 +29,12 @@ from personascore.personas.backend.research import ResearchRefusedError
 from personascore.scorecards.backend.runs import RunRefusedError
 
 if TYPE_CHECKING:
-    from personascore.general.backend.terminal_workspace import Workspace
+    from personascore.general.backend.terminal_workspace import PortableWorkspace
     from personascore.ontology.backend.scope import ProjectScope
 
 
 Directory = Annotated[
-    Path | None, typer.Option("--workspace", help="Portable workspace directory. Defaults to installation data.")
+    Path | None, typer.Option("--workspace-dir", help="Portable workspace directory. Defaults to installation data.")
 ]
 ProjectId = Annotated[str, typer.Option("--project", help="Project ID within the selected workspace.")]
 
@@ -86,7 +86,7 @@ def run_foreground[T](action: Coroutine[object, object, T]) -> T:
         raise typer.Exit(130) from None
 
 
-async def read_project(ws: Workspace | InstalledProject, project_id: str) -> Project:
+async def read_project(ws: PortableWorkspace | InstalledProject, project_id: str) -> Project:
     """Load a workspace project as the shared engine's project model."""
     if isinstance(ws, InstalledProject):
         return ws.project
@@ -96,7 +96,7 @@ async def read_project(ws: Workspace | InstalledProject, project_id: str) -> Pro
         raise ValueError(f"Project {project_id} was not found.")
     return Project(
         id=saved.id,
-        org_id=scope.org_id,
+        workspace_id=scope.workspace_id,
         name=saved.name,
         product=saved.product,
         created_by="local",
@@ -106,16 +106,20 @@ async def read_project(ws: Workspace | InstalledProject, project_id: str) -> Pro
 
 def scope_fields(scope: ProjectScope) -> dict[str, str]:
     """Copy the immutable scope into the fields of a new document."""
-    return {"org_id": scope.org_id, "project_id": scope.project_id}
+    return {"workspace_id": scope.workspace_id, "project_id": scope.project_id}
 
 
-def foreground_llm(workspace: Workspace | InstalledProject | None, scope: ProjectScope) -> LlmRun:
+def foreground_llm(workspace: PortableWorkspace | InstalledProject | None, scope: ProjectScope) -> LlmRun:
     """Attach the workspace usage ledger when the operation has persistent state."""
-    return LlmRun(org_id=scope.org_id, project_id=scope.project_id, record_call=workspace.record_call if workspace else None)
+    return LlmRun(
+        workspace_id=scope.workspace_id,
+        project_id=scope.project_id,
+        record_call=workspace.record_call if workspace else None,
+    )
 
 
 async def read_record[M: ProjectDocument](
-    ws: Workspace | InstalledProject, scope: ProjectScope, collection: str, model: type[M], key: str
+    ws: PortableWorkspace | InstalledProject, scope: ProjectScope, collection: str, model: type[M], key: str
 ) -> M:
     """Resolve one record in the selected project, with a readable error for missing IDs."""
     record = await ws.records(collection, model).get(scope, key)
@@ -124,8 +128,12 @@ async def read_record[M: ProjectDocument](
     return record
 
 
-def portable_project(brief: Path) -> Project:
+def portable_project(product_file: Path) -> Project:
     """Make the scoped project input for a one-off command without writing any workspace files."""
     return Project(
-        id="proj_local", org_id="org_local", name="Local product", created_by="local", product=read_model(brief, Product)
+        id="proj_local",
+        workspace_id="workspace_local",
+        name="Local product",
+        created_by="local",
+        product=read_model(product_file, Product),
     )

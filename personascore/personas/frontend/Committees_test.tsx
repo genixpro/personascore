@@ -21,8 +21,8 @@ import { personasScreens } from "./screens";
 
 const PERSONAS = { "GET /api/projects/proj_1/personas": () => json([HEAD, CFO]) };
 const COMMITTEES = "/api/projects/proj_1/committees";
-const HEAD = persona({ id: "per_1", name: "Head of Product", weight: 2, character: null });
-const CFO = persona({ id: "per_2", name: "CFO", weight: 1, character: null });
+const HEAD = persona({ id: "per_1", name: "Head of Product", default_committee_weight: 2, character: null });
+const CFO = persona({ id: "per_2", name: "CFO", default_committee_weight: 1, character: null });
 
 function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
   return {
@@ -39,7 +39,7 @@ function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
         name: "CFO",
         persona_color: "teal",
         character: null,
-        weight: 4,
+        authoring_weight: 4,
       },
     ],
     created_at: "2026-03-07T09:00:00Z",
@@ -57,7 +57,7 @@ describe("the committees on the Personas screen", () => {
     expect(within(list).getByRole("link", { name: "Procurement" }).getAttribute("href")).toBe(
       "/p/proj_1/personas/committees/com_1",
     );
-    expect(within(list).getByText("Weight 4")).toBeTruthy();
+    expect(within(list).getByText("Authoring weight 4")).toBeTruthy();
     // A new committee starts where a new persona does: the wizard's first step asks which (NewPersonaWizard.tsx).
     expect(within(list).getByRole("link", { name: "Add persona or committee" }).getAttribute("href")).toBe(
       "/p/proj_1/personas/new",
@@ -117,7 +117,7 @@ describe("CommitteeScreen", () => {
     // The CFO counts for more in this group than its own weight of 1.
     // Each chosen member's weight sits beside its name in the chosen list.
     const chosen = screen.getByRole("list", { name: "Chosen members" });
-    await user.click(within(chosen).getByRole("button", { name: /Weight of CFO$/ }));
+    await user.click(within(chosen).getByRole("button", { name: /Authoring weight of CFO$/ }));
     await user.click(await screen.findByRole("option", { name: /^4/ }));
     await user.click(screen.getByRole("button", { name: "Create committee" }));
     await waitFor(() => expect(api.sent("POST", COMMITTEES)).toHaveLength(1));
@@ -126,8 +126,8 @@ describe("CommitteeScreen", () => {
       description: "",
       // In the order chosen, each at the weight shown: the CFO's changed, the Head of Product's own.
       members: [
-        { persona_id: "per_2", weight: 4 },
-        { persona_id: "per_1", weight: 2 },
+        { persona_id: "per_2", authoring_weight: 4 },
+        { persona_id: "per_1", authoring_weight: 2 },
       ],
     });
     await waitFor(() => expect(address()).toBe("/p/proj_1/personas"));
@@ -154,8 +154,8 @@ describe("CommitteeScreen", () => {
     expect(api.sent("PATCH", `${COMMITTEES}/com_1`)[0].body).toMatchObject({
       // The member already seated keeps its place and weight; the one added follows it.
       members: [
-        { persona_id: "per_2", weight: 4 },
-        { persona_id: "per_1", weight: 2 },
+        { persona_id: "per_2", authoring_weight: 4 },
+        { persona_id: "per_1", authoring_weight: 2 },
       ],
     });
   });
@@ -190,7 +190,7 @@ describe("CommitteeScreen", () => {
           name: "Old listing",
           persona_color: null,
           character: null,
-          weight: 2,
+          authoring_weight: 2,
         },
       ],
     });
@@ -254,7 +254,7 @@ it("saves a shared member by reference without importing it", async () => {
   await user.click(await screen.findByRole("checkbox", { name: "Purchasing agent" }));
   await user.click(screen.getByRole("button", { name: "Create committee" }));
   expect(api.sent("POST", COMMITTEES)[0]?.body).toMatchObject({
-    members: [{ persona_ref: { kind: "shared", listing_id: "listing_buyer" }, weight: 2 }],
+    members: [{ persona_ref: { kind: "shared", listing_id: "listing_buyer" }, authoring_weight: 2 }],
   });
   expect(api.calls.some((call) => call.path.includes("/import/"))).toBe(false);
 });

@@ -1,11 +1,8 @@
 # pyright: strict
 """The customer API reference and the shared job and quote endpoints."""
 
-from math import ceil
-from typing import Literal
-
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from personascore.general.backend.api.public_contract import (
     ERROR_RESPONSES,
@@ -13,45 +10,26 @@ from personascore.general.backend.api.public_contract import (
     RetryId,
     once,
     require,
-    resolve_scorecard_ids,
+    resolve_scorecard_revision_ids,
 )
 from personascore.general.backend.api.schemas import JobOut, job_out
 from personascore.general.backend.billing import routes as billing
-from personascore.general.backend.billing.routes import quote
+from personascore.general.backend.billing.routes import PersonaResearchPricingTarget, QuoteOut, quote
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import target
 from personascore.general.backend.store.score_runs import MAX_RUN_CARDS
-from personascore.general.backend.store.wallet import Tier
 from personascore.general.backend.tenancy.api_keys import key_project
 from personascore.general.backend.tenancy.auth import get_store
-from personascore.ontology.backend.ids import OrgId
 from personascore.ontology.backend.sids import ScorecardRevisionSid, SidKind
 
 
-class QuoteOut(BaseModel):
-    """Legacy whole-score limits and the exact fractional terms for this reservation."""
+class PublicQuoteRequest(billing.QuoteRequest):
+    """Price a selected target using Persona Score public identifiers."""
 
-    id: str = Field(description="Single-use quote id.")
-    maximum: int = Field(description="Whole-score upper bound. Use maximum_milliscores for the exact charge.")
-    maximum_milliscores: int | None = Field(default=None, description="Exact maximum in thousandths of a score.")
-    standard_scores: int | None = Field(description="Standard total for these cards, or null for research.")
-    premium_scores: int | None = Field(description="Premium total for these cards, or null for research.")
-    shortfall: int = Field(description="Additional whole scores sufficient to start.")
-    shortfall_milliscores: int | None = Field(default=None, description="Exact shortfall in thousandths of a score.")
-    org_id: OrgId = Field(description="Workspace that owns the balance.")
-
-
-class QuoteRequest(BaseModel):
-    """Selected action and target; prices always come from the server."""
-
-    action: Literal["score", "research"] = Field(description="Operation being priced.")
-    subject: str | None = Field(default=None, max_length=2000, description="URL or persona id.")
-    judge_id: str | None = Field(default=None, description="Saved workspace Judge. Omit for the default.")
-    tier: Tier = Field(default="standard", description="Grading tier.")
-    scorecard_ids: list[ScorecardRevisionSid] = Field(
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         default_factory=list, max_length=MAX_RUN_CARDS, description="Scorecard revisions to quote."
     )
 
@@ -73,7 +51,7 @@ async def get_job(job_id: str, project: Project = Depends(key_project), store: S
 @router.post("/quotes", operation_id="create_quote", status_code=201)
 async def create_quote(
     *,
-    body: QuoteRequest,
+    body: PublicQuoteRequest,
     request: Request,
     request_id: RetryId,
     project: Project = Depends(key_project),
@@ -82,28 +60,20 @@ async def create_quote(
     settings: Settings = Depends(get_settings),
 ) -> QuoteOut:
     """Quote research or scoring in a billing-enabled workspace. Requires run permission."""
-    if body.action == "research" and body.subject:
-        subject = await target(store, project.scope, SidKind.persona, body.subject)
-        if subject is None:
+    pricing_target = body.pricing_target
+    if isinstance(pricing_target, PersonaResearchPricingTarget) and pricing_target.persona_id:
+        persona_id = await target(store, project.scope, SidKind.persona, pricing_target.persona_id)
+        if persona_id is None:
             raise HTTPException(404, "Persona not found.")
-        body = body.model_copy(update={"subject": subject})
-    values = body.model_dump(exclude={"scorecard_ids"})
-    internal = await resolve_scorecard_ids(store, project.scope, body.scorecard_ids) if body.action == "score" else []
-    request_body = billing.QuoteRequest(**values, scorecard_ids=internal)
+        pricing_target = pricing_target.model_copy(update={"persona_id": persona_id})
+    # Resolve the pinned revisions before handing the scoped request to billing.
+    internal = await resolve_scorecard_revision_ids(store, project.scope, body.scorecard_revision_ids)
+    request_body = billing.QuoteRequest(
+        pricing_target=pricing_target, scorecard_revision_ids=internal, judge_id=body.judge_id
+    )
 
-    # Older v1 clients approve whole-score ceilings. Fractional clients use the exact amounts.
     async def price() -> QuoteOut:
-        terms = await quote(request_body, project, settings, store)
-        return QuoteOut(
-            id=terms.id,
-            org_id=terms.org_id,
-            maximum=ceil(terms.maximum),
-            shortfall=ceil(terms.shortfall),
-            standard_scores=terms.standard_scores,
-            premium_scores=terms.premium_scores,
-            maximum_milliscores=round(terms.maximum * 1000),
-            shortfall_milliscores=round(terms.shortfall * 1000),
-        )
+        return await quote(request_body, project, settings, store)
 
     return await once(
         store,

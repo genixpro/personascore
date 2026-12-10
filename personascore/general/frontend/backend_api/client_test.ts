@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("api requests", () => {
   it("signs every request in with the current ID token", async () => {
-    const fetchMock = answer(() => json({ uid: "u1", email: null, name: null, orgs: [] }));
+    const fetchMock = answer(() => json({ user_id: "u1", email: null, name: null, workspaces: [] }));
     await api.me();
     expect(fetchMock.mock.calls[0][0], "requests go to the API under /api").toBe("/api/me");
     expect(headersOf(fetchMock).Authorization, "the token from the auth layer is sent").toBe("Bearer tok-1");
@@ -42,15 +42,15 @@ describe("api requests", () => {
     let tokens = 0;
     configureAuth(() => Promise.resolve(`tok-${++tokens}`));
     const fetchMock = answer(() => json([]));
-    await api.projects("org_1");
-    await api.projects("org_1");
+    await api.projects("workspace_1");
+    await api.projects("workspace_1");
     expect(headersOf(fetchMock, 1).Authorization, "the second request carries the second token").toBe("Bearer tok-2");
   });
 
   it("sends no Authorization header while there is no token, as in dev mode", async () => {
     configureAuth(() => Promise.resolve(null));
     const fetchMock = answer(() => json([]));
-    await api.projects("org_1");
+    await api.projects("workspace_1");
     expect(headersOf(fetchMock).Authorization, "no token, no header").toBeUndefined();
     expect(await authHeaders(), "the event stream's headers are unsigned too").toEqual({});
   });
@@ -62,30 +62,33 @@ describe("api requests", () => {
     expect(headersOf(fetchMock).Authorization, "/config is anonymous").toBeUndefined();
   });
 
-  it("creates a project by posting its JSON body to the organisation", async () => {
+  it("creates a project by posting its JSON body to the workspace", async () => {
     const fetchMock = answer(() => json({ id: "proj_1" }, 201));
-    const created = await api.createProject("org_1", { name: "N", product_url: null, brief: "B" });
+    const created = await api.createProject("workspace_1", { name: "N", product: { url: null, description: "B" } });
     const init = fetchMock.mock.calls[0][1];
-    expect(fetchMock.mock.calls[0][0], "the organisation's projects route").toBe("/api/orgs/org_1/projects");
+    expect(fetchMock.mock.calls[0][0], "the workspace's projects route").toBe("/api/workspaces/workspace_1/projects");
     expect(init.method, "creating is a POST").toBe("POST");
     expect(headersOf(fetchMock)["Content-Type"], "the body is declared as JSON").toBe("application/json");
     expect(JSON.parse(init.body as string), "the body is the project as given").toEqual({
       name: "N",
-      product_url: null,
-      brief: "B",
+      product: { url: null, description: "B" },
     });
     expect(created.id, "the 201 answer's body is the new project").toBe("proj_1");
   });
 
   it("escapes ids in paths, so an odd id cannot change which route is called", async () => {
     const fetchMock = answer(() => json([]));
-    await api.projects("org/1");
+    await api.projects("workspace/1");
     await api.project("proj?x");
     await api.scoreRun("proj/1", "run?x");
     expect(
       fetchMock.mock.calls.map(([url]) => url),
       "each id stays one path segment",
-    ).toEqual(["/api/orgs/org%2F1/projects", "/api/projects/proj%3Fx", "/api/projects/proj%2F1/score-runs/run%3Fx"]);
+    ).toEqual([
+      "/api/workspaces/workspace%2F1/projects",
+      "/api/projects/proj%3Fx",
+      "/api/projects/proj%2F1/score-runs/run%3Fx",
+    ]);
   });
 
   it("asks for a project's personas and scoring runs under the project's own address", async () => {
@@ -105,20 +108,29 @@ describe("api requests", () => {
 
   it("asks for one scorecard's runs with the card's id as an escaped query", async () => {
     const fetchMock = answer(() => json([]));
-    await api.scorecardRuns("proj_1", "card&1");
+    await api.scorecardRuns("proj_1", "scl&1");
     expect(
       fetchMock.mock.calls.map(([url]) => url),
       "the card is a query value, not a path",
-    ).toEqual(["/api/projects/proj_1/score-runs?scorecard=card%261"]);
+    ).toEqual(["/api/projects/proj_1/score-runs?scorecard_id=scl%261"]);
   });
 
   it("posts a new scoring run as JSON to the project", async () => {
     const fetchMock = answer(() => json({ id: "made_1" }, 201));
-    await api.createScoreRun("proj_1", { url: null, scorecard_ids: ["card_1"] });
+    await api.createScoreRun("proj_1", {
+      scoring_input: { kind: "web", url: null },
+      scorecard_revision_ids: ["card_1"],
+    });
     expect(
       fetchMock.mock.calls.map(([url, init]) => [init.method, url, JSON.parse(init.body as string)]),
       "the body is sent as given; a null address means the project's own website",
-    ).toEqual([["POST", "/api/projects/proj_1/score-runs", { url: null, scorecard_ids: ["card_1"] }]]);
+    ).toEqual([
+      [
+        "POST",
+        "/api/projects/proj_1/score-runs",
+        { scoring_input: { kind: "web", url: null }, scorecard_revision_ids: ["card_1"] },
+      ],
+    ]);
   });
 
   it("removes a persona with a DELETE and resolves on the empty 204 answer", async () => {
@@ -134,7 +146,7 @@ describe("api requests", () => {
 
   it("saves, edits and removes a committee under the project's own address", async () => {
     const fetchMock = answer(() => json({}, 200));
-    const members = [{ persona_id: "per_1", weight: 3 }];
+    const members = [{ persona_id: "per_1", authoring_weight: 3 }];
     await api.createCommittee("proj_1", { name: "Procurement", members });
     await api.updateCommittee("proj_1", "com_2", { name: "Finance" });
     await api.deleteCommittee("proj_1", "com_1");
@@ -184,8 +196,10 @@ describe("api requests", () => {
     const fetchMock = answer(
       () => new Response(new Blob(["%PDF-1.7"]), { status: 200, headers: { "Content-Type": "application/pdf" } }),
     );
-    const pdf = await api.capturePdf("proj_1", "cap_1");
-    expect(fetchMock.mock.calls[0][0], "the capture's PDF route").toBe("/api/projects/proj_1/captures/cap_1/pdf");
+    const pdf = await api.scoringEvidencePdf("proj_1", "evd_1");
+    expect(fetchMock.mock.calls[0][0], "the capture's PDF route").toBe(
+      "/api/projects/proj_1/scoring-evidence/evd_1/pdf",
+    );
     expect(headersOf(fetchMock).Authorization, "the token is sent with the request").toBe("Bearer tok-1");
     expect(headersOf(fetchMock).Accept, "a PDF is asked for, with JSON allowed for a refusal").toBe(
       "application/pdf, application/json",
@@ -209,7 +223,7 @@ describe("query keys", () => {
       "run_1",
     ]);
     expect(
-      keys.scorecardRuns("proj_1", "card_1").slice(0, keys.scoreRuns("proj_1").length),
+      keys.scorecardRuns("proj_1", "scl_1").slice(0, keys.scoreRuns("proj_1").length),
       "a card's history goes stale with the project's runs",
     ).toEqual([...keys.scoreRuns("proj_1")]);
   });
@@ -218,7 +232,7 @@ describe("query keys", () => {
 describe("api errors", () => {
   it("throws an ApiError with the server's own detail on a 4xx", async () => {
     answer(() => json({ detail: "Name the project." }, 422));
-    const failure = await api.createProject("org_1", { name: "" }).catch((e: unknown) => e);
+    const failure = await api.createProject("workspace_1", { name: "" }).catch((e: unknown) => e);
     expect(failure, "a failed answer is an ApiError, not a plain Error").toBeInstanceOf(ApiError);
     expect(failure, "the status and the server's sentence are kept").toMatchObject({
       status: 422,
@@ -233,7 +247,7 @@ describe("api errors", () => {
       "a failed DELETE carries the server's reason",
     ).rejects.toMatchObject({ status: 404, detail: "That persona was not found." });
     answer(() => json({ detail: "That capture was not found." }, 404));
-    await expect(api.capturePdf("proj_1", "gone"), "a failed file request does too").rejects.toMatchObject({
+    await expect(api.scoringEvidencePdf("proj_1", "gone"), "a failed file request does too").rejects.toMatchObject({
       status: 404,
       detail: "That capture was not found.",
     });

@@ -3,7 +3,7 @@ import { LastScore } from "@/general/frontend/ui/screen/ScoreReading";
 import { referenceId } from "@/personas/frontend/PersonaOptions";
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
-import type { ScorecardSource, SourcePersonaOut } from "@/general/frontend/backend_api/types";
+import type { ScorecardAuthoringSource, SourcePersonaOut } from "@/general/frontend/backend_api/types";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { PersonaChip } from "@/general/frontend/ui/display/Chips";
 import { formatDate, plural } from "@/general/frontend/ui/display/format";
@@ -59,9 +59,9 @@ export function ScorecardsTab({ project, persona }: { project: string; persona: 
       <Panel padding="none">
         <Rows as="ul" data-scorecards="">
           {query.data.map((card) => (
-            <li key={card.id}>
+            <li key={card.scorecard_revision_id}>
               <Stack gap="2xs">
-                <Link href={scorecardPageHref(project, card.id)}>
+                <Link href={scorecardPageHref(project, card.scorecard_revision_id)}>
                   <Text weight="semibold">{card.name}</Text>
                 </Link>
                 {card.last_score && <LastScore project={project} card={card} />}
@@ -78,7 +78,7 @@ export function ScorecardsTab({ project, persona }: { project: string; persona: 
                   <Sources {...card} />
                 </Inline>
                 <Text tone="muted" size="sm">
-                  {`Version ${card.version} · ${plural(card.criteria_count, "criterion", "criteria")} · Updated ${formatDate(card.created_at)}`}
+                  {`Version ${card.revision_number} · ${plural(card.criteria_count, "criterion", "criteria")} · Updated ${formatDate(card.created_at)}`}
                 </Text>
               </Stack>
             </li>
@@ -91,11 +91,11 @@ export function ScorecardsTab({ project, persona }: { project: string; persona: 
 
 /** Display the card’s authoring source using names and persona chips. */
 function Sources({
-  source,
+  authoring_source: source,
   source_personas,
   committee_name,
 }: {
-  source: ScorecardSource;
+  authoring_source: ScorecardAuthoringSource;
   source_personas: SourcePersonaOut[];
   committee_name: string | null;
 }) {

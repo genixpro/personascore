@@ -7,11 +7,11 @@ from personascore.general.backend.api import app as app_module
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.tenancy.auth import get_store
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_password_reset_revokes_existing_browser_access(store, monkeypatch):
-    settings = Settings.model_validate({"auth_mode": "local", "auth_dev_user": "old-dev"})
+    settings = Settings.model_validate({"auth_mode": "password", "auth_dev_user": "old-dev"})
     monkeypatch.setattr(app_module, "get_settings", lambda: settings)
     app = app_module.create_app()
     app.dependency_overrides[get_store] = lambda: store
@@ -28,7 +28,7 @@ async def test_password_reset_revokes_existing_browser_access(store, monkeypatch
         assert "HttpOnly" in login.headers["set-cookie"]
         me = await client.get("/api/me")
         assert me.status_code == 200
-        uid = me.json()["uid"]
+        uid = me.json()["user_id"]
         await set_password(store, "user@example.com", "second example passphrase", reset=True)
         assert (await client.get("/api/me")).status_code == 401
         assert (
@@ -37,7 +37,7 @@ async def test_password_reset_revokes_existing_browser_access(store, monkeypatch
         assert (
             await client.post("/api/auth/login", json={"email": "user@example.com", "password": "second example passphrase"})
         ).status_code == 204
-        assert (await client.get("/api/me")).json()["uid"] == uid
+        assert (await client.get("/api/me")).json()["user_id"] == uid
         assert (await client.post("/api/auth/logout", headers={"Origin": "https://other.test"})).status_code == 403
         assert (await client.post("/api/auth/logout")).status_code == 204
         assert (await client.get("/api/me")).status_code == 401
@@ -55,7 +55,7 @@ async def test_oidc_redirect_uses_registered_origin_nonce_and_pkce(monkeypatch):
     settings = Settings.model_validate(
         {
             "auth_mode": "oidc",
-            "mcp_origin": "https://team.test",
+            "public_origin": "https://team.test",
             "oidc_issuer": "https://id.example",
             "oidc_client_id": "app",
             "oidc_session_key": "a" * 40,
@@ -80,7 +80,7 @@ async def test_oidc_callback_keeps_equal_email_addresses_distinct(store, monkeyp
         oidc_issuer="https://id.example",
         oidc_client_id="team",
         oidc_session_key="a" * 40,
-        mcp_origin="https://team.test",
+        public_origin="https://team.test",
     )
     monkeypatch.setattr(app_module, "get_settings", lambda: settings)
     app = app_module.create_app()
@@ -98,17 +98,17 @@ async def test_oidc_callback_keeps_equal_email_addresses_distinct(store, monkeyp
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://team.test") as client:
         assert (await client.get("/api/auth/oidc/callback")).status_code == 303
-        first = (await client.get("/api/me")).json()["uid"]
+        first = (await client.get("/api/me")).json()["user_id"]
         assert (await client.get("/api/auth/oidc/callback")).status_code == 303
-        assert (await client.get("/api/me")).json()["uid"] != first
+        assert (await client.get("/api/me")).json()["user_id"] != first
         assert (await client.get("/api/auth/oidc/callback")).status_code == 401
 
 
 async def test_disabled_auth_refuses_untrusted_hosts_without_private_opt_in(monkeypatch):
     from personascore.general.backend.api.routes_test import _get
 
-    assert (await _get(monkeypatch, "/api/config", Settings(auth_mode="disabled"))).status_code == 403
-    trusted = Settings(auth_mode="disabled", auth_allow_private_network=True)
+    assert (await _get(monkeypatch, "/api/config", Settings(auth_mode="shared_identity"))).status_code == 403
+    trusted = Settings(auth_mode="shared_identity", auth_allow_private_network=True)
     assert (await _get(monkeypatch, "/api/config", trusted)).json()["auth_dev_user"] == "dev@example.com"
 
 

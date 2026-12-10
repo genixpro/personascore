@@ -38,7 +38,9 @@ async def config(request: Request, response: Response, settings: Settings = Depe
         auth_mode=settings.selected_auth_mode,
         billing_mode=settings.billing_mode,
         features={name: issue is None for name, issue in feature_issues(settings).items()},
-        document_scoring=bool(settings.document_origin or (settings.env == "local" and settings.local_document_port)),
+        document_scoring=bool(
+            settings.document_origin or (settings.runtime_environment == "local" and settings.local_document_port)
+        ),
         agent_session=agent_session,
         firebase=FirebaseConfig(
             api_key=settings.firebase_api_key,

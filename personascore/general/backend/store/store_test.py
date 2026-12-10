@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from pymongo.errors import ServerSelectionTimeoutError
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_startup_finishes_indexing_after_the_primary_returns(store, monkeypatch):

@@ -7,16 +7,18 @@ import { fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { workspaceScreens } from "./screens";
 
-const path = "/api/orgs/org_1/judges";
+const path = "/api/workspaces/workspace_1/judges";
 const config = { models: [{ model: "model-a", effort: "medium", repeats: 3 }], criteria_per_call: 1 };
-const standard = { id: "standard", name: "Standard", scores: 1, config };
+const standard = { id: "standard", name: "Standard", credits_per_scorecard: "1", config };
 
 it("lets an owner preview, save, edit and archive a workspace Judge", async () => {
   let saved = false;
   const api = fakeApi({
     ["GET " + path]: () =>
       json({
-        judges: saved ? [standard, { ...standard, id: "judge_a", name: "Quick", scores: 0.375 }] : [standard],
+        judges: saved
+          ? [standard, { ...standard, id: "judge_a", name: "Quick", credits_per_scorecard: "0.375" }]
+          : [standard],
         models: { "model-a": ["medium", "high"] },
         owner: true,
         version: "repository",
@@ -31,14 +33,14 @@ it("lets an owner preview, save, edit and archive a workspace Judge", async () =
       return json({ id: "judge_a" });
     },
   });
-  const { user } = await renderScreens(workspaceScreens, "/o/org_1/judges");
+  const { user } = await renderScreens(workspaceScreens, "/w/workspace_1/judges");
   await user.click(await screen.findByRole("button", { name: "Create Judge" }));
   await user.type(screen.getByRole("textbox", { name: "Judge name" }), "Quick");
   await user.click(screen.getByRole("button", { name: "Add model" }));
   await user.click(screen.getByRole("button", { name: "Remove model 1" }));
   await user.click(screen.getByRole("button", { name: /Reasoning/ }));
   await user.click(await screen.findByRole("option", { name: "high" }));
-  expect(await screen.findByText("0.375 scores per completed card")).toBeTruthy();
+  expect(await screen.findByText("0.375 credits per completed card")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save Judge" }));
   await user.click(await screen.findByRole("button", { name: "Edit Quick" }));
   await user.clear(screen.getByRole("textbox", { name: "Judge name" }));

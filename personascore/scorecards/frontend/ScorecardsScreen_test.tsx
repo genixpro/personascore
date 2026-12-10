@@ -23,15 +23,15 @@ const RUNS = "GET /api/projects/proj_1/score-runs";
 const twoCards = () => [
   cardListing({ description: "How a first-time visitor reads the pricing page." }),
   cardListing({
-    id: "card_2",
-    lineage: "scl_2",
+    scorecard_revision_id: "card_2",
+    scorecard_id: "scl_2",
     name: "Buying committee",
-    source: { kind: "personas", persona_ids: ["per_1", "per_2"] },
+    authoring_source: { kind: "personas", persona_ids: ["per_1", "per_2"] },
     source_personas: [
       { persona_ref: null, persona_id: "per_1", name: "Founder", color: "coral", character: null },
       { persona_ref: null, persona_id: "per_2", name: "Finance lead", color: "teal", character: null },
     ],
-    version: 2,
+    revision_number: 2,
     criteria_count: 1,
   }),
 ];
@@ -42,9 +42,9 @@ function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
     "GET /api/projects/proj_1": () =>
       json({
         id: "proj_1",
-        org_id: "org_1",
+        workspace_id: "workspace_1",
         name: "Acme Analytics",
-        product: { url: "https://acme.example", brief: "", category: "", alternatives: [] },
+        product: { url: "https://acme.example", description: "", category: "", alternatives: [] },
         created_by: "u1",
         created_at: "2026-03-05T10:00:00Z",
       }),
@@ -70,7 +70,7 @@ describe("ScorecardsScreen", () => {
     expect(card.querySelector(".scorecard-avatar"), "the artwork sits inside the card link").toBeTruthy();
     expect(within(grid).getAllByRole("link"), "the add item, then a single destination per card").toHaveLength(3);
     expect(within(grid).queryByText("How a first-time visitor reads the pricing page.")).toBeNull();
-    expect(within(grid).queryByText("1 criterion · version 2")).toBeNull();
+    expect(within(grid).queryByText("1 criterion · revision 2")).toBeNull();
     expect(within(grid).queryByText("Finance lead")).toBeNull();
     await waitFor(() =>
       expect(document.title, "the browser tab names the screen and the project").toBe(
@@ -127,10 +127,20 @@ describe("ScorecardsScreen", () => {
   it("asks once for the avatar of each card that has none and none under way, and for no other", async () => {
     const drawing = (id: string) => `POST /api/projects/proj_1/scorecards/${id}/avatar`;
     const cards = [
-      cardListing({ id: "card_drawn", lineage: "scl_a", name: "Drawn", avatar: AVATAR }),
-      cardListing({ id: "card_new", lineage: "scl_b", name: "Never asked" }),
-      cardListing({ id: "card_busy", lineage: "scl_c", name: "Under way", avatar_job: job({ state: "running" }) }),
-      cardListing({ id: "card_failed", lineage: "scl_d", name: "Failed", avatar_job: job({ state: "failed" }) }),
+      cardListing({ scorecard_revision_id: "card_drawn", scorecard_id: "scl_a", name: "Drawn", avatar: AVATAR }),
+      cardListing({ scorecard_revision_id: "card_new", scorecard_id: "scl_b", name: "Never asked" }),
+      cardListing({
+        scorecard_revision_id: "card_busy",
+        scorecard_id: "scl_c",
+        name: "Under way",
+        avatar_job: job({ state: "running" }),
+      }),
+      cardListing({
+        scorecard_revision_id: "card_failed",
+        scorecard_id: "scl_d",
+        name: "Failed",
+        avatar_job: job({ state: "failed" }),
+      }),
     ];
     const api = fakeServer({
       [CARDS]: () => json(cards),
@@ -271,18 +281,18 @@ it("quotes and starts one panel with both selected revisions", async () => {
     [`POST ${root}/billing/quote`]: () =>
       json({
         id: "job_panel",
-        maximum: 4,
-        shortfall: 0,
-        org_id: "org_1",
-        standard_scores: 4,
-        premium_scores: 12,
+        maximum_credits: "4",
+        shortfall_credits: "0",
+        workspace_id: "workspace_1",
+        standard_credits: "4",
+        premium_credits: "12",
       }),
     [`POST ${root}/score-runs`]: () =>
       json(
         scoreRun({
           id: "run_panel",
-          scorecard_ids: ["card_2", "card_1"],
-          cards: [runCard({ card_id: "card_2" }), runCard()],
+          scorecard_revision_ids: ["card_2", "card_1"],
+          evaluation_summaries: [runCard({ scorecard_revision_id: "card_2" }), runCard()],
           job: job({ state: "queued" }),
         }),
         201,
@@ -299,28 +309,49 @@ it("quotes and starts one panel with both selected revisions", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Start scoring" }));
   await waitFor(() => expect(address()).toBe("/p/proj_1/scores/run_panel"));
-  expect(api.sent("POST", `${root}/billing/quote`).at(-1)?.body).toMatchObject({ scorecard_ids: ["card_2", "card_1"] });
+  expect(api.sent("POST", `${root}/billing/quote`).at(-1)?.body).toMatchObject({
+    scorecard_revision_ids: ["card_2", "card_1"],
+  });
   expect(api.sent("POST", `${root}/score-runs`).map((call) => call.body)).toEqual([
-    { url: "https://acme.example", tier: "standard", quote_id: "job_panel", scorecard_ids: ["card_2", "card_1"] },
+    {
+      scoring_input: { kind: "web", url: "https://acme.example" },
+      judge_id: "standard",
+      quote_id: "job_panel",
+      scorecard_revision_ids: ["card_2", "card_1"],
+    },
   ]);
 });
 
 it("keeps the current source and Judge for panel checkout after changing a restored draft", async () => {
-  const id = "cap_1234567890abcdef";
+  const id = "doc_1234567890abcdef";
   const selection = "panel=1&card=card_2&card=card_1";
   const pricing = "/api/projects/proj_1/billing/quote";
   fakeServer({
     [`GET /api/projects/proj_1/documents/${id}`]: () =>
-      json({ id, filename: "Pricing.docx", pages: 1, state: "ready" }),
+      json({
+        document_id: id,
+        evidence_id: "evd_1234567890abcdef",
+        filename: "Pricing.docx",
+        page_count: 1,
+        state: "ready",
+        detail: null,
+      }),
     "GET /api/projects/proj_1/judges": () =>
       json({
         judges: [
-          { id: "standard", name: "Standard", scores: 1 },
-          { id: "judge_quick", name: "Quick", scores: 0.375 },
+          { id: "standard", name: "Standard", credits_per_scorecard: "1" },
+          { id: "judge_quick", name: "Quick", credits_per_scorecard: "0.375" },
         ],
       }),
     [`POST ${pricing}`]: () =>
-      json({ id: "quote_1", maximum: 2, shortfall: 1, org_id: "org_1", standard_scores: 2, premium_scores: 6 }),
+      json({
+        id: "quote_1",
+        maximum_credits: "2",
+        shortfall_credits: "1",
+        workspace_id: "workspace_1",
+        standard_credits: "2",
+        premium_credits: "6",
+      }),
   });
   const { user } = await renderScreens(
     scorecardsScreens,
@@ -328,12 +359,12 @@ it("keeps the current source and Judge for panel checkout after changing a resto
   );
   expect(await screen.findByText("1 page ready")).toBeTruthy();
   await user.click(screen.getByRole("radio", { name: "Web page" }));
-  await user.click(await screen.findByRole("button", { name: /Quick · 0.375 scores per card/ }));
-  await user.click(await screen.findByRole("option", { name: /Standard · 1 score per card/ }));
-  const link = await screen.findByRole("link", { name: "Buy scores" });
+  await user.click(await screen.findByRole("button", { name: /Quick · 0.375 credits per card/ }));
+  await user.click(await screen.findByRole("option", { name: /Standard · 1 credit per card/ }));
+  const link = await screen.findByRole("link", { name: "Buy credits" });
   const cart = new URL(link.getAttribute("href")!, "https://app.example");
 
-  expect(cart.searchParams.get("return")).toBe(`${path}?${selection}&tier=standard&url=https%3A%2F%2Facme.example`);
+  expect(cart.searchParams.get("return")).toBe(`${path}?${selection}&judge=standard&url=https%3A%2F%2Facme.example`);
 });
 
 it("removes unselected cards and clears the draft selection when panel setup closes", async () => {

@@ -13,11 +13,11 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import JobKind, JobState
 from personascore.ontology.backend.ids import id_pattern
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import StoredId, now
 
 COLLECTION = "jobs"
@@ -31,14 +31,15 @@ class Job(ProjectDocument):
 
     id: Annotated[StoredId, id_pattern("job")] = Field(description="The job's id, stored as MongoDB's `_id`.")
     kind: JobKind = Field(description="What the job does.")
-    subject_id: str = Field(description="The id of the record the job works on, e.g. the scoring run.")
+    quote_id: str | None = Field(default=None, description="Billing quote accepted for this job.")
+    target_id: str = Field(description="The id of the record the job works on, e.g. the scoring run.")
     state: JobState = Field(default=JobState.queued, description="Where the job stands.")
     stage: str = Field(default="", description='What it is doing now, in words a user reads: "Capturing the page".')
     done: int = Field(default=0, ge=0, description="How many of the job's steps have finished.")
     total: int = Field(default=0, ge=0, description="How many steps the job has in all; 0 until that is known.")
     error: str | None = Field(default=None, description="Why the job failed, in plain language; None unless it did.")
     cost_usd: float = Field(default=0.0, ge=0, description="The estimated price of the model calls the job made so far.")
-    created_by: str = Field(description="The uid of the user who started it.")
+    created_by: str = Field(description="The ID of the user who started it.")
     batch_deadline: datetime | None = Field(default=None, description="Absolute deadline for a resumable provider batch.")
     started_at: datetime | None = Field(default=None, description="When work began (UTC); None while queued.")
     finished_at: datetime | None = Field(default=None, description="When it ended, done or failed (UTC).")
@@ -77,16 +78,16 @@ class JobRepository(ScopedRepository[Job]):
         """Load only progress records associated with this page of runs."""
         return {job.id: job for job in await self._find(scope, {"_id": {"$in": ids}})}
 
-    async def count_active(self, scope: ProjectScope, kind: JobKind, subject_id: str | None = None) -> int:
+    async def count_active(self, scope: ProjectScope, kind: JobKind, target_id: str | None = None) -> int:
         """How many jobs of this kind are queued or running in the project, for one subject if one is named."""
         where: dict[str, object] = {"kind": kind.value, "state": {"$in": [s.value for s in ACTIVE]}}
-        if subject_id is not None:
-            where["subject_id"] = subject_id
+        if target_id is not None:
+            where["target_id"] = target_id
         return await self._count(scope, where)
 
-    async def latest_for(self, scope: ProjectScope, kind: JobKind, subject_id: str) -> Job | None:
+    async def latest_for(self, scope: ProjectScope, kind: JobKind, target_id: str) -> Job | None:
         """The newest job of this kind on one subject, whatever its state; None if there has never been one."""
-        found = await self._find(scope, {"kind": kind.value, "subject_id": subject_id}, newest_first=True)
+        found = await self._find(scope, {"kind": kind.value, "target_id": target_id}, newest_first=True)
         return found[0] if found else None
 
     async def latest_by_subject(
@@ -94,17 +95,17 @@ class JobRepository(ScopedRepository[Job]):
     ) -> dict[str, Job]:
         """The newest job of this kind on each subject in the project, by subject id."""
         if subjects is not None:
-            return await self._latest_by(scope, "subject_id", subjects, {"kind": kind.value})
+            return await self._latest_by(scope, "target_id", subjects, {"kind": kind.value})
         latest: dict[str, Job] = {}
         # Oldest first, so a later job on the same subject replaces the earlier one.
         for job in await self._find(scope, {"kind": kind.value}):
-            latest[job.subject_id] = job
+            latest[job.target_id] = job
         return latest
 
-    async def count_since(self, scope: OrgScope, kind: JobKind, since: datetime) -> int:
-        """How many jobs of this kind the whole organization has started since `since`, for a daily cap.
+    async def count_since(self, scope: WorkspaceScope, kind: JobKind, since: datetime) -> int:
+        """How many jobs of this kind the whole workspace has started since `since`, for a daily cap.
 
-        The one read here that spans projects: the cap is the organization's, and the count reveals nothing of
+        The one read here that spans projects: the cap is the workspace's, and the count reveals nothing of
         any project's contents.
         """
         return await self._coll.count_documents({**scope.filter(), "kind": kind.value, "created_at": {"$gte": since}})

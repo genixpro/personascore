@@ -50,7 +50,7 @@ def committee_out(committee: Committee, roster: PersonaRoster) -> CommitteeOut:
                 character=persona.character if persona else None,
                 buying_role=persona.buying_role if persona else None,
                 available=persona is not None,
-                weight=member.weight,
+                authoring_weight=member.authoring_weight,
             )
         )
     return CommitteeOut(
@@ -85,7 +85,7 @@ async def post_committee(
 ) -> CommitteeOut:
     """Save a committee. 422 for a persona not in the project; 409 at the project's committee cap."""
     try:
-        committee = await add_committee(store, project.scope, user.uid, body)
+        committee = await add_committee(store, project.scope, user.user_id, body)
     except CommitteeRefusedError as e:
         raise HTTPException(422, str(e)) from e
     except CommitteeCapReachedError as e:
@@ -108,7 +108,7 @@ async def get_committee(
 async def patch_committee(
     committee_id: str, body: CommitteeEdit, project: Project = Depends(load_project), store: Store = Depends(get_store)
 ) -> CommitteeOut:
-    """Rename a committee, or change who sits on it and at what weight. Results already scored keep theirs."""
+    """Rename a committee, or change who sits on it and with what authoring weights."""
     try:
         committee = await edit_committee(store, project.scope, committee_id, body)
     except CommitteeRefusedError as e:

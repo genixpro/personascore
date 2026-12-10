@@ -26,12 +26,12 @@ const CONFIG: ConfigOut = {
   events_origin: null,
 };
 
-/** A server with one user in one organisation that holds one project. */
+/** A server with one user in one workspace that holds one project. */
 function fakeServer(extra: Record<string, (call: ApiCall) => Response | Promise<Response>> = {}) {
   return fakeApi({
     "GET /api/config": () => json(CONFIG),
     "GET /api/me": () => json(me()),
-    "GET /api/orgs/org_1/projects": () => json([project()]),
+    "GET /api/workspaces/workspace_1/projects": () => json([project()]),
     "GET /api/projects/proj_1": () => json(project()),
     // A new project: nobody to score the site yet, and nothing scored.
     "GET /api/projects/proj_1/personas": () => json([]),
@@ -78,8 +78,8 @@ describe("the app", () => {
     fakeServer();
     const { address, user } = await openApp("/");
     const table = await screen.findByRole("grid", { name: "Projects" });
-    expect(within(table).getByText("Acme Analytics"), "the organisation's project is listed").toBeTruthy();
-    expect(address(), "the root redirected to the user's first organisation").toBe("/o/org_1");
+    expect(within(table).getByText("Acme Analytics"), "the workspace's project is listed").toBeTruthy();
+    expect(address(), "the root redirected to the user's first workspace").toBe("/w/workspace_1");
 
     const side = within(screen.getByRole("complementary"));
     expect(
@@ -97,7 +97,7 @@ describe("the app", () => {
 
   it("opens a project from the list on its overview", async () => {
     fakeServer();
-    const { user, address } = await openApp("/o/org_1");
+    const { user, address } = await openApp("/w/workspace_1");
     await user.click(await screen.findByText("Acme Analytics"));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Acme Analytics" }),
@@ -132,11 +132,11 @@ describe("the app", () => {
 
   it("keeps the sidebar mounted and usable while navigating to an uncached address", async () => {
     fakeServer({
-      "GET /api/orgs/org_1/projects": () => json([project({ url_segment: "acme" })]),
+      "GET /api/workspaces/workspace_1/projects": () => json([project({ url_segment: "acme" })]),
       "GET /api/projects/acme/address?": () => new Promise<Response>(() => {}),
       "GET /api/projects/acme": () => json(project({ url_segment: "acme" })),
     });
-    const { user } = await openApp("/o/org_1");
+    const { user } = await openApp("/w/workspace_1");
     const projectRow = await screen.findByText("Acme Analytics");
     const sidebar = screen.getByRole("complementary");
     const home = within(sidebar).getByRole("link", { name: "Persona Score, home" });
@@ -182,10 +182,10 @@ describe("the app", () => {
 
   it("shows no project links in the sidebar outside a project", async () => {
     fakeServer();
-    await openApp("/o/org_1");
+    await openApp("/w/workspace_1");
     await screen.findByRole("grid", { name: "Projects" });
     const side = within(screen.getByRole("complementary"));
-    expect(side.queryByRole("link", { name: "Overview" }), "an organisation's page is not inside a project").toBeNull();
+    expect(side.queryByRole("link", { name: "Overview" }), "a workspace's page is not inside a project").toBeNull();
     expect(side.queryByRole("link", { name: "Scoring" }), "so none of a project's links are drawn").toBeNull();
   });
 
@@ -202,12 +202,12 @@ describe("the app", () => {
 
   it("sends no sign-in header in local mode, where the server has a fixed user", async () => {
     const api = fakeServer();
-    await openApp("/o/org_1");
+    await openApp("/w/workspace_1");
     await screen.findByRole("grid", { name: "Projects" });
     expect(
       api.calls.map((c) => c.path),
       "the app asked for its config, the user and the projects",
-    ).toEqual(expect.arrayContaining(["/api/config", "/api/me", "/api/orgs/org_1/projects"]));
+    ).toEqual(expect.arrayContaining(["/api/config", "/api/me", "/api/workspaces/workspace_1/projects"]));
     expect(
       api.calls.filter((c) => c.authorization !== null),
       "no request carried an Authorization header",

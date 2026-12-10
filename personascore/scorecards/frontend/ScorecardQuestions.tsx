@@ -77,7 +77,7 @@ export function ScorecardQuestions({ criteria }: { criteria: readonly Criterion[
                     <span className="rubric-number fig" aria-hidden="true">
                       {i + 1}
                     </span>
-                    <span className="rubric-question">{c.question}</span>{" "}
+                    <span className="rubric-question">{c.title}</span>{" "}
                     {/* Read as "… · Weight 36%": the meter is a picture of the figure, so only the words are read. */}
                     <span className="rubric-weight">
                       <span className="visually-hidden">· Weight</span>{" "}

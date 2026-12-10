@@ -9,15 +9,15 @@ import json
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
 from personascore.general.backend.config import Settings
 from personascore.general.backend.llm.llm_testing import decimal_fields, replying
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
-from personascore.general.backend.store.scorecards import CALIBRATED_SCORES, CalibrationAttempt, ScorecardSource
-from personascore.general.backend.store.store_testing import SCOPE, persona, research
+from personascore.general.backend.store.scorecards import CALIBRATED_SCORES, CalibrationAttempt, ScorecardAuthoringSource
+from personascore.general.backend.store.store_testing import SCOPE, committee, persona, research
 from personascore.general.backend.work.jobs import JobRefusedError
 from personascore.ontology.backend.enums import JobKind, JobState, ScorecardSourceKind
 from personascore.scorecards.backend import drafts
@@ -41,7 +41,7 @@ REQUEST = DraftRequest(
     request_id="req-1",
     name="Pricing page",
     description="Can a buyer tell what it costs and what they get?",
-    source=ScorecardSource(kind=ScorecardSourceKind.none),
+    authoring_source=ScorecardAuthoringSource(kind=ScorecardSourceKind.none),
 )
 
 
@@ -49,8 +49,8 @@ def _anchors(*scores: int) -> list[ProposedAnchor]:
     return [ProposedAnchor(score=s, text=f"At {s}.") for s in scores]
 
 
-def _criterion(question: str, weight: int = 1, **fields: object) -> ProposedCriterion:
-    base: dict[str, object] = {"question": question, "weight": weight, "anchors": _anchors(*CALIBRATED_SCORES)}
+def _criterion(title: str, weight: int = 1, **fields: object) -> ProposedCriterion:
+    base: dict[str, object] = {"title": title, "weight": weight, "anchors": _anchors(*CALIBRATED_SCORES)}
     return ProposedCriterion.model_validate(base | fields)
 
 
@@ -70,9 +70,9 @@ def test_the_model_is_asked_for_whole_numbers_only():
 
 @pytest.mark.unit
 def test_the_model_must_give_every_question_its_anchors():
-    """Gemini leaves out a field the schema lets it skip, and a question without anchors cannot be kept."""
+    """Gemini leaves out a field the schema lets it skip, and a title without anchors cannot be kept."""
     criterion = ProposedCard.model_json_schema()["$defs"]["ProposedCriterion"]
-    assert {"question", "anchors"} <= set(criterion["required"])
+    assert {"title", "anchors"} <= set(criterion["required"])
     assert set(ProposedCard.model_json_schema()["$defs"]["ProposedAnchor"]["required"]) == {"score", "text"}
 
 
@@ -87,7 +87,7 @@ def test_questions_get_plain_distinct_ids_and_weights_become_whole_shares():
         avoid=[],
     )
     assert [c.id for c in kept] == ["price_upfront", "price_upfront_2", "what_is_included"]
-    assert [c.question for c in kept][2] == "What is included?"
+    assert [c.title for c in kept][2] == "What is included?"
     # 3 : 1 : 1 (a weight that is not positive counts as 1), in whole shares of 100.
     assert [c.weight for c in kept] == [60, 20, 20]
 
@@ -108,29 +108,32 @@ def test_a_question_naming_the_product_is_dropped_and_no_more_than_the_most_are_
     many = [_criterion(f"Question {n}?") for n in range(MOST + 3)]
     kept = kept_criteria([named, in_anchor, *many], avoid=["Acme"])
     assert len(kept) == MOST
-    assert all("acme" not in c.question.casefold() for c in kept)
+    assert all("acme" not in c.title.casefold() for c in kept)
 
 
 @pytest.mark.unit
 def test_the_prompt_gives_the_description_and_judges_as_data_and_research_findings_only():
     found = research()
     who = persona("per_1", name="Head of Product")
-    chosen = REQUEST.model_copy(update={"source": ScorecardSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"])})
-    told = prompt_for(chosen, brief="Analytics for product teams.", sources=[(who, found, 3)])
+    chosen = REQUEST.model_copy(
+        update={"authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"])}
+    )
+    told = prompt_for(chosen, product_description="Analytics for product teams.", sources=[(who, found, 3)])
     assert "Can a buyer tell what it costs" in told and "Analytics for product teams." in told
     assert "Head of Product" in told and "Owns the roadmap and answers for adoption." in told
+    assert '"authoring_weight": 3' in told
     assert "Setup will eat a sprint." not in told, "a hypothesis is not a finding"
-    nobody = prompt_for(REQUEST, brief="", sources=[])
+    nobody = prompt_for(REQUEST, product_description="", sources=[])
     assert '"authoring_sources": []' in nobody
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_draft_is_queued_once_per_wizard_draft(store: Store, project: Project, queue: work.MemoryQueue):
     started = await start_draft(store, SETTINGS, project, USER_ID, REQUEST)
-    assert (started.kind, started.subject_id, started.state) == (JobKind.scorecard_draft, "req-1", JobState.queued)
+    assert (started.kind, started.target_id, started.state) == (JobKind.scorecard_draft, "req-1", JobState.queued)
     (queued,) = queue.named(TASK)
-    assert queued.payload["org_id"] == ORG_ID and queued.payload["project_id"] == PROJECT_ID
+    assert queued.payload["workspace_id"] == WORKSPACE_ID and queued.payload["project_id"] == PROJECT_ID
     assert json.loads(queued.payload["request"]) == REQUEST.model_dump(mode="json")
     with pytest.raises(JobRefusedError, match="already running"):
         await start_draft(store, SETTINGS, project, USER_ID, REQUEST)
@@ -156,13 +159,15 @@ def assessments(monkeypatch: pytest.MonkeyPatch):
     return scores
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_draft_stores_the_checked_questions_for_its_job(
     store: Store, project: Project, queue: work.MemoryQueue, assessments
 ):
     await store.personas.insert(SCOPE, persona("per_1"))
-    asking = REQUEST.model_copy(update={"source": ScorecardSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"])})
+    asking = REQUEST.model_copy(
+        update={"authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"])}
+    )
     started = await start_draft(store, SETTINGS, project, USER_ID, asking)
     llm, seen = replying(PROPOSED, store=store)
     await execute_draft(store, llm, SETTINGS, SCOPE, started.id, request=asking)
@@ -176,7 +181,7 @@ async def test_a_draft_stores_the_checked_questions_for_its_job(
     assert "Head of Product" in str(seen[0])
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_draft_with_nothing_usable_fails_with_a_plain_reason(
     store: Store, project: Project, queue: work.MemoryQueue
@@ -191,7 +196,7 @@ async def test_a_draft_with_nothing_usable_fails_with_a_plain_reason(
     assert len(draft.calibration.attempts) == 10
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_queued_task_runs_the_draft_under_a_lease(
     store: Store, project: Project, queue: work.MemoryQueue, monkeypatch: pytest.MonkeyPatch, assessments
@@ -210,16 +215,16 @@ async def test_the_queued_task_runs_the_draft_under_a_lease(
     monkeypatch.setattr(drafts, "LlmRun", llm_for)
     async with store.leases.hold(f"scorecard_draft:{started.id}"):
         # Another worker holds the job: this delivery is a duplicate and does nothing.
-        await drafts.draft_task(ORG_ID, PROJECT_ID, started.id, REQUEST.model_dump_json())
+        await drafts.draft_task(WORKSPACE_ID, PROJECT_ID, started.id, REQUEST.model_dump_json())
     assert seen == []
     assert await queue.run() == 1
     done = await store.jobs.get(SCOPE, started.id)
     assert done is not None and done.state == JobState.done
     assert llm.closed, "the model's connections are closed when the task ends"
-    assert made == [{"org_id": ORG_ID, "project_id": PROJECT_ID, "job_id": started.id}]
+    assert made == [{"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "job_id": started.id}]
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_draft_for_a_removed_project_fails_without_asking_the_model(
     store: Store, project: Project, queue: work.MemoryQueue
@@ -233,7 +238,27 @@ async def test_a_draft_for_a_removed_project_fails_without_asking_the_model(
     assert seen == []
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
+@pytest.mark.component
+async def test_a_draft_for_a_removed_committee_fails_before_grading(store: Store, project: Project, queue: work.MemoryQueue):
+    await store.committees.insert(SCOPE, committee())
+    requested = REQUEST.model_copy(
+        update={"authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.committee, committee_id="com_1")}
+    )
+    started = await start_draft(store, SETTINGS, project, USER_ID, requested)
+    await store.committees.delete(SCOPE, "com_1")
+    llm, seen = replying(store=store)
+    await execute_draft(store, llm, SETTINGS, SCOPE, started.id, request=requested)
+    failed = await store.jobs.get(SCOPE, started.id)
+    assert failed is not None and (failed.state, failed.error) == (
+        JobState.failed,
+        "The chosen committee is not in this project.",
+    )
+    assert await store.scorecard_drafts.for_job(SCOPE, started.id) is None
+    assert seen == []
+
+
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_tenth_complete_round_is_delivered_privately_as_fallback(
     store: Store, project: Project, queue: work.MemoryQueue, assessments
@@ -250,14 +275,14 @@ async def test_tenth_complete_round_is_delivered_privately_as_fallback(
     assert job.state == JobState.done
     assert saved.calibration is not None and saved.calibration.outcome == "fallback"
     assert saved.calibration.delivered_round == 10
-    assert saved.criteria[0].question == "Pricing example 10"
+    assert saved.criteria[0].title == "Pricing example 10"
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_missing_regeneration_base_does_not_ask_the_model(store, project, queue):
     """A queued regeneration can only use a revision from its own project."""
-    asking = REQUEST.model_copy(update={"base_id": "card_missing"})
+    asking = REQUEST.model_copy(update={"base_scorecard_revision_id": "card_missing"})
     started = await start_draft(store, SETTINGS, project, USER_ID, asking)
     llm, seen = replying(PROPOSED, store=store)
     await execute_draft(store, llm, SETTINGS, SCOPE, started.id, request=asking)
@@ -265,7 +290,7 @@ async def test_missing_regeneration_base_does_not_ask_the_model(store, project, 
     assert job is not None and job.state == JobState.failed and not seen
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_final_structural_failure_uses_previous_complete_round(store, project, queue, monkeypatch):
     """An incomplete repair cannot replace a complete, lower-quality rubric."""
@@ -285,12 +310,12 @@ async def test_final_structural_failure_uses_previous_complete_round(store, proj
     assert saved is not None and saved.calibration is not None
     assert saved.calibration.outcome == "fallback"
     assert saved.calibration.delivered_round == 9
-    assert saved.criteria[0].question == "Price visibility"
+    assert saved.criteria[0].title == "Price visibility"
     assert saved.calibration.attempts[9].issues
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_self_hosted_calibration_requires_an_embedding_provider_before_queueing(store: Store, project: Project):
     settings = Settings(deployment_preset="local", model_embedding="anthropic:text-only")
     with pytest.raises(JobRefusedError, match="MODEL_EMBEDDING"):

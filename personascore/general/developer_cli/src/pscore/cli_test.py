@@ -81,6 +81,14 @@ def test_unknown_home_in_config_path_names_the_option(calls):
 
 
 @pytest.mark.component
+def test_database_help_exposes_fresh_bootstrap_tools_only(calls):
+    result = runner.invoke(cli.app, ["db", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "reset" in result.output
+    assert "backfill-sids" not in result.output
+
+
+@pytest.mark.component
 def test_test_runs_all_three_suites_by_default(calls):
     result = runner.invoke(cli.app, ["test"])
     assert result.exit_code == 0, result.output
@@ -208,6 +216,7 @@ def test_a_failing_step_does_not_stop_the_rest_and_fails_the_command(monkeypatch
 @pytest.mark.component
 def test_check_is_lint_then_every_test_suite(monkeypatch, calls):
     monkeypatch.setattr(cli, "rule_steps", list)
+    monkeypatch.setattr(cli.public_api, "check", lambda: 0)
     monkeypatch.setattr(cli.gates, "quality", lambda **_: 0)
     monkeypatch.setattr(cli.gates, "tag_checks", lambda: 0)
     monkeypatch.setattr(cli.gates, "token_checks", lambda: 0)
@@ -300,9 +309,10 @@ def test_config_choices_reach_the_resolver(calls, monkeypatch, tmp_path):
     monkeypatch.delenv("PSCORE_OVERRIDES", raising=False)
     path = tmp_path / "installation.toml"
     result = runner.invoke(
-        cli.app, ["--config", str(path), "--set", "records.data_backend=sqlite", "config", "validate", "--role", "worker"]
+        cli.app,
+        ["--config", str(path), "--set", "records.record_store_backend=sqlite", "config", "validate", "--role", "worker"],
     )
     assert result.exit_code == 0, result.output
     assert env.tool_env()["PSCORE_CONFIG"] == str(path.resolve())
-    assert env.tool_env()["PSCORE_OVERRIDES"] == "records.data_backend=sqlite"
+    assert env.tool_env()["PSCORE_OVERRIDES"] == "records.record_store_backend=sqlite"
     assert commands(calls) == ["uv run python -m personascore.general.backend.config_cli validate --role worker"]

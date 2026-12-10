@@ -31,7 +31,10 @@ export function SharingScreen() {
         await api.revoke(project, persona);
         return null;
       }
-      return api.share(project, persona, action, { publisher: publisher.trim(), version: query.data!.preview.version });
+      return api.share(project, persona, action, {
+        publisher: publisher.trim(),
+        snapshot_version: query.data!.preview.snapshot_version,
+      });
     },
     onSuccess: async (data) => {
       await cache.cancelQueries({ queryKey, exact: true });
@@ -39,7 +42,7 @@ export function SharingScreen() {
         cache.setQueryData(queryKey, data);
         return;
       }
-      cache.setQueryData<SharingState>(queryKey, (current) => current && { ...current, link: null });
+      cache.setQueryData<SharingState>(queryKey, (current) => current && { ...current, share_token: null });
       await cache.invalidateQueries({ queryKey, exact: true });
     },
   });
@@ -65,9 +68,9 @@ export function SharingScreen() {
           <Section title="Sharing" card>
             <Stack gap="md">
               <Inline>
-                <StatusMark tone="neutral">{s.link ? "Unlisted link active" : "No unlisted link"}</StatusMark>
-                <StatusMark tone={s.listing ? "holds" : "neutral"}>
-                  {s.listing
+                <StatusMark tone="neutral">{s.share_token ? "Unlisted link active" : "No unlisted link"}</StatusMark>
+                <StatusMark tone={s.listing_id ? "holds" : "neutral"}>
+                  {s.listing_id
                     ? "Listed in directory"
                     : s.pending
                       ? "Awaiting directory review"
@@ -76,9 +79,9 @@ export function SharingScreen() {
               </Inline>
               <TextField label="Publisher display name" value={publisher} onChange={setPublisher} maxLength={100} />
               <Inline>
-                {s.link ? (
+                {s.share_token ? (
                   <>
-                    <Link href={directoryHref(s.link)} iconEnd="forward">
+                    <Link href={directoryHref(s.share_token)} iconEnd="forward">
                       Open unlisted link
                     </Link>
                     <Button onPress={() => change.mutate("revoke")} isDisabled={change.isPending}>
@@ -96,17 +99,17 @@ export function SharingScreen() {
                 >
                   Submit to directory
                 </Button>
-                {s.listing && (
-                  <Link href={directoryHref(s.listing)} iconEnd="forward">
+                {s.listing_id && (
+                  <Link href={directoryHref(s.listing_id)} iconEnd="forward">
                     Open approved listing
                   </Link>
                 )}
               </Inline>
-              {s.link && (
+              {s.share_token && (
                 <TextField
                   label="Unlisted URL"
                   isReadOnly
-                  value={new URL(directoryHref(s.link), window.location.origin).href}
+                  value={new URL(directoryHref(s.share_token), window.location.origin).href}
                 />
               )}
               {s.pending && (

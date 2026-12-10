@@ -46,7 +46,7 @@ function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
         name: "CFO",
         persona_color: "teal",
         character: null,
-        weight: 4,
+        authoring_weight: 4,
       },
     ],
     created_at: "2026-03-07T09:00:00Z",
@@ -64,7 +64,7 @@ const TEMPLATE: TemplateOut = {
   template: "first_impression",
   name: "First impression",
   visit: "A first visit from a search result.",
-  criteria: [{ id: "relevance", question: "Does it speak to me?", weight: 1, anchors: ANCHORS }],
+  criteria: [{ id: "relevance", title: "Does it speak to me?", weight: 1, anchors: ANCHORS }],
 };
 
 /** Open the wizard at `address` (its start by default) and wait for its step strip. */
@@ -105,7 +105,7 @@ describe("ScorecardWizard", () => {
     ready = true;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No personas or committees yet")).toBeTruthy();
-    expect(address()).toBe("/p/proj_1/scorecards/new/judges");
+    expect(address()).toBe("/p/proj_1/scorecards/new/authoring-source");
   });
 
   it("offers only calibrated ways to start", async () => {
@@ -120,7 +120,7 @@ describe("ScorecardWizard", () => {
   it("previews a template and sends only its identifier when publishing", async () => {
     const api = fakeApi({
       [`GET ${CARDS}/templates`]: () => json([TEMPLATE]),
-      [`POST ${CARDS}`]: () => json(cardDetail({ id: "card_new" }), 201),
+      [`POST ${CARDS}`]: () => json(cardDetail({ scorecard_revision_id: "card_new" }), 201),
     });
     const { user, address } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
@@ -139,18 +139,22 @@ describe("ScorecardWizard", () => {
     expect(api.sent("POST", CARDS)[0]?.body).toMatchObject({
       origin: "template",
       template: "first_impression",
-      source: { kind: "none", persona_ids: [] },
-      draft_job_id: null,
+      authoring_source: { kind: "none", persona_ids: [] },
+      draft_id: null,
     });
   });
 
   it("proposes a described card's questions for the chosen personas, then publishes the calibrated preview without editing", async () => {
-    let answer: DraftOut = { job: job({ id: "job_d", state: "running", done: 0, total: 1 }), criteria: null };
+    let answer: DraftOut = {
+      job: job({ id: "job_d", state: "running", done: 0, total: 1 }),
+      draft_id: null,
+      criteria: null,
+    };
     const api = fakeApi({
       [PERSONAS]: TWO,
       [`POST ${CARDS}/drafts`]: () => json(job({ id: "job_d", state: "queued" }), 201),
-      [`GET ${CARDS}/drafts/job_d`]: () => json(answer),
-      [`POST ${CARDS}`]: () => json(cardDetail({ id: "card_new" }), 201),
+      [`GET ${CARDS}/drafts/by-job/job_d`]: () => json(answer),
+      [`POST ${CARDS}`]: () => json(cardDetail({ scorecard_revision_id: "card_new" }), 201),
     });
     const { user, address, queryClient } = await open();
     await user.click(screen.getByRole("radio", { name: "Describe it in your own words" }));
@@ -173,11 +177,12 @@ describe("ScorecardWizard", () => {
     expect(api.sent("POST", `${CARDS}/drafts`)[0]?.body).toMatchObject({
       name: "Committee",
       description: "Will they all agree?",
-      source: { kind: "personas", persona_ids: ["per_2"] },
+      authoring_source: { kind: "personas", persona_ids: ["per_2"] },
     });
     answer = {
       job: job({ id: "job_d" }),
-      criteria: [{ id: "agree", question: "Would they agree?", weight: 100, anchors: ANCHORS }],
+      draft_id: "scd_d",
+      criteria: [{ id: "agree", title: "Would they agree?", weight: 100, anchors: ANCHORS }],
     };
     // The wizard asks again every two seconds while the job runs; ask now rather than wait out the interval.
     await queryClient.invalidateQueries({ queryKey: keys.scorecardDraft("proj_1", "job_d") });
@@ -190,28 +195,33 @@ describe("ScorecardWizard", () => {
     expect(api.sent("POST", CARDS)[0]?.body).toMatchObject({
       origin: "described",
       description: "Will they all agree?",
-      draft_job_id: "job_d",
+      draft_id: "scd_d",
     });
   });
 
   it("publishes a regenerated preview against its pinned revision", async () => {
-    const base = cardDetail({ name: "Pricing", description: "Judge clarity.", source: { kind: "none" } });
+    const base = cardDetail({ name: "Pricing", description: "Judge clarity.", authoring_source: { kind: "none" } });
     const api = fakeApi({
       [`GET ${CARDS}/card_1`]: () => json(base),
       [`POST ${CARDS}/drafts`]: () => json(job({ id: "job_new", state: "queued" })),
-      [`GET ${CARDS}/drafts/job_new`]: () => json({ job: job(), criteria: TEMPLATE.criteria }),
-      [`POST ${CARDS}/card_1/versions`]: () => json(cardDetail({ id: "card_new", version: 2 })),
+      [`GET ${CARDS}/drafts/by-job/job_new`]: () =>
+        json({ job: job(), draft_id: "scd_new", criteria: TEMPLATE.criteria }),
+      [`POST ${CARDS}/scl_1/revisions`]: () =>
+        json(cardDetail({ scorecard_revision_id: "card_new", revision_number: 2 })),
     });
-    const { user, address } = await open("/p/proj_1/scorecards/new/questions?regenerate=card_1");
+    const { user, address } = await open("/p/proj_1/scorecards/new/criteria?regenerate=card_1");
     expect(await screen.findByRole("button", { name: /Does it speak to me/ })).toBeTruthy();
     expect(api.sent("POST", `${CARDS}/drafts`)[0]?.body).toMatchObject({
-      base_id: "card_1",
+      base_scorecard_revision_id: "card_1",
       description: "Judge clarity.",
     });
     await user.click(next());
-    await user.click(screen.getByRole("button", { name: "Publish new version" }));
+    await user.click(screen.getByRole("button", { name: "Publish revision" }));
     await waitFor(() => expect(address()).toBe("/p/proj_1/scorecards/card_new"));
-    expect(api.sent("POST", `${CARDS}/card_1/versions`)[0]?.body).toEqual({ draft_job_id: "job_new" });
+    expect(api.sent("POST", `${CARDS}/scl_1/revisions`)[0]?.body).toEqual({
+      draft_id: "scd_new",
+      base_scorecard_revision_id: "card_1",
+    });
   });
 
   it("says why a proposal failed and offers to propose again", async () => {
@@ -220,11 +230,11 @@ describe("ScorecardWizard", () => {
       JSON.stringify({ origin: "described", kind: "none", name: "Pricing", description: "Plain?", job: "job_d" }),
     );
     const api = fakeApi({
-      [`GET ${CARDS}/drafts/job_d`]: () =>
+      [`GET ${CARDS}/drafts/by-job/job_d`]: () =>
         json({ job: job({ id: "job_d", state: "failed", error: "No usable questions." }), criteria: null }),
       [`POST ${CARDS}/drafts`]: () => failure(409, "This is already running. Wait for it to finish."),
     });
-    const { user } = await open("/p/proj_1/scorecards/new/questions");
+    const { user } = await open("/p/proj_1/scorecards/new/criteria");
     expect(await screen.findByText("No usable questions.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Generate again" }));
     expect(await screen.findByText("This is already running. Wait for it to finish.")).toBeTruthy();
@@ -244,11 +254,12 @@ describe("ScorecardWizard", () => {
     const api = fakeApi({
       [`POST ${CARDS}/drafts`]: ({ body }) =>
         (body as { description: string }).description === "Plain?" ? held : json(job({ id: "job_new" }), 201),
-      [`GET ${CARDS}/drafts/job_old`]: () => json({ job: job(), criteria: TEMPLATE.criteria }),
-      [`GET ${CARDS}/drafts/job_new`]: () =>
-        json({ job: job(), criteria: [{ ...TEMPLATE.criteria[0], question: "Does it explain the new terms?" }] }),
+      [`GET ${CARDS}/drafts/by-job/job_old`]: () =>
+        json({ job: job(), draft_id: "scd_new", criteria: TEMPLATE.criteria }),
+      [`GET ${CARDS}/drafts/by-job/job_new`]: () =>
+        json({ job: job(), criteria: [{ ...TEMPLATE.criteria[0], title: "Does it explain the new terms?" }] }),
     });
-    const { user, queryClient } = await open("/p/proj_1/scorecards/new/questions");
+    const { user, queryClient } = await open("/p/proj_1/scorecards/new/criteria");
     await waitFor(() => expect(api.sent("POST", `${CARDS}/drafts`)).toHaveLength(1));
     await user.click(screen.getByRole("link", { name: "Back" }));
     await user.clear(screen.getByRole("textbox", { name: /What should this scorecard judge/ }));
@@ -258,7 +269,7 @@ describe("ScorecardWizard", () => {
 
     await user.click(next());
     expect(await screen.findByRole("button", { name: /Does it explain the new terms/ })).toBeTruthy();
-    expect(api.sent("GET", `${CARDS}/drafts/job_old`)).toHaveLength(0);
+    expect(api.sent("GET", `${CARDS}/drafts/by-job/job_old`)).toHaveLength(0);
   });
 
   it("moves focus into the next step, so a keyboard user carries on where they were", async () => {
@@ -302,7 +313,7 @@ describe("ScorecardWizard", () => {
     const api = fakeApi({
       [`GET ${CARDS}/templates`]: () => json([TEMPLATE]),
       [`GET ${COMMITTEES}`]: () => json([PROCUREMENT, committee({ id: "com_empty", name: "Empty", members: [] })]),
-      [`POST ${CARDS}`]: () => json(cardDetail({ id: "card_new" }), 201),
+      [`POST ${CARDS}`]: () => json(cardDetail({ scorecard_revision_id: "card_new" }), 201),
     });
     const { user, address } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
@@ -321,7 +332,7 @@ describe("ScorecardWizard", () => {
     await user.click(screen.getByRole("button", { name: "Create scorecard" }));
     await waitFor(() => expect(address()).toBe("/p/proj_1/scorecards/card_new"));
     expect(api.sent("POST", CARDS)[0]?.body).toMatchObject({
-      source: { kind: "committee", persona_ids: [], committee_id: "com_1" },
+      authoring_source: { kind: "committee", persona_ids: [], committee_id: "com_1" },
     });
   });
 
@@ -333,11 +344,11 @@ describe("ScorecardWizard", () => {
     await user.click(screen.getByRole("radio", { name: SOURCED }));
     const make = await screen.findByRole("link", { name: "New committee" });
     expect(make.getAttribute("href")).toBe(
-      `/p/proj_1/personas/committees/new?return=${encodeURIComponent("/p/proj_1/scorecards/new/judges")}`,
+      `/p/proj_1/personas/committees/new?return=${encodeURIComponent("/p/proj_1/scorecards/new/authoring-source")}`,
     );
     cleanup();
     fakeApi({ [`GET ${COMMITTEES}`]: () => json([PROCUREMENT]) });
-    await open("/p/proj_1/scorecards/new/judges?committee=com_1");
+    await open("/p/proj_1/scorecards/new/authoring-source?committee=com_1");
     expect(screen.getByRole<HTMLInputElement>("radio", { name: SOURCED }).checked).toBe(true);
     expect(await screen.findByRole("radio", { name: "Procurement", checked: true })).toBeTruthy();
     expect(disabled(next())).toBe(false);
@@ -355,7 +366,7 @@ describe("ScorecardWizard", () => {
       }),
     );
     fakeApi({ [`GET ${COMMITTEES}`]: () => json([PROCUREMENT]), [`GET ${CARDS}/templates`]: () => json([TEMPLATE]) });
-    const { user } = await open("/p/proj_1/scorecards/new/judges?committee=com_1");
+    const { user } = await open("/p/proj_1/scorecards/new/authoring-source?committee=com_1");
     await screen.findByRole("radio", { name: "Procurement", checked: true });
     await user.click(next());
     await user.click(next());
@@ -371,10 +382,10 @@ it("keeps inputs and earlier steps available while calibration is queued", async
     JSON.stringify({ origin: "described", kind: "none", name: "Pricing", description: "Plain?", job: "job_d" }),
   );
   fakeApi({
-    [`GET ${CARDS}/drafts/job_d`]: () =>
+    [`GET ${CARDS}/drafts/by-job/job_d`]: () =>
       json({ job: job({ id: "job_d", state: "queued", total: 10, done: 0 }), criteria: null }),
   });
-  const { user } = await open("/p/proj_1/scorecards/new/questions");
+  const { user } = await open("/p/proj_1/scorecards/new/criteria");
   expect(await screen.findByText("The scorecard is in the queue.")).toBeTruthy();
   expect(disabled(next())).toBe(true);
   await user.click(screen.getByRole("link", { name: "Back" }));
@@ -390,7 +401,7 @@ it("sends an approved shared persona as the scorecard's source without copying i
         entries: [{ id: "listing_buyer", name: "Purchasing agent", segment: "Procurement", character: null }],
       }),
     [`POST ${CARDS}/drafts`]: () => json(job({ id: "job_d", state: "queued" }), 201),
-    [`GET ${CARDS}/drafts/job_d`]: () => json({ job: job({ id: "job_d", state: "running" }), criteria: null }),
+    [`GET ${CARDS}/drafts/by-job/job_d`]: () => json({ job: job({ id: "job_d", state: "running" }), criteria: null }),
   });
   const { user } = await open();
   await user.click(screen.getByRole("radio", { name: "Describe it in your own words" }));
@@ -403,7 +414,7 @@ it("sends an approved shared persona as the scorecard's source without copying i
   await user.click(next());
   expect(await screen.findByRole("heading", { name: "Calibrating the scorecard" })).toBeTruthy();
   expect(api.sent("POST", `${CARDS}/drafts`)[0]?.body).toMatchObject({
-    source: { kind: "personas", persona_refs: [{ kind: "shared", listing_id: "listing_buyer" }] },
+    authoring_source: { kind: "personas", persona_refs: [{ kind: "shared", listing_id: "listing_buyer" }] },
   });
   expect(api.calls.some((call) => call.path.includes("/import/"))).toBe(false);
 });

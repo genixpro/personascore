@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
-import type { LoopOut, ScorecardRunOut } from "@/general/frontend/backend_api/types";
+import type { ImprovementLoopOut, ScoreRunOut } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { formatDateTime } from "@/general/frontend/ui/display/format";
@@ -18,7 +18,7 @@ import { Empty, ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui
 import { Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { SectionNav } from "@/general/frontend/ui/screen/SectionNav";
-import { letterGrade, wholeScore } from "./format";
+import { letterGrade, sameScoringInput, scoringInputLabel, wholeScore } from "./format";
 import { RevisionReview } from "./RevisionSheet";
 import { improveHref, improveSections, loopHref, scorecardTabHref, scoreRunHref, scoringHref } from "./links";
 
@@ -26,36 +26,30 @@ import { improveHref, improveSections, loopHref, scorecardTabHref, scoreRunHref,
  * Page and date distinguish captures of the same address in both baseline and revision pickers; the score and
  * its grade say how each did, so the founder can pick the run they mean without opening it.
  */
-function runOptions(runs: ScorecardRunOut[]) {
+function runOptions(runs: ScoreRunOut[]) {
   return runs.map((run) => {
     const score = cardScore(run);
     const grade = score === null ? "" : ` · ${wholeScore(score)}, ${letterGrade(score, run?.passing_score)}`;
-    return { id: run.id, label: `${run.url} · ${formatDateTime(run.created_at)}${grade}` };
+    return { id: run.id, label: `${scoringInputLabel(run.scoring_input)} · ${formatDateTime(run.created_at)}${grade}` };
   });
 }
 
 /** A completed single-card score can be used for an improvement loop. */
-function cardScore(run: ScorecardRunOut | undefined): number | null {
-  return run?.cards.length === 1 ? (run.cards[0].score ?? null) : null;
+function cardScore(run: ScoreRunOut | undefined): number | null {
+  return run?.evaluation_summaries.length === 1 ? (run.evaluation_summaries[0].score ?? null) : null;
 }
 
 /** The recorded score and its agreement for this run. */
-function RunScore({ run }: { run: ScorecardRunOut | undefined }) {
+function RunScore({ run }: { run: ScoreRunOut | undefined }) {
   const score = cardScore(run);
   if (score === null) return null;
-  return <ScoreMark score={score} size="sm" confidence={run?.cards[0].agreement?.level} />;
+  return <ScoreMark score={score} size="sm" confidence={run?.evaluation_summaries[0].agreement?.level} />;
 }
 
 /**
  * The baseline and revised scores, each with its own agreement level.
  */
-function ScoreChange({
-  baseline,
-  revision,
-}: {
-  baseline: ScorecardRunOut | undefined;
-  revision: ScorecardRunOut | undefined;
-}) {
+function ScoreChange({ baseline, revision }: { baseline: ScoreRunOut | undefined; revision: ScoreRunOut | undefined }) {
   const before = cardScore(baseline);
   const after = cardScore(revision);
   if (before === null) return null;
@@ -77,7 +71,7 @@ function ScoreChange({
 export function ImproveScreen() {
   const { project = "" } = useAddressParams();
   const [params] = useSearchParams();
-  const loops = useQuery({ queryKey: keys.loops(project), queryFn: () => api.loops(project) });
+  const loops = useQuery({ queryKey: keys.improvementLoops(project), queryFn: () => api.improvementLoops(project) });
   const runs = useQuery({
     queryKey: keys.scoreRuns(project),
     queryFn: () => api.scoreRuns(project),
@@ -123,7 +117,7 @@ export function ImproveScreen() {
               title="Active loops"
               project={project}
               scores={scores}
-              goals={goals.filter((loop) => !loop.outcome)}
+              goals={goals.filter((loop) => !loop.decision)}
             />
           )}
           {focused && !goals.length && (
@@ -157,7 +151,7 @@ export function ImproveScreen() {
               title="Completed loops"
               project={project}
               scores={scores}
-              goals={goals.filter((loop) => loop.outcome)}
+              goals={goals.filter((loop) => loop.decision)}
             />
           )}
         </>
@@ -167,16 +161,15 @@ export function ImproveScreen() {
 }
 
 /** Only later scores of this page can be attached as the revision. The server rechecks this at save. */
-function revisionsFor(scores: ScorecardRunOut[], baselineId: string) {
+function revisionsFor(scores: ScoreRunOut[], baselineId: string) {
   const baseline = scores.find((run) => run.id === baselineId);
   return scores.filter(
     (run) =>
       baseline &&
-      run.url === baseline.url &&
-      run.scorecard_ids[0] === baseline.scorecard_ids[0] &&
-      run.tier === baseline.tier &&
+      sameScoringInput(run.scoring_input, baseline.scoring_input) &&
+      run.scorecard_revision_ids[0] === baseline.scorecard_revision_ids[0] &&
+      run.judge_id === baseline.judge_id &&
       (!run.judge || !baseline.judge || JSON.stringify(run.judge) === JSON.stringify(baseline.judge)) &&
-      run.viewport === baseline.viewport &&
       Date.parse(run.created_at) > Date.parse(baseline.created_at),
   );
 }
@@ -190,8 +183,8 @@ function LoopList({
 }: {
   title: string;
   project: string;
-  goals: LoopOut[];
-  scores: ScorecardRunOut[];
+  goals: ImprovementLoopOut[];
+  scores: ScoreRunOut[];
 }) {
   if (!goals.length) return null;
   return (
@@ -199,17 +192,19 @@ function LoopList({
       <Panel padding="none">
         <Rows>
           {goals.map((loop) => {
-            const revisions = revisionsFor(scores, loop.baseline);
+            const revisions = revisionsFor(scores, loop.baseline_run_id);
             // A finished loop compares with the revision the team decided on; an open one with the latest scored.
-            const revision = loop.outcome ? scores.find((run) => run.id === loop.outcome?.revision) : revisions[0];
+            const revision = loop.decision
+              ? scores.find((run) => run.id === loop.decision?.comparison_run_id)
+              : revisions[0];
             return (
               <li key={loop.id}>
                 <Inline justify="between">
                   <Inline gap="sm">
                     <Link href={loopHref(project, loop.url_segment ?? loop.id)}>{loop.goal}</Link>
-                    <ScoreChange baseline={scores.find((run) => run.id === loop.baseline)} revision={revision} />
+                    <ScoreChange baseline={scores.find((run) => run.id === loop.baseline_run_id)} revision={revision} />
                   </Inline>
-                  {!loop.outcome && (
+                  {!loop.decision && (
                     <Text size="sm" tone="muted">
                       {revisions.length ? "Review revised score" : "Score revised page"}
                     </Text>
@@ -225,15 +220,7 @@ function LoopList({
 }
 
 /** Name the goal explicitly so ordinary scores never appear as tracked work. */
-function StartForm({
-  project,
-  scores,
-  initial,
-}: {
-  project: string;
-  scores: ScorecardRunOut[];
-  initial: string | null;
-}) {
+function StartForm({ project, scores, initial }: { project: string; scores: ScoreRunOut[]; initial: string | null }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [goal, setGoal] = useState("");
@@ -242,10 +229,10 @@ function StartForm({
   );
   // Refresh the project list after the server has stored the goal for the team.
   const start = useMutation({
-    mutationFn: () => api.startLoop(project, { goal, baseline }),
+    mutationFn: () => api.createImprovementLoop(project, { goal, baseline_run_id: baseline }),
     onSuccess: async (loop) => {
       setGoal("");
-      await cache.invalidateQueries({ queryKey: keys.loops(project) });
+      await cache.invalidateQueries({ queryKey: keys.improvementLoops(project) });
       void navigate(loopHref(project, loop.url_segment ?? loop.id));
     },
   });
@@ -284,39 +271,49 @@ function StartForm({
 }
 
 /** Keep both original results accessible, and record a human decision after reviewing a later run. */
-function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; scores: ScorecardRunOut[] }) {
-  const baseline = scores.find((run) => run.id === loop.baseline);
-  const revisions = revisionsFor(scores, loop.baseline);
+function LoopView({ project, loop, scores }: { project: string; loop: ImprovementLoopOut; scores: ScoreRunOut[] }) {
+  const baseline = scores.find((run) => run.id === loop.baseline_run_id);
+  const revisions = revisionsFor(scores, loop.baseline_run_id);
   const [selected, setSelected] = useState("");
   const revision = selected || revisions[0]?.id || "";
   const [decision, setDecision] = useState("");
   // A conflicting decision from another teammate also refreshes the saved outcome.
   const cache = useQueryClient();
   const finish = useMutation({
-    mutationFn: () => api.finishLoop(project, loop.id, { revision, decision }),
-    onSettled: () => cache.invalidateQueries({ queryKey: keys.loops(project) }),
+    mutationFn: () => api.recordImprovementDecision(project, loop.id, { comparison_run_id: revision, note: decision }),
+    onSettled: () => cache.invalidateQueries({ queryKey: keys.improvementLoops(project) }),
   });
   // The revision is scored with the baseline's scorecard, since only evaluations of the same card compare
   // (compare.ts). A baseline from before every score used a card goes to Scoring to choose one.
-  const document = baseline?.source?.kind === "document";
-  const context = { url: document ? null : baseline?.url, loop: loop.id, document };
-  const scorePage = baseline?.scorecard_ids[0]
-    ? scorecardTabHref(project, baseline.cards[0]?.url_segment ?? baseline.scorecard_ids[0], "score", context)
-    : `${scoringHref(project)}?${new URLSearchParams({ loop: loop.id, ...(baseline ? { url: baseline.url } : {}) }).toString()}`;
+  const input = baseline?.scoring_input;
+  const document = input?.kind === "document";
+  const url = input?.kind === "web" ? input.url : null;
+  const context = { url, loop: loop.id, document };
+  const scorePage = baseline?.scorecard_revision_ids[0]
+    ? scorecardTabHref(
+        project,
+        baseline.evaluation_summaries[0]?.url_segment ?? baseline.scorecard_revision_ids[0],
+        "score",
+        context,
+      )
+    : `${scoringHref(project)}?${new URLSearchParams({ loop: loop.id, ...(url ? { url } : {}) }).toString()}`;
   const baselineRow = (
     <Inline>
-      <Link href={scoreRunHref(project, loop.baseline) + "?loop=" + encodeURIComponent(loop.id)} iconEnd="forward">
+      <Link
+        href={scoreRunHref(project, loop.baseline_run_id) + "?loop=" + encodeURIComponent(loop.id)}
+        iconEnd="forward"
+      >
         View baseline
       </Link>
-      {baseline && <Text tone="muted">{baseline.url}</Text>}
+      {baseline && <Text tone="muted">{scoringInputLabel(baseline.scoring_input)}</Text>}
       <RunScore run={baseline} />
     </Inline>
   );
   // The goal is the screen's title (ImproveScreen), so the loop's section is named by where it stands.
-  const title = loop.outcome ? "Completed loop" : "Active loop";
+  const title = loop.decision ? "Completed loop" : "Active loop";
   // The revision review is a paper sheet, the view's featured surface, so it sits on the page between the loop's
   // cards rather than inside one: cards do not nest (docs/design/visual-system.md).
-  if (loop.outcome)
+  if (loop.decision)
     return (
       <Section title={title}>
         <Panel>
@@ -324,21 +321,21 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
             {baselineRow}
             <Inline>
               <Link
-                href={scoreRunHref(project, loop.outcome.revision) + "?loop=" + encodeURIComponent(loop.id)}
+                href={scoreRunHref(project, loop.decision.comparison_run_id) + "?loop=" + encodeURIComponent(loop.id)}
                 iconEnd="forward"
               >
                 View revision
               </Link>
-              <RunScore run={scores.find((run) => run.id === loop.outcome?.revision)} />
+              <RunScore run={scores.find((run) => run.id === loop.decision?.comparison_run_id)} />
             </Inline>
           </Stack>
         </Panel>
         {/* The revision decided on, beside its baseline, with the decision written at the foot. */}
         <RevisionReview
           project={project}
-          baseline={loop.baseline}
-          revision={loop.outcome.revision}
-          decision={loop.outcome.decision}
+          baseline={loop.baseline_run_id}
+          revision={loop.decision.comparison_run_id}
+          decision={loop.decision.note}
         />
       </Section>
     );
@@ -381,7 +378,7 @@ function LoopView({ project, loop, scores }: { project: string; loop: LoopOut; s
           </Stack>
         </Panel>
         {/* The chosen revision beside its baseline, read before the team decides. */}
-        {revision && <RevisionReview project={project} baseline={loop.baseline} revision={revision} />}
+        {revision && <RevisionReview project={project} baseline={loop.baseline_run_id} revision={revision} />}
         <Panel>
           <Stack>
             <Link href={scoreRunHref(project, revision) + "?loop=" + encodeURIComponent(loop.id)} iconEnd="forward">

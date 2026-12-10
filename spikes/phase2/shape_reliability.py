@@ -27,7 +27,7 @@ from personascore.ontology.backend.ids import new_id  # noqa: E402
 
 async def one(shape: str, store: Store, n: int) -> dict[str, object]:
     """One run in `shape`: how many statements it made and how many got a citation of their own."""
-    llm = LlmRun(store, org_id="org_spike", project_id="proj_phase2", job_id=new_id("job"))
+    llm = LlmRun(store, workspace_id="workspace_spike", project_id="proj_phase2", job_id=new_id("job"))
     agent = nr.text_agent if shape == "text" else nr.structured_agent
     try:
         answer = await llm.run(

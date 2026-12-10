@@ -1,5 +1,5 @@
 /**
- * The workspace module's screens: the way in, an organisation's projects and its settings. A project's overview
+ * The workspace module's screens: the way in, a workspace's projects and its settings. A project's overview
  * (`/p/:project`) summarizes the modules above this one, so the insights module registers it.
  */
 import { lazyScreen } from "@/general/frontend/navigation/lazyScreen";
@@ -10,18 +10,18 @@ const HomeRedirect = lazyScreen(() => import("./HomeRedirect"), "HomeRedirect");
 const ProjectsScreen = lazyScreen(() => import("./ProjectsScreen"), "ProjectsScreen");
 
 export const workspaceScreens: readonly ScreenEntry[] = [
-  // The app's root has no page of its own: it sends the user to their first organisation's projects.
+  // The app's root has no page of its own: it sends the user to their first workspace's projects.
   { id: "home", path: "/", component: HomeRedirect },
-  // Short paths on purpose (`/o/`, `/p/`): ids are long, and these addresses are shared in chat and email.
-  { id: "projects", path: "/o/:org", component: ProjectsScreen },
+  // Short paths on purpose (`/w/`, `/p/`): ids are long, and these addresses are shared in chat and email.
+  { id: "projects", path: "/w/:workspace", component: ProjectsScreen },
   {
     id: "api-keys",
-    path: "/o/:org/settings/api-keys",
+    path: "/w/:workspace/settings/api-keys",
     component: lazyScreen(() => import("./ApiKeysScreen"), "ApiKeysScreen"),
   },
   {
     id: "agent-connections",
-    path: "/o/:org/settings/agent-connections",
+    path: "/w/:workspace/settings/agent-connections",
     component: lazyScreen(() => import("./AgentConnectionsScreen"), "AgentConnectionsScreen"),
   },
   {
@@ -35,12 +35,20 @@ export const workspaceScreens: readonly ScreenEntry[] = [
     path: "/account/terminals",
     component: lazyScreen(() => import("./CliLoginScreen"), "CliSessionsScreen"),
   },
-  { id: "team", path: "/o/:org/settings/members", component: lazyScreen(() => import("./TeamScreen"), "TeamScreen") },
+  {
+    id: "team",
+    path: "/w/:workspace/settings/members",
+    component: lazyScreen(() => import("./TeamScreen"), "TeamScreen"),
+  },
   {
     id: "team-invitation",
     path: "/invite/:token",
     component: lazyScreen(() => import("./InvitationScreen"), "InvitationScreen"),
   },
-  { id: "judges", path: "/o/:org/judges", component: lazyScreen(() => import("./JudgesScreen"), "JudgesScreen") },
-  { id: "billing", path: "/o/:org/billing", component: lazyScreen(() => import("./BillingScreen"), "BillingScreen") },
+  { id: "judges", path: "/w/:workspace/judges", component: lazyScreen(() => import("./JudgesScreen"), "JudgesScreen") },
+  {
+    id: "billing",
+    path: "/w/:workspace/billing",
+    component: lazyScreen(() => import("./BillingScreen"), "BillingScreen"),
+  },
 ];

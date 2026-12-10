@@ -4,12 +4,12 @@
 from personascore.general.backend.store.scorecards import CALIBRATED_SCORES, Anchor, Criterion
 
 
-def criterion(key: str, weight: int, question: str, examples: tuple[str, ...]) -> Criterion:
+def criterion(key: str, weight: int, title: str, examples: tuple[str, ...]) -> Criterion:
     """Pair one authored example per line with the exact score scale."""
     return Criterion(
         id=key,
         weight=weight,
-        question=question,
+        title=title,
         anchors=[Anchor(score=score, text=text.strip()) for score, text in zip(CALIBRATED_SCORES, examples, strict=True)],
     )
 
@@ -336,7 +336,7 @@ META_CRITERIA = [
                 "inferred reader reactions without pointing to details that support those inferences."
             ),
             (
-                "Most examples say what is present and how it relates to the question. A few rely on context from "
+                "Most examples say what is present and how it relates to the title. A few rely on context from "
                 "another anchor and become ambiguous when read alone."
             ),
             (
@@ -361,7 +361,7 @@ META_CRITERIA = [
             ),
             (
                 "Independent readers can identify the same relevant signals across varied inputs. Examples clarify "
-                "realistic exceptions without forcing graders to check details unrelated to the question."
+                "realistic exceptions without forcing graders to check details unrelated to the title."
             ),
             (
                 "Every point supplies just enough observable evidence to ground a replicable finding across ordinary "
@@ -537,7 +537,7 @@ META_CRITERIA = [
                 "actual decision and make nearly any criterion weight assignment seem arbitrary."
             ),
             (
-                "A question reflects a real audience concern, but most of the rubric assesses unrelated features. The "
+                "A title reflects a real audience concern, but most of the rubric assesses unrelated features. The "
                 "heaviest weight falls on a minor detail that rarely affects the task."
             ),
             (

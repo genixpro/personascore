@@ -52,7 +52,7 @@ export function ProjectOverviewScreen() {
     queryFn: () => api.personas(projectId),
     refetchInterval,
   });
-  const cards = useQuery({
+  const scorecards = useQuery({
     queryKey: keys.scorecards(projectId),
     queryFn: () => api.scorecards(projectId),
     refetchInterval,
@@ -62,7 +62,11 @@ export function ProjectOverviewScreen() {
     queryFn: () => api.scoreRuns(projectId),
     refetchInterval,
   });
-  const loops = useQuery({ queryKey: keys.loops(projectId), queryFn: () => api.loops(projectId), refetchInterval });
+  const loops = useQuery({
+    queryKey: keys.improvementLoops(projectId),
+    queryFn: () => api.improvementLoops(projectId),
+    refetchInterval,
+  });
   const optimizations = useQuery({
     queryKey: keys.optimizations(projectId),
     queryFn: () => api.optimizations(projectId),
@@ -90,16 +94,16 @@ export function ProjectOverviewScreen() {
   }
   const { name, product } = project.data;
   // The page is nothing without these three. A failed refresh keeps what was read; a failed first read is said.
-  const needed = [personas, cards, runs];
+  const needed = [personas, scorecards, runs];
   const failed = needed.filter((read) => read.isError && (!read.data || !transientReadFailure(read.error)));
   // Loops and optimizations only add to Next up, so their failure removes those entries and nothing else; Improve
   // reports it. The page waits for them to answer, so Next up does not change under the reader.
   const settled = !loops.isPending && !optimizations.isPending;
   const overview =
-    personas.data && cards.data && runs.data && settled
+    personas.data && scorecards.data && runs.data && settled
       ? overviewOf({
           personas: personas.data,
-          cards: cards.data,
+          scorecards: scorecards.data,
           runs: runs.data,
           loops: loops.data ?? [],
           optimizations: optimizations.data ?? [],
@@ -123,7 +127,7 @@ export function ProjectOverviewScreen() {
           error={failed[0].error}
           onRetry={() => failed.forEach((read) => void read.refetch())}
         />
-      ) : !overview || !personas.data || !cards.data ? (
+      ) : !overview || !personas.data || !scorecards.data ? (
         <Loading layout="detail" label="Loading the project's results" />
       ) : overview.scored ? (
         <>
@@ -131,12 +135,12 @@ export function ProjectOverviewScreen() {
           <LatestResults project={projectId} overview={overview} />
         </>
       ) : (
-        <FirstScore project={projectId} overview={overview} personas={personas.data} cards={cards.data} />
+        <FirstScore project={projectId} overview={overview} personas={personas.data} scorecards={scorecards.data} />
       )}
-      {product.brief && (
+      {product.description && (
         <Section title="Product" card>
-          <Text as="p" className="project-brief">
-            {product.brief}
+          <Text as="p" className="project-product-description">
+            {product.description}
           </Text>
         </Section>
       )}

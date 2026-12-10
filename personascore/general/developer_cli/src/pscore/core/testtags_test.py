@@ -20,7 +20,7 @@ def registry(**extra_tags: dict[str, object]) -> testtags.Registry:
     tags: dict[str, object] = {
         "unit": {"dimension": "level", "description": "u"},
         "integration": {"dimension": "level", "description": "i"},
-        "mongo": {"dimension": "needs", "description": "m"},
+        "record_store": {"dimension": "needs", "description": "m"},
         "external": {"dimension": "needs", "description": "e", "excluded_by_default": True},
         "slow": {"dimension": "cost", "description": "s"},
         **extra_tags,
@@ -64,8 +64,8 @@ def test_a_tag_name_must_work_as_a_pytest_marker() -> None:
         ("unit", Name("unit")),
         ("not slow", Not(Name("slow"))),
         ("!slow", Not(Name("slow"))),
-        ("unit and not mongo", BinOp("and", Name("unit"), Not(Name("mongo")))),
-        ("unit && !mongo", BinOp("and", Name("unit"), Not(Name("mongo")))),
+        ("unit and not record_store", BinOp("and", Name("unit"), Not(Name("record_store")))),
+        ("unit && !record_store", BinOp("and", Name("unit"), Not(Name("record_store")))),
         # `and` binds tighter than `or`, as in both pytest -m and Vitest --tags-filter.
         ("unit or integration and slow", BinOp("or", Name("unit"), BinOp("and", Name("integration"), Name("slow")))),
         ("(unit || integration) && slow", BinOp("and", BinOp("or", Name("unit"), Name("integration")), Name("slow"))),
@@ -76,7 +76,7 @@ def test_expressions_accept_words_and_symbols_with_the_runners_precedence(text: 
     assert testtags.parse_expr(text) == expected, f"parse of {text!r}"
 
 
-@pytest.mark.parametrize("text", ["", "unit and", "(unit", "unit mongo", "unit & mongo", "unit)"])
+@pytest.mark.parametrize("text", ["", "unit and", "(unit", "unit record_store", "unit & record_store", "unit)"])
 def test_a_malformed_expression_is_a_usage_error(text: str) -> None:
     """A typo in --tags stops with exit 2 and a message, rather than selecting something unexpected."""
     with pytest.raises(UsageError):
@@ -85,15 +85,15 @@ def test_a_malformed_expression_is_a_usage_error(text: str) -> None:
 
 def test_an_unknown_tag_is_a_usage_error_listing_the_valid_ones() -> None:
     """`--tags nonsense` fails and the message lists every tag, so the fix is on screen."""
-    with pytest.raises(UsageError, match=r"unknown tag\(s\) nonsense.*integration, mongo"):
+    with pytest.raises(UsageError, match=r"unknown tag\(s\) nonsense.*integration, record_store"):
         testtags.check_names(testtags.parse_expr("unit and nonsense"), registry())
 
 
 def test_both_renderings_select_the_same_tests_as_the_parsed_expression() -> None:
     """to_pytest and to_vitest parenthesise every operation, so precedence survives translation exactly."""
-    expr = testtags.parse_expr("not unit or mongo and not slow")
-    assert testtags.to_pytest(expr) == "(not unit or (mongo and not slow))", "pytest -m rendering"
-    assert testtags.to_vitest(expr) == "(!unit || (mongo && !slow))", "vitest --tags-filter rendering"
+    expr = testtags.parse_expr("not unit or record_store and not slow")
+    assert testtags.to_pytest(expr) == "(not unit or (record_store and not slow))", "pytest -m rendering"
+    assert testtags.to_vitest(expr) == "(!unit || (record_store && !slow))", "vitest --tags-filter rendering"
 
 
 def test_combine_excludes_tags_excluded_by_default_unless_named() -> None:
@@ -112,23 +112,25 @@ def test_combine_excludes_tags_excluded_by_default_unless_named() -> None:
 
 def test_combine_ands_the_profile_with_the_command_line() -> None:
     """A profile's tags and --tags both apply: the command line narrows a profile, never widens it."""
-    combined = testtags.combine(["not slow", "mongo"], registry())
+    combined = testtags.combine(["not slow", "record_store"], registry())
     assert combined is not None
-    assert testtags.evaluate(combined, {"mongo"}), "a fast mongo test is selected"
-    assert not testtags.evaluate(combined, {"mongo", "slow"}), "the profile's `not slow` still applies"
+    assert testtags.evaluate(combined, {"record_store"}), "a fast record_store test is selected"
+    assert not testtags.evaluate(combined, {"record_store", "slow"}), "the profile's `not slow` still applies"
 
 
 @pytest.mark.parametrize(
-    ("text", "mongo_possible"),
+    ("text", "record_store_possible"),
     [
         ("unit", True),
-        ("not mongo", False),
-        ("unit and not mongo", False),
-        ("not (mongo or slow)", False),
-        ("mongo or not mongo", True),
+        ("not record_store", False),
+        ("unit and not record_store", False),
+        ("not (record_store or slow)", False),
+        ("record_store or not record_store", True),
         ("not slow", True),
     ],
 )
-def test_can_select_tells_whether_a_selection_could_include_a_tag(text: str, mongo_possible: bool) -> None:
-    """MongoDB is started only when some mongo test could be selected."""
-    assert testtags.can_select(testtags.parse_expr(text), "mongo") is mongo_possible, f"{text!r} can select mongo"
+def test_can_select_tells_whether_a_selection_could_include_a_tag(text: str, record_store_possible: bool) -> None:
+    """MongoDB is started only when some record_store test could be selected."""
+    assert testtags.can_select(testtags.parse_expr(text), "record_store") is record_store_possible, (
+        f"{text!r} can select record_store"
+    )

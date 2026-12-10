@@ -18,7 +18,7 @@ const card: CardDetail = {
   criteria: [
     {
       id: "proof",
-      question: "Can I verify the claim?",
+      title: "Can I verify the claim?",
       weight: 1,
       anchors: [
         { score: 0, text: "No evidence." },
@@ -27,7 +27,7 @@ const card: CardDetail = {
     },
     {
       id: "promise",
-      question: "Is the benefit clear?",
+      title: "Is the benefit clear?",
       weight: 1,
       anchors: [
         { score: 0, text: "No benefit." },
@@ -46,6 +46,7 @@ async function menuItem(user: User, name: string) {
   return screen.findByRole("menuitem", { name });
 }
 const apiPath = "/api/projects/proj_1/scorecards/card_1";
+const revisions = "/api/projects/proj_1/scorecards/scl_1/revisions";
 
 it("shows stored anchors and discards edits when cancelled", async () => {
   const api = fakeApi({ [`GET ${apiPath}`]: () => json(card) });
@@ -55,7 +56,7 @@ it("shows stored anchors and discards edits when cancelled", async () => {
   await user.type(screen.getByRole("textbox", { name: "Name" }), " draft");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: /Can I verify the claim.*50%/ })).toBeTruthy();
-  expect(api.sent("POST", apiPath + "/versions")).toHaveLength(0);
+  expect(api.sent("POST", revisions)).toHaveLength(0);
 });
 
 it("heads the page with the card's avatar beside its name, or its initials, as a persona's portrait heads its profile", async () => {
@@ -80,10 +81,16 @@ it("heads the page with the card's avatar beside its name, or its initials, as a
 });
 
 it("opens the new revision after renaming", async () => {
-  const next = { ...card, id: "card_2", version: 2, current_id: "card_2" };
+  const next = {
+    ...card,
+    revision_number: 2,
+    scorecard_revision_id: "card_2",
+    current_revision_id: "card_2",
+    url_segment: "card_2",
+  };
   const api = fakeApi({
     [`GET ${apiPath}`]: () => json(card),
-    [`POST ${apiPath}/versions`]: () => json(next),
+    [`POST ${revisions}`]: () => json(next),
     ["GET " + apiPath.replace("card_1", "card_2")]: () => json(next),
   });
   const { user } = await renderScreens(scorecardsScreens, path);
@@ -92,17 +99,17 @@ it("opens the new revision after renaming", async () => {
   await user.clear(name);
   await user.type(name, "New name");
   await user.click(screen.getByRole("button", { name: "Save name" }));
-  expect(await screen.findByText("Version 2")).toBeTruthy();
-  expect(api.sent("POST", apiPath + "/versions")[0]?.body).toEqual({ name: "New name" });
+  expect(await screen.findByText("Revision 2")).toBeTruthy();
+  expect(api.sent("POST", revisions)[0]?.body).toEqual({ name: "New name", base_scorecard_revision_id: "card_1" });
 });
 
 it("preserves the draft when another editor saves first", async () => {
-  let current = card.id;
+  let current = card.scorecard_revision_id;
   fakeApi({
-    [`GET ${apiPath}`]: () => json({ ...card, current_id: current }),
-    [`POST ${apiPath}/versions`]: () => {
+    [`GET ${apiPath}`]: () => json({ ...card, current_revision_id: current }),
+    [`POST ${revisions}`]: () => {
       current = "card_2";
-      return failure(409, "A newer version is available.");
+      return failure(409, "A newer revision is available.");
     },
   });
   const { user } = await renderScreens(scorecardsScreens, path);
@@ -111,7 +118,7 @@ it("preserves the draft when another editor saves first", async () => {
   await user.clear(name);
   await user.type(name, "My draft.");
   await user.click(screen.getByRole("button", { name: "Save name" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("A newer version is available.");
+  expect((await screen.findByRole("alert")).textContent).toBe("A newer revision is available.");
   expect((await screen.findByRole("link", { name: "Open current scorecard" })).getAttribute("href")).toBe(
     "/p/proj_1/scorecards/card_2",
   );
@@ -164,24 +171,24 @@ it("shows the card's name, purpose and judges", async () => {
   expect(screen.getByText("Founder")).toBeTruthy();
 });
 
-it("archives the card as a new revision", async () => {
-  const archived = { ...card, id: "card_2", version: 2, current_id: "card_2", archived: true };
+it("archives the scorecard without changing the revision", async () => {
+  const archived = { ...card, archived: true };
   const api = fakeApi({
     [`GET ${apiPath}`]: () => json(card),
-    [`POST ${apiPath}/archive`]: () => json(archived),
-    ["GET " + apiPath.replace("card_1", "card_2")]: () => json(archived),
+    [`POST ${apiPath.replace("card_1", "scl_1")}/archive`]: () => json(archived),
   });
   const { user } = await renderScreens(scorecardsScreens, path);
   await user.click(await menuItem(user, "Archive"));
   expect(await screen.findByText(/Archived/)).toBeTruthy();
+  expect(screen.getByText(/Revision 1/)).toBeTruthy();
   expect(await menuItem(user, "Restore"), "the archived revision offers the way back").toBeTruthy();
-  expect(api.sent("POST", apiPath + "/archive")[0]?.body).toEqual({ archived: true });
+  expect(api.sent("POST", apiPath.replace("card_1", "scl_1") + "/archive")[0]?.body).toEqual({ archived: true });
 });
 
 it("shows a committee card's committee by name with its members", async () => {
   const judged = {
     ...card,
-    source: { kind: "committee" as const, persona_ids: [], committee_id: "com_1" },
+    authoring_source: { kind: "committee" as const, persona_ids: [], committee_id: "com_1" },
     committee_name: "Procurement",
     source_personas: [{ persona_id: "per_2", name: "CFO", color: "teal" as const, character: null }],
   };
@@ -216,8 +223,8 @@ it("moves to the Score tab from the header's Score a page, and keeps the tab in 
     [`GET ${apiPath}`]: () => json(card),
     "GET /api/projects/proj_1": () => failure(404, "Not needed here."),
     "POST /api/projects/proj_1/billing/quote": () =>
-      json({ maximum: 2, shortfall: 0, standard_scores: 2, premium_scores: 6 }),
-    "GET /api/projects/proj_1/score-runs?scorecard=card_1": () => json([]),
+      json({ maximum_credits: "2", shortfall_credits: "0", standard_credits: "2", premium_credits: "6" }),
+    "GET /api/projects/proj_1/score-runs?scorecard_id=scl_1": () => json([]),
   });
   const { user, address } = await renderScreens(scorecardsScreens, path + "?url=https%3A%2F%2Fa.example");
   await user.click(await screen.findByRole("button", { name: "Score a page" }));
@@ -229,7 +236,7 @@ it("moves to the Score tab from the header's Score a page, and keeps the tab in 
 it("returns to the questions to edit from another tab", async () => {
   fakeApi({
     [`GET ${apiPath}`]: () => json(card),
-    "GET /api/projects/proj_1/score-runs?scorecard=card_1": () => json([]),
+    "GET /api/projects/proj_1/score-runs?scorecard_id=scl_1": () => json([]),
   });
   const { user } = await renderScreens(scorecardsScreens, path + "?tab=history");
   await screen.findByText("No pages scored with this scorecard yet");

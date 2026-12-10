@@ -4,7 +4,7 @@
 A capture is a PDF of overlapping screenshots, one per PDF page in reading order, plus the page's visible text.
 What takes the screenshots is behind the `Capturer` protocol: the real one drives a browser (browser.py), and tests
 pass a fake. This module decides which scroll positions are photographed and turns any result, including a site
-that refuses, into a stored `Capture` that says what happened.
+that refuses, into a stored `ScoringEvidence` that says what happened.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from personascore.ontology.backend.scope import ProjectScope
 
 if TYPE_CHECKING:
     from personascore.general.backend.store import FileStore, Store
-    from personascore.general.backend.store.captures import Capture
+    from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 
 log = logging.getLogger(__name__)
 
@@ -80,33 +80,33 @@ def frame_stops(
     return kept, len(stops) - max_frames
 
 
-def capture_folder(scope: ProjectScope, capture_id: str) -> str:
+def scoring_evidence_folder(scope: ProjectScope, evidence_id: str) -> str:
     """Where one capture's files are kept, under its project's folder."""
     from personascore.general.backend.store import project_folder  # noqa: PLC0415  # Only the worker stores captures.
 
-    return f"{project_folder(scope.org_id, scope.project_id)}captures/{capture_id}/"
+    return f"{project_folder(scope.workspace_id, scope.project_id)}scoring-evidence/{evidence_id}/"
 
 
 async def take_capture(
     store: Store, files: FileStore, scope: ProjectScope, capturer: Capturer, *, url: str, viewport: Viewport
-) -> Capture:
+) -> ScoringEvidence:
     """Capture `url` and store the result in the project, whatever it was.
 
     Never raises for a page that cannot be captured: a capturer that crashes is recorded as a failed capture, so
     the caller always has a record to show. The crash itself is logged with its traceback, not shown to the user.
     """
-    from personascore.general.backend.store.captures import Capture  # noqa: PLC0415  # Browser has no store.
+    from personascore.general.backend.store.scoring_evidence import ScoringEvidence  # noqa: PLC0415  # Browser has no store.
 
     try:
         got = await capturer.capture(url, viewport)
     except Exception:
         log.exception("capture of %s failed", url)
         got = Captured(outcome=CaptureOutcome.failed, detail=FAILED_DETAIL)
-    capture_id = new_id("cap")
+    evidence_id = new_id("evd")
     pdf_path = text_path = digest = None
     cover_path = None
     if got.outcome == CaptureOutcome.ok and got.pdf:
-        folder = capture_folder(scope, capture_id)
+        folder = scoring_evidence_folder(scope, evidence_id)
         pdf_path, text_path = f"{folder}{viewport}.pdf", f"{folder}{viewport}.txt"
         await files.put_bytes(pdf_path, got.pdf, "application/pdf")
         await files.put_bytes(text_path, got.text.encode("utf-8"), "text/plain; charset=utf-8")
@@ -114,9 +114,9 @@ async def take_capture(
             cover_path = f"{folder}cover.webp"
             await files.put_bytes(cover_path, got.cover, "image/webp")
         digest = hashlib.sha256(got.pdf).hexdigest()
-    capture = Capture(
-        id=capture_id,
-        org_id=scope.org_id,
+    capture = ScoringEvidence(
+        id=evidence_id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         url=url,
         final_url=got.final_url,
@@ -125,12 +125,12 @@ async def take_capture(
         detail=got.detail,
         pdf_path=pdf_path,
         text_path=text_path,
-        frames=got.frames if pdf_path else 0,
+        page_count=got.frames if pdf_path else 0,
         frames_skipped=got.frames_skipped if pdf_path else 0,
         page_height=got.page_height,
-        digest=digest,
+        pdf_sha256=digest,
         cover_path=cover_path,
     )
-    await store.captures.insert(scope, capture)
-    await store.events.append(scope.project_id, ["sites"])
+    await store.scoring_evidence.insert(scope, capture)
+    await store.events.append(scope.project_id, ["scoring_evidence"])
     return capture

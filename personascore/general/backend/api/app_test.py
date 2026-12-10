@@ -222,7 +222,7 @@ async def test_failed_storage_initialization_prevents_local_startup(monkeypatch,
 @pytest.mark.component
 async def test_cloud_startup_leaves_database_preparation_to_the_release(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Scaling the API must never run release-time database writes."""
-    app = _build(monkeypatch, tmp_path / "no-build", mcp_origin="https://app.example", env="cloud")
+    app = _build(monkeypatch, tmp_path / "no-build", public_origin="https://app.example", runtime_environment="cloud")
     life = _Lifecycle()
     life.install(monkeypatch, app)
     async with app_module.lifespan(app):

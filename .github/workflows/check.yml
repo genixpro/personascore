@@ -74,7 +74,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     env:
       PYTEST_XDIST_AUTO_NUM_WORKERS: '2'
-      PERSONASCORE_TEST_DATA_BACKEND: ${{ matrix.backend }}
+      PSCORE_TEST_RECORD_STORE_BACKEND: ${{ matrix.backend }}
       PSCORE_TEST_POSTGRESQL_URL: postgresql://postgres@127.0.0.1:5432/personascore_test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -86,4 +86,4 @@ jobs:
           pipx install uv==0.13.9
           npm install --global pnpm@12.25.1
           ./pscore install
-          ./pscore test --part backend --tags mongo
+          ./pscore test --part backend --tags record_store

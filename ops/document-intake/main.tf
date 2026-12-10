@@ -241,6 +241,8 @@ resource "google_cloud_run_v2_job" "signatures" {
       containers {
         image   = local.clam
         command = ["sh", "-ec"]
+        # FreshClam loads the full database to test an update before publishing it.
+        resources { limits = { cpu = "1", memory = "4Gi" } }
         args    = ["mkdir -p /tmp/db; cp /var/lib/clamav/*.cvd* /tmp/db/ 2>/dev/null || true; for f in /signatures/*.cvd* /signatures/*.cld*; do test ! -f \"$f\" || cp \"$f\" /tmp/db/; done; chown -R clamav /tmp/db; freshclam --datadir=/tmp/db --stdout; for f in /tmp/db/*.cld* /tmp/db/*.cvd*; do test ! -f \"$f\" || cp \"$f\" /signatures/; done"]
         volume_mounts {
           name       = "signatures"
@@ -277,7 +279,8 @@ resource "google_cloud_run_v2_service" "receiver" {
     service_account = var.worker_account
     scaling { max_instance_count = 3 }
     vpc_access {
-      egress = "PRIVATE_RANGES_ONLY"
+      # The receiver needs the same allowlisted Atlas egress as the worker.
+      egress = "ALL_TRAFFIC"
       network_interfaces {
         network    = var.worker_network
         subnetwork = var.worker_subnetwork
@@ -288,7 +291,7 @@ resource "google_cloud_run_v2_service" "receiver" {
       command = ["uvicorn"]
       args    = ["personascore.sites.backend.document_events:app", "--host", "0.0.0.0", "--port", "8080"]
       dynamic "env" {
-        for_each = merge(var.worker_environment, { QUARANTINE_BUCKET = var.quarantine_bucket, FILES_BACKEND = "gcs", WORK_BACKEND = "cloud_tasks" })
+        for_each = merge(var.worker_environment, { QUARANTINE_BUCKET = var.quarantine_bucket, ARTIFACT_STORE_BACKEND = "gcs", TASK_QUEUE_BACKEND = "cloud_tasks" })
         content {
           name  = env.key
           value = env.value

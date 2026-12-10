@@ -16,7 +16,7 @@ import { Stat } from "@/general/frontend/ui/display/Stat";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/general/frontend/ui/collections/Table";
 import { formatDate } from "@/general/frontend/ui/display/format";
-import { activityDetail, activityTitle, signedScores } from "./scoreHistory";
+import { activityDetail, activityTitle, signedCredits } from "./creditActivity";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -34,24 +34,24 @@ function scoringReturn(candidate: string | null): string | null {
 
 /** Only a credited purchase ends the pending state after a Checkout return. */
 export function BillingScreen() {
-  const { org = "" } = useAddressParams();
+  const { workspace = "" } = useAddressParams();
   const [params] = useSearchParams();
   const purchase = params.get("purchase");
-  const cart = params.get("cart") === "scores";
+  const cart = params.get("cart") === "credits";
   // Stripe returns to workspace billing on success or cancellation. Keep this tab's scoring draft across that trip.
-  const storageKey = `scoring-return:${org}`;
+  const storageKey = `scoring-return:${workspace}`;
   const returnTo = scoringReturn(cart ? params.get("return") : sessionStorage.getItem(storageKey));
   const [before, setBefore] = useState<number>();
   const query = useQuery({
-    queryKey: ["org", org, "billing", purchase, before],
-    queryFn: () => api.billing(org, purchase, before),
+    queryKey: ["workspace", workspace, "billing", purchase, before],
+    queryFn: () => api.billing(workspace, purchase, before),
     refetchInterval: (q) => (purchase && !q.state.data?.confirmed ? 2500 : false),
   });
   const attempt = useRef<{ pack: string; id: string } | null>(null);
   const buy = useMutation({
     mutationFn: (pack: string) => {
       if (attempt.current?.pack !== pack) attempt.current = { pack, id: crypto.randomUUID() };
-      return api.checkout(org, pack, attempt.current.id);
+      return api.checkout(workspace, pack, attempt.current.id);
     },
     onSuccess: (result) => {
       if (cart && returnTo) sessionStorage.setItem(storageKey, returnTo);
@@ -64,19 +64,19 @@ export function BillingScreen() {
     return (
       <Page>
         {/* The frame and title stay in every state, so a founder still sees where they are (visual-system.md). */}
-        <ScreenHeader title={cart ? "Choose a score pack" : "Workspace billing"} />
+        <ScreenHeader title={cart ? "Choose a credit pack" : "Workspace billing"} />
         <ErrorState title="Billing could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
       </Page>
     );
   const heading = (
     <ScreenHeader
-      title={cart ? "Choose a score pack" : "Workspace billing"}
+      title={cart ? "Choose a credit pack" : "Workspace billing"}
       explain={wallet?.checkout_mode === "test" ? "Stripe sandbox · Test purchases only" : undefined}
       // Billing is reached from a checkout on Scoring, or from the workspace's projects; the trail leads back there.
       trail={[
         returnTo
           ? { label: "Scoring", href: returnTo, onPress: () => sessionStorage.removeItem(storageKey) }
-          : { label: "Projects", href: `/o/${org}` },
+          : { label: "Projects", href: `/w/${workspace}` },
       ]}
     />
   );
@@ -89,30 +89,30 @@ export function BillingScreen() {
     );
   const packs =
     wallet.checkout_mode === "disabled" ? (
-      <Section title={cart ? "Available packs" : "Buy scores"}>
+      <Section title={cart ? "Available packs" : "Buy credits"}>
         <Text tone="muted">Score purchases are unavailable.</Text>
       </Section>
     ) : (
       <Section
-        title={cart ? "Available packs" : "Buy scores"}
-        note={wallet.owner ? undefined : "Ask a workspace owner to buy scores."}
+        title={cart ? "Available packs" : "Buy credits"}
+        note={wallet.owner ? undefined : "Ask a workspace owner to buy credits."}
       >
         <Grid min="xs" gap="sm">
           {wallet.packs.map((pack) => (
             <Panel key={pack.id}>
               <Stack gap="sm" align="start">
-                <Heading level={3}>{pack.scores.toLocaleString()} scores</Heading>
+                <Heading level={3}>{Number(pack.credits).toLocaleString()} credits</Heading>
                 <Stack gap="2xs">
                   <Text size="xl" weight="semibold">
                     {dollars.format(pack.cents / 100)}
                   </Text>
                   <Text size="sm" tone="muted">
-                    USD · {pack.cents / pack.scores}¢ per score
+                    USD · {pack.cents / Number(pack.credits)}¢ per credit
                   </Text>
                 </Stack>
                 {wallet.owner && (
                   <Button
-                    aria-label={`Buy pack of ${pack.scores.toLocaleString()} scores`}
+                    aria-label={`Buy pack of ${Number(pack.credits).toLocaleString()} credits`}
                     isDisabled={buy.isPending}
                     onPress={() => buy.mutate(pack.id)}
                   >
@@ -141,8 +141,8 @@ export function BillingScreen() {
           <Section title="Balance">
             <Stat
               featured
-              label="Scores available"
-              value={wallet.balance.toLocaleString()}
+              label="Credits available"
+              value={Number(wallet.balance_credits).toLocaleString()}
               note={
                 <>
                   {wallet.free_research
@@ -163,7 +163,7 @@ export function BillingScreen() {
       )}
       {!cart && (
         <Section
-          title="Score history"
+          title="Billing history"
           actions={
             <>
               {before !== undefined && (
@@ -184,10 +184,10 @@ export function BillingScreen() {
           ) : (
             // The table is the card's only content, so the card's edge is its frame (visual-system.md, Table).
             <Panel padding="none">
-              <Table aria-label="Score history">
+              <Table aria-label="Billing history">
                 <TableHeader>
                   <Column isRowHeader>Activity</Column>
-                  <Column className="num">Scores</Column>
+                  <Column className="num">Credits</Column>
                 </TableHeader>
                 <TableBody items={wallet.history}>
                   {(row) => (
@@ -211,7 +211,7 @@ export function BillingScreen() {
                           {activityDetail(row) && ` · ${activityDetail(row)}`}
                         </Text>
                       </Cell>
-                      <Cell className="num fig">{signedScores(row.scores)}</Cell>
+                      <Cell className="num fig">{signedCredits(Number(row.credit_change))}</Cell>
                     </Row>
                   )}
                 </TableBody>

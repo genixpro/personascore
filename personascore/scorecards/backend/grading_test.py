@@ -92,7 +92,7 @@ def test_repeats_become_a_mean_and_a_range_per_criterion_and_a_total_each():
     # The words come from the repeat nearest the mean: 72 for relevance, and the earliest 40 for proof.
     assert (relevance.evidence, relevance.page) == ("Names the role.", 1)
     assert proof.evidence == "Logos only. (first)"
-    assert (relevance.weight, relevance.question) == (3, "Is there relevance?")
+    assert (relevance.weight, relevance.criterion_title) == (3, "Is there relevance?")
 
 
 @pytest.mark.unit

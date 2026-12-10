@@ -66,7 +66,7 @@ illustrator: Agent[CallInfo, BinaryImage] = Agent(
 )
 
 
-async def request_character(store: Store, settings: Settings, persona: Persona, uid: str) -> Job:
+async def request_character(store: Store, settings: Settings, persona: Persona, user_id: str) -> Job:
     """Serialize starts for the same persona so duplicate clicks and import retries share a single generation."""
     if issue := feature_issues(settings)["artwork"]:
         raise JobRefusedError(f"Configure {issue} for artwork.")
@@ -81,14 +81,14 @@ async def request_character(store: Store, settings: Settings, persona: Persona, 
             persona.scope,
             JobKind.persona_character,
             persona.id,
-            uid,
+            user_id,
             task=TASK,
             total=2,
             daily_cap=settings.max_character_runs_per_day,
         )
 
 
-async def on_creation(store: Store, settings: Settings, persona: Persona, uid: str) -> Job | None:
+async def on_creation(store: Store, settings: Settings, persona: Persona, user_id: str) -> Job | None:
     """Creation has committed. Keep the usable persona if scheduling is unavailable."""
     if persona.character:
         return None
@@ -97,7 +97,7 @@ async def on_creation(store: Store, settings: Settings, persona: Persona, uid: s
         existing = await store.jobs.latest_for(persona.scope, JobKind.persona_character, persona.id)
         if existing:
             return existing
-        return await request_character(store, settings, persona, uid)
+        return await request_character(store, settings, persona, user_id)
     except JobRefusedError:
         return await store.jobs.latest_for(persona.scope, JobKind.persona_character, persona.id)
     except Exception:
@@ -109,7 +109,7 @@ async def execute_character(store: Store, llm: LlmRun, settings: Settings, scope
     """Publish the completed identity atomically. Research and scores never use the fictional design as evidence."""
 
     async def work(job: Job, progress: JobProgress) -> None:
-        persona = await store.personas.get(scope, job.subject_id)
+        persona = await store.personas.get(scope, job.target_id)
         # A queued delivery can outlive its persona, or arrive after another worker saved its portrait.
         if not persona:
             await progress.fail("The persona was removed.")
@@ -139,7 +139,7 @@ async def execute_character(store: Store, llm: LlmRun, settings: Settings, scope
         # These accents match the persistent Chorus chips on the roster and scoring panel.
         accents = {"coral": "#F2604E", "teal": "#12A39A", "butter": "#FFD15C", "lilac": "#9B8CFF"}
         art_brief = json.dumps({"subject": brief.design, "clothing_accent": accents[persona.persona_color]})
-        image = await llm.run(illustrator, art_brief, model=settings.model_portrait, purpose="character_portrait")
+        image = await llm.run(illustrator, art_brief, model=settings.image_generation_model, purpose="character_portrait")
         character = PersonaCharacter(first_name=brief.first_name, portrait=thumbnail_data(image.output.data))
         if not await store.personas.update(scope, persona.id, PersonaPatch(character=character)):
             await progress.fail("The persona was removed.")
@@ -151,14 +151,16 @@ async def execute_character(store: Store, llm: LlmRun, settings: Settings, scope
 
 
 @task(TASK)
-async def character_task(org_id: str, project_id: str, job_id: str) -> None:
+async def character_task(workspace_id: str, project_id: str, job_id: str) -> None:
     """Execute a queued generation under the worker lease, including duplicate Cloud Tasks deliveries."""
     store = Store()
     async with store.leases.hold(f"character:{job_id}") as held:
         if held is None:
             return
-        llm = LlmRun(store, org_id=org_id, project_id=project_id, job_id=job_id)
+        llm = LlmRun(store, workspace_id=workspace_id, project_id=project_id, job_id=job_id)
         try:
-            await execute_character(store, llm, get_settings(), ProjectScope(org_id=org_id, project_id=project_id), job_id)
+            await execute_character(
+                store, llm, get_settings(), ProjectScope(workspace_id=workspace_id, project_id=project_id), job_id
+            )
         finally:
             await llm.aclose()

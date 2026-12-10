@@ -14,19 +14,19 @@ from personascore.general.backend.store import Store
 from personascore.general.backend.store.personas import Persona, PersonaPatch
 from personascore.ontology.backend.scope import ProjectScope
 
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
-MINE = ProjectScope(org_id="org_a", project_id="proj_1")
-SIBLING = ProjectScope(org_id="org_a", project_id="proj_2")
-# The same project id under another organization: a scope built from a forged or stale organization.
-FORGED = ProjectScope(org_id="org_b", project_id="proj_1")
+MINE = ProjectScope(workspace_id="workspace_a", project_id="proj_1")
+SIBLING = ProjectScope(workspace_id="workspace_a", project_id="proj_2")
+# The same project id under another workspace: a scope built from a forged or stale workspace.
+FORGED = ProjectScope(workspace_id="workspace_b", project_id="proj_1")
 
 
 def _persona(persona_id: str, scope: ProjectScope = MINE, minute: int = 0) -> Persona:
     # An explicit time per document: two made in the same millisecond would otherwise have no order to test.
     return Persona(
         id=persona_id,
-        org_id=scope.org_id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         name="Head of Product",
         created_by="u1",
@@ -74,10 +74,12 @@ async def test_list_is_in_the_order_made_and_can_be_reversed(store: Store):
 
 async def test_update_validates_each_field_and_never_moves_a_document(store: Store):
     await store.personas.insert(MINE, _persona("per_1"))
-    changed = await store.personas.update(MINE, "per_1", PersonaPatch(name="VP Product", weight=4))
-    assert changed is not None and (changed.name, changed.weight) == ("VP Product", 4)
-    with pytest.raises(ValueError, match="weight"):
-        await store.personas.update(MINE, "per_1", PersonaPatch(weight=4).model_copy(update={"weight": 9}))
+    changed = await store.personas.update(MINE, "per_1", PersonaPatch(name="VP Product", default_committee_weight=4))
+    assert changed is not None and (changed.name, changed.default_committee_weight) == ("VP Product", 4)
+    with pytest.raises(ValueError, match="default_committee_weight"):
+        await store.personas.update(
+            MINE, "per_1", PersonaPatch(default_committee_weight=4).model_copy(update={"default_committee_weight": 9})
+        )
     with pytest.raises(ValueError, match="never moves"):
         await store.personas.update(MINE, "per_1", _persona("per_1", SIBLING))
 
@@ -117,9 +119,14 @@ async def test_a_rejected_merged_record_is_never_written(store: Store):
     """Field-level validation must not allow a duplicate seat to reach storage."""
     from personascore.general.backend.store.committees import Committee, CommitteeMember, CommitteePatch
 
-    member = CommitteeMember(persona_id="per_1", weight=1)
+    member = CommitteeMember(persona_id="per_1", authoring_weight=1)
     team = Committee(
-        id="com_first", org_id=MINE.org_id, project_id=MINE.project_id, name="Buyers", members=[member], created_by="u1"
+        id="com_first",
+        workspace_id=MINE.workspace_id,
+        project_id=MINE.project_id,
+        name="Buyers",
+        members=[member],
+        created_by="u1",
     )
     await store.committees.insert(MINE, team)
     with pytest.raises(ValueError, match="more than once"):
@@ -134,7 +141,7 @@ async def test_concurrent_independent_changes_to_one_document_are_both_kept(stor
     persona = await store.personas.insert(MINE, _persona("per_a"))
     await asyncio.gather(
         store.personas.update(MINE, persona.id, PersonaPatch(name="Buyer")),
-        store.personas.update(MINE, persona.id, PersonaPatch(weight=3)),
+        store.personas.update(MINE, persona.id, PersonaPatch(default_committee_weight=3)),
     )
     updated = await store.personas.get(MINE, persona.id)
-    assert updated is not None and (updated.name, updated.weight) == ("Buyer", 3)
+    assert updated is not None and (updated.name, updated.default_committee_weight) == ("Buyer", 3)

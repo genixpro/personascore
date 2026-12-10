@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from personascore.general.backend.store import Store
-from personascore.general.backend.store.directory import SharedProfile
+from personascore.general.backend.store.directory import SharedPersonaSnapshot
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.enums import BuyingRole, ClaimKind, EvidenceKind
 from personascore.ontology.backend.evidence import Claim, Source
@@ -23,7 +23,7 @@ def profile(
     kind: ClaimKind,
     page: str,
     title: str,
-) -> SharedProfile:
+) -> SharedPersonaSnapshot:
     """Keep buying context separate from sourced occupational duties and date the editorial review."""
     source = Source(
         id="src_bls", url=f"https://www.bls.gov/ooh/{page}.htm", domain="bls.gov", title=title, kind=EvidenceKind.official
@@ -32,13 +32,13 @@ def profile(
     character = PersonaCharacter(
         first_name=first_name, portrait="data:image/webp;base64," + b64encode(portrait.read_bytes()).decode("ascii")
     )
-    return SharedProfile(
+    return SharedPersonaSnapshot(
         character=character,
         name=name,
         segment=segment,
         buying_role=role,
         description=summary,
-        version="",
+        snapshot_version="",
         publisher="Persona Score",
         origin="editorial",
         researched_at=datetime(2026, 12, 8, tzinfo=UTC),

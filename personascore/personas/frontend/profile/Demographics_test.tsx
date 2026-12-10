@@ -13,7 +13,7 @@ it("renders published age shares with confidence intervals and an exact-values t
   renderWithProviders(
     <ResearchRecord
       research={research({
-        sections: ["role", "demographics"],
+        researched_modules: ["role", "demographics"],
         demographics: [
           {
             source_ids: ["src_1"],
@@ -53,7 +53,7 @@ it("renders published age shares with confidence intervals and an exact-values t
 
 it("keeps legacy prose readable and identifies empty structured research", () => {
   const packet = research({
-    sections: ["role", "demographics"],
+    researched_modules: ["role", "demographics"],
     claims: [
       { id: "legacy", kind: "demographic", statement: "Most hold a degree.", backing: "cited", source_ids: ["src_1"] },
     ],
@@ -76,7 +76,7 @@ it("shows pay, a multi-year outlook, and the method behind modeled shares", asyn
   renderWithProviders(
     <ResearchRecord
       research={research({
-        sections: ["role", "demographics"],
+        researched_modules: ["role", "demographics"],
         demographics: [
           {
             source_ids: ["src_1"],

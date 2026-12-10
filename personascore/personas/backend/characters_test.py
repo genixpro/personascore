@@ -19,7 +19,7 @@ from personascore.general.backend.store.store_testing import SCOPE, persona
 from personascore.personas.backend import characters
 from personascore.personas.backend.characters import execute_character, request_character
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_duplicate_delivery_keeps_the_generated_identity(
@@ -45,7 +45,7 @@ async def test_duplicate_delivery_keeps_the_generated_identity(
     monkeypatch.setattr(characters, "Store", lambda: store)
     monkeypatch.setattr(characters, "LlmRun", lambda *args, **kwargs: llm)
     async with store.leases.hold(f"character:{job.id}"):
-        await characters.character_task(SCOPE.org_id, SCOPE.project_id, job.id)
+        await characters.character_task(SCOPE.workspace_id, SCOPE.project_id, job.id)
     assert len(replies) == 2
     await queue.run()
     await execute_character(store, llm, Settings(), SCOPE, job.id)

@@ -2,7 +2,7 @@
 """The personas API: a project's personas, adding and removing one, researching one, and suggesting new ones.
 
 The module owns its router; `personascore.general.backend.api.app` only mounts it. Every route takes its project
-through `load_project`, which has already checked the caller's membership of the project's organization.
+through `load_project`, which has already checked the caller's membership of the project's workspace.
 """
 
 from __future__ import annotations
@@ -19,14 +19,14 @@ from personascore.general.backend.store import Store
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.personas import Persona, PersonaPatch, draft_persona_id
 from personascore.general.backend.store.projects import Project
-from personascore.general.backend.store.research import PersonaResearch
+from personascore.general.backend.store.research import PersonaResearchReport
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.tenancy.agent_access import mcp_connection
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
 from personascore.general.backend.tenancy.references import addressed
 from personascore.general.backend.tenancy.scope import load_project
 from personascore.general.backend.work.jobs import JobRefusedError
-from personascore.ontology.backend.enums import JobKind, ResearchSection
+from personascore.ontology.backend.enums import JobKind, ResearchModule
 from personascore.ontology.backend.sids import SidKind
 from personascore.personas.backend.characters import on_creation, request_character
 from personascore.personas.backend.personas import PersonaCapReachedError, add_persona, remove_persona
@@ -38,11 +38,11 @@ from personascore.personas.backend.schemas import (
     PersonaDetailOut,
     PersonaFavorite,
     PersonaOut,
-    PersonaSuggestionsOut,
-    ResearchOut,
+    PersonaSuggestionOut,
+    PersonaSuggestionSetOut,
+    ResearchReportOut,
     ResearchSettings,
     SourceOut,
-    SuggestedPersonaOut,
 )
 from personascore.personas.backend.suggestions import start_suggestions
 
@@ -52,7 +52,7 @@ NOT_FOUND_PERSONA = "That persona was not found."
 
 
 def persona_out(
-    persona: Persona, research: PersonaResearch | None = None, job: Job | None = None, character_job: Job | None = None
+    persona: Persona, research: PersonaResearchReport | None = None, job: Job | None = None, character_job: Job | None = None
 ) -> PersonaOut:
     """A stored persona as the API sends it, with when it was last researched and its newest research run."""
     return PersonaOut(
@@ -66,25 +66,25 @@ def persona_out(
         segment=persona.segment,
         description=persona.description,
         buying_role=persona.buying_role,
-        weight=persona.weight,
-        sections=persona.sections,
+        default_committee_weight=persona.default_committee_weight,
+        research_modules=persona.research_modules,
         created_at=persona.created_at,
-        listing_id=persona.listing_id,
+        copied_from_listing_id=persona.copied_from_listing_id,
         researched_at=research.created_at if research else None,
         research_job=job_out(job) if job else None,
     )
 
 
-def research_out(research: PersonaResearch) -> ResearchOut:
+def research_out(research: PersonaResearchReport) -> ResearchReportOut:
     """Stored research as the API sends it. Each claim's backing is worked out here, from its sources' kinds."""
-    return ResearchOut(
+    return ResearchReportOut(
         id=research.id,
         created_at=research.created_at,
         model=research.model,
         role_confidence=research.role_confidence,
         role_summary=research.role_summary,
         role_source_ids=research.role_source_ids,
-        sections=research.sections,
+        researched_modules=research.researched_modules,
         demographics=research.demographics,
         claims=[ClaimOut(**c.model_dump(), backing=research.backing(c)) for c in research.claims],
         # Excerpts stay on the server for now: no screen shows them, and they can be long.
@@ -109,22 +109,23 @@ async def list_personas(project: Project = Depends(load_project), store: Store =
 
 
 # Declared before the routes that take a persona's id, which would otherwise read "suggestions" as one.
-@router.get("/suggestions", response_model=PersonaSuggestionsOut)
+@router.get("/suggestions", response_model=PersonaSuggestionSetOut)
 async def get_suggestions(
     project: Project = Depends(load_project), store: Store = Depends(get_store)
-) -> PersonaSuggestionsOut:
+) -> PersonaSuggestionSetOut:
     """The newest personas suggested for the project, and where the newest suggestion run stands."""
     scope = project.scope
-    suggestions = await store.persona_suggestions.latest(scope)
+    suggestion_set = await store.persona_suggestion_sets.latest(scope)
     job = await store.jobs.latest_for(scope, JobKind.persona_suggestions, project.id)
     # A candidate the user has added is no longer a suggestion; matching by name is what "already listed" means
     # everywhere else (suggestions.py).
     listed = {p.name.casefold() for p in await store.personas.list(scope)}
-    candidates = [c for c in suggestions.candidates if c.name.casefold() not in listed] if suggestions else []
-    return PersonaSuggestionsOut(
+    suggestions = [c for c in suggestion_set.suggestions if c.name.casefold() not in listed] if suggestion_set else []
+    return PersonaSuggestionSetOut(
         job=job_out(job) if job else None,
-        created_at=suggestions.created_at if suggestions else None,
-        candidates=[SuggestedPersonaOut(**c.model_dump()) for c in candidates],
+        id=suggestion_set.id if suggestion_set else None,
+        created_at=suggestion_set.created_at if suggestion_set else None,
+        suggestions=[PersonaSuggestionOut(**c.model_dump()) for c in suggestions],
     )
 
 
@@ -138,10 +139,10 @@ async def post_suggestions(
     """Start a run that proposes personas for the project. Any member may.
 
     409 with the reason when the product has no description yet, a run is already under way, or the workspace has
-    used the day's runs. The candidates are on GET .../personas/suggestions; adding one is POST .../personas.
+    used the day's runs. The suggestions are on GET .../personas/suggestions; adding one is POST .../personas.
     """
     try:
-        return job_out(await start_suggestions(store, settings, project, user.uid))
+        return job_out(await start_suggestions(store, settings, project, user.user_id))
     except JobRefusedError as e:
         raise HTTPException(409, str(e)) from e
 
@@ -185,7 +186,9 @@ async def post_research(
         raise HTTPException(404, NOT_FOUND_PERSONA)
     try:
         return job_out(
-            await start_research(store, settings, persona, user.uid, quote_id, sections=body.sections if body else None)
+            await start_research(
+                store, settings, persona, user.user_id, quote_id, research_modules=body.research_modules if body else None
+            )
         )
     except (ResearchRefusedError, BillingConflictError) as e:
         raise HTTPException(409, str(e)) from e
@@ -215,7 +218,7 @@ async def _create_researched_persona(
     store: Store,
     settings: Settings,
 ) -> PersonaOut:
-    """Create a persona from the wizard and start researching the sections it chose. Any member may.
+    """Create a persona from the wizard and start researching the research_modules it chose. Any member may.
 
     Everything that could refuse the research is checked before anything is written, so a 409 leaves no persona
     behind: the persona cap, a research run already under way, the day's runs, and the accepted price. A retry with
@@ -246,10 +249,12 @@ async def _create_researched_persona(
         raise HTTPException(409, str(e)) from e
     # Written only now that nothing above refused; the character and the research then start on it.
     seed = PersonaCreate.model_validate(body.model_dump(include=set(PersonaCreate.model_fields)))
-    persona = await create_persona_record(seed, project, user.uid, store, settings, persona_id=pid, sections=body.sections)
-    character = await on_creation(store, settings, persona, user.uid)
+    persona = await create_persona_record(
+        seed, project, user.user_id, store, settings, persona_id=pid, research_modules=body.research_modules
+    )
+    character = await on_creation(store, settings, persona, user.user_id)
     try:
-        job = await start_research(store, settings, persona, user.uid, quote_id)
+        job = await start_research(store, settings, persona, user.user_id, quote_id)
     except (ResearchRefusedError, BillingConflictError):
         # Lost a race after the checks: keep the persona, whose page offers the research again.
         job = None
@@ -264,11 +269,13 @@ async def create_persona_record(
     settings: Settings,
     *,
     persona_id: str | None = None,
-    sections: list[ResearchSection] | None = None,
+    research_modules: list[ResearchModule] | None = None,
 ) -> Persona:
     """Persist the role before any optional, separately authorized background work."""
     try:
-        return await add_persona(store, settings, project.scope, actor, body, persona_id=persona_id, sections=sections)
+        return await add_persona(
+            store, settings, project.scope, actor, body, persona_id=persona_id, research_modules=research_modules
+        )
     except PersonaCapReachedError as e:
         raise HTTPException(
             409, f"This project already has {settings.max_personas_per_project} personas, the most it can hold."
@@ -288,7 +295,7 @@ async def generate_character(
     if persona is None:
         raise HTTPException(404, NOT_FOUND_PERSONA)
     try:
-        return job_out(await request_character(store, settings, persona, user.uid))
+        return job_out(await request_character(store, settings, persona, user.user_id))
     except JobRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
 

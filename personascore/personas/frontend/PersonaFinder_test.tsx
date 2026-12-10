@@ -25,7 +25,7 @@ const ANALYST = persona({
   name: "Computer systems analyst",
   segment: "US organizations evaluating IT changes",
   buying_role: "evaluator",
-  listing_id: "listing_analyst",
+  copied_from_listing_id: "listing_analyst",
   favorited: true,
   character: null,
 });
@@ -33,7 +33,7 @@ const ANALYST = persona({
 function listing(overrides: Partial<DirectoryEntry> = {}): DirectoryEntry {
   return {
     id: "listing_buyer",
-    version: "v1",
+    snapshot_version: "v1",
     publisher: "Harbor Labs",
     origin: "community",
     character: null,
@@ -61,7 +61,7 @@ function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
         name: "Head of Product",
         persona_color: "teal",
         character: null,
-        weight: 4,
+        authoring_weight: 4,
       },
     ],
     created_at: "2026-03-07T09:00:00Z",

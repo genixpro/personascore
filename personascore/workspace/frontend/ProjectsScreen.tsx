@@ -1,5 +1,5 @@
 /**
- * An organisation's projects (`/o/:org`): every project the organisation holds, newest first, and the form to
+ * A workspace's projects (`/w/:workspace`): every project the workspace holds, newest first, and the form to
  * start a new one. A project is one product whose personas are researched and whose sites are scored.
  */
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
@@ -20,14 +20,14 @@ import { projectHref } from "./links";
 
 /** The projects table and the "New project" button, which opens the form above the list. */
 export function ProjectsScreen() {
-  // The route always has `:org`; the default only satisfies the type, and an empty id would be refused by the API.
-  const { org = "" } = useAddressParams();
-  return <ProjectList key={org} org={org} />;
+  // The route always has `:workspace`; the default only satisfies the type, and an empty id would be refused by the API.
+  const { workspace = "" } = useAddressParams();
+  return <ProjectList key={workspace} workspace={workspace} />;
 }
 
 /** The creation draft belongs to the workspace for which it was opened. */
-function ProjectList({ org }: { org: string }) {
-  const query = useQuery({ queryKey: keys.projects(org), queryFn: () => api.projects(org) });
+function ProjectList({ workspace }: { workspace: string }) {
+  const query = useQuery({ queryKey: keys.projects(workspace), queryFn: () => api.projects(workspace) });
   const [formOpen, setFormOpen] = useState(false);
   const newProjectRef = useRef<HTMLButtonElement>(null);
   // Cancelling hands focus back to the button that opened the form.
@@ -51,7 +51,7 @@ function ProjectList({ org }: { org: string }) {
         }
       />
 
-      {formOpen && <NewProjectForm org={org} onCancel={cancel} />}
+      {formOpen && <NewProjectForm workspace={workspace} onCancel={cancel} />}
 
       <RefreshNotice query={query} />
       {query.isPending ? (
@@ -91,25 +91,24 @@ function ProjectList({ org }: { org: string }) {
 }
 
 /** A short form for a new project. Only the name is required, and it says so beside itself when left empty. */
-function NewProjectForm({ org, onCancel }: { org: string; onCancel: () => void }) {
+function NewProjectForm({ workspace, onCancel }: { workspace: string; onCancel: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [brief, setBrief] = useState("");
+  const [description, setDescription] = useState("");
 
   const create = useMutation({
     mutationFn: () =>
-      api.createProject(org, {
+      api.createProject(workspace, {
         name: name.trim(),
         // An address left empty is sent as null ("no website"), not as an empty string the API would have to refuse.
-        product_url: url.trim() || null,
-        brief: brief.trim(),
+        product: { url: url.trim() || null, description: description.trim() },
       }),
     onSuccess: (project) => {
       // Seed the project's cache with the response so its overview opens without a loading state.
       queryClient.setQueryData(keys.project(project.id), project);
-      void queryClient.invalidateQueries({ queryKey: keys.projects(org) });
+      void queryClient.invalidateQueries({ queryKey: keys.projects(workspace) });
       void navigate(projectHref(project.url_segment ?? project.id));
     },
   });
@@ -149,10 +148,10 @@ function NewProjectForm({ org, onCancel }: { org: string; onCancel: () => void }
           autoComplete="off"
         />
         <TextArea
-          label="Brief"
+          label="Product description"
           description="Optional. A few sentences on what the product does and who it is for."
-          value={brief}
-          onChange={setBrief}
+          value={description}
+          onChange={setDescription}
           maxLength={2000}
         />
         {create.isError && (

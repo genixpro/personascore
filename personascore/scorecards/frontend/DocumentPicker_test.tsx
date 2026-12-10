@@ -15,7 +15,14 @@ afterEach(() => {
 });
 
 it("binds a selected draft to the reserved version and releases the preview on removal", async () => {
-  const state = { id: "cap_draft", filename: "Draft.txt", state: "ready", pages: 1, detail: null };
+  const state = {
+    document_id: "doc_draft",
+    evidence_id: "evd_draft",
+    filename: "Draft.txt",
+    state: "ready",
+    page_count: 1,
+    detail: null,
+  };
   const upload = vi.spyOn(transfers, "uploadDocument").mockResolvedValue(state);
   vi.spyOn(api, "documentStatus").mockResolvedValue(state);
   vi.spyOn(api, "documentCover").mockResolvedValue(new Blob(["cover"]));
@@ -27,14 +34,14 @@ it("binds a selected draft to the reserved version and releases the preview on r
   vi.stubGlobal("URL", BlobUrls);
   const ready = vi.fn<(id: string | null) => void>();
   const view = renderWithProviders(
-    <DocumentPicker project="project" reservation="cap_draft" initial={null} onReady={ready} />,
+    <DocumentPicker project="project" reservation="doc_draft" initial={null} onReady={ready} />,
   );
   const file = new File(["contents"], state.filename, { type: "text/plain" });
   await view.user.upload(view.container.querySelector<HTMLInputElement>("input[type=file]")!, file);
   expect(await screen.findByText("1 page ready")).toBeTruthy();
   await waitFor(() => expect(view.container.querySelector("img")?.src).toBe("blob:cover"));
-  expect(upload.mock.calls[0]?.[4]).toBe(state.id);
-  expect(ready).toHaveBeenCalledWith(state.id);
+  expect(upload.mock.calls[0]?.[4]).toBe(state.document_id);
+  expect(ready).toHaveBeenCalledWith(state.document_id);
   await view.user.click(screen.getByRole("button", { name: "Remove" }));
   expect(revoke).toHaveBeenCalledWith("blob:cover");
   expect(ready).toHaveBeenLastCalledWith(null);

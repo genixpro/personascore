@@ -39,7 +39,7 @@ docker compose run --rm -T --no-deps api tar -C /var/lib/personascore/files -czf
 
 After both archives are saved, restart the source with `docker compose up -d api worker`. If a backup command fails, keep that backup out of rotation and resume service when you finish the attempt.
 
-Rehearse with a separate Compose project and empty volumes. Create a private `.env.restore` with `AUTH_MODE=local` for a local-account installation, new PostgreSQL and capture secrets, `PORT=8081`, and `MCP_ORIGIN=http://localhost:8081`. Omit model keys and payment credentials for a read-only rehearsal. Keep the loopback bind and route no live traffic or jobs there. For OIDC or Firebase, configure an isolated browser origin accepted by the identity provider and use an account whose membership exists in the backup. Build the API from the backed-up revision or use its saved image before restoring.
+Rehearse with a separate Compose project and empty volumes. Create a private `.env.restore` with `AUTH_MODE=password` for a local-account installation, new PostgreSQL and capture secrets, `PORT=8081`, and `PUBLIC_ORIGIN=http://localhost:8081`. Omit model keys and payment credentials for a read-only rehearsal. Keep the loopback bind and route no live traffic or jobs there. For OIDC or Firebase, configure an isolated browser origin accepted by the identity provider and use an account whose membership exists in the backup. Build the API from the backed-up revision or use its saved image before restoring.
 
 ```sh
 restore() {

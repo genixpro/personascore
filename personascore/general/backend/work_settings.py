@@ -9,20 +9,20 @@ from pydantic import BaseModel, Field
 class WorkSettings(BaseModel):
     """Settings declared in the `[work]` section."""
 
-    work_backend: Literal["local", "memory", "database", "cloud_tasks"] = Field(
-        default="local",
-        description="How background work runs: `local` on this process's event loop, `memory` held for tests, "
-        "`database` consumed by a separate worker, or `cloud_tasks` handed to Cloud Tasks, which starts the worker job.",
+    task_queue_backend: Literal["in_process", "memory", "record_store", "cloud_tasks"] = Field(
+        default="in_process",
+        description="How tasks are dispatched: `in_process` on this process's event loop, `memory` for tests, "
+        "`record_store` for a separate worker or `cloud_tasks` for a Cloud Run worker job.",
     )
-    work_queue: str = Field(
-        default="project-work", description="Cloud Tasks queue name when `work_backend` is `cloud_tasks`."
+    cloud_tasks_queue: str = Field(
+        default="project-work", description="Cloud Tasks queue name when `task_queue_backend` is `cloud_tasks`."
     )
-    work_service_account: str | None = Field(
+    cloud_tasks_service_account: str | None = Field(
         default=None,
         description="Service account email Cloud Tasks uses to start the worker job. None means "
         "`app-runtime@<gcp_project>.iam.gserviceaccount.com`.",
     )
-    worker_job: str = Field(
+    cloud_run_worker_job: str = Field(
         default="personascore-worker", description="Cloud Run job that runs one task of background work."
     )
 

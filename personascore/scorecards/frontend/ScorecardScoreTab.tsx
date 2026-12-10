@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, errorMessage, keys } from "@/general/frontend/backend_api/client";
-import type { ConfigOut, CardDetail, ScorecardRunDetailOut } from "@/general/frontend/backend_api/types";
+import type { ConfigOut, CardDetail, ScoreRunDetailOut } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
@@ -33,17 +33,17 @@ export function ScorecardScoreTab({ project, card }: { project: string; card: Ca
   const [params] = useSearchParams();
   // For the form's starting address; the same query the overview uses, so it is usually cached.
   const info = useQuery({ queryKey: keys.project(project), queryFn: () => api.project(project) });
-  const runs = useScorecardRuns(project, card.id);
+  const runs = useScorecardRuns(project, card.scorecard_id);
   const active = runs.data?.filter((run) => isActive(run.job.state)) ?? [];
   // Latest revisions are selectable. Earlier ones stay linked from their evidence and history.
-  const current = card.current_id === card.id;
+  const current = card.current_revision_id === card.scorecard_revision_id;
   return (
     <Stack gap="lg">
       {!current ? (
         <Empty
-          title="This is an earlier version"
+          title="This is an earlier revision"
           action={
-            <Link button="pri" size="sm" href={scorecardHref(project, card.current_id)}>
+            <Link button="pri" size="sm" href={scorecardHref(project, card.current_revision_id)}>
               Open current scorecard
             </Link>
           }
@@ -56,9 +56,12 @@ export function ScorecardScoreTab({ project, card }: { project: string; card: Ca
         <ScorePageForm
           key={project + params.toString()}
           project={project}
-          scorecardIds={[card.id]}
+          scorecardIds={[card.scorecard_revision_id]}
           minimum={1}
-          returnTo={scorecardTabHref(project, card.id, "score", { url: params.get("url"), loop: params.get("loop") })}
+          returnTo={scorecardTabHref(project, card.scorecard_revision_id, "score", {
+            url: params.get("url"),
+            loop: params.get("loop"),
+          })}
           website={info.data?.product.url ?? null}
         />
       )}
@@ -90,9 +93,9 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const loop = useAddressSelection("loop", params.get("loop"));
   const [judge, setJudge] = useState(params.get("judge") ?? "standard");
   const library = useQuery({ queryKey: ["project", project, "judges"], queryFn: () => api.projectJudges(project) });
-  const selection = judge === "standard" ? { tier: "standard" as const } : { judge_id: judge };
-  const available = library.data?.judges.filter((item) => item.scores !== null) ?? [
-    { id: "standard", name: "Standard", scores: 1 },
+  const selection = { judge_id: judge };
+  const available = library.data?.judges.filter((item) => item.credits_per_scorecard !== null) ?? [
+    { id: "standard", name: "Standard", credits_per_scorecard: "1" },
   ];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -116,9 +119,19 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
     const timer = window.setTimeout(() => setSettled(subject), 250);
     return () => window.clearTimeout(timer);
   }, [subject]);
+  // Price the typed input that will be sent when the run starts.
   const price = useQuery({
     queryKey: ["score-price", project, scorecardIds, settled, judge],
-    queryFn: () => api.quote(project, { action: "score", subject: settled, ...selection, scorecard_ids: scorecardIds }),
+    queryFn: () =>
+      api.quote(project, {
+        pricing_target: {
+          kind: "score_run",
+          scoring_input:
+            documentMode && documentId ? { kind: "document", document_id: documentId } : { kind: "web", url: settled },
+        },
+        ...selection,
+        scorecard_revision_ids: scorecardIds,
+      }),
     enabled: scorecardIds.length >= minimum && subject === settled && Boolean(settled || (!documentMode && website)),
     retry: false,
     gcTime: 0,
@@ -134,24 +147,24 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
       : undefined;
   // The panel address can carry an earlier quote's choices. Replace them with the current form values.
   const checkoutReturn = new URL(returnTo, window.location.origin);
-  checkoutReturn.searchParams.delete("tier");
-  checkoutReturn.searchParams.delete("judge");
-  if (judge === "standard") checkoutReturn.searchParams.set("tier", "standard");
-  else checkoutReturn.searchParams.set("judge", judge);
+  checkoutReturn.searchParams.set("judge", judge);
   // Carry only the active source, using the project-owned document ID when the capture is ready.
   checkoutReturn.searchParams.delete("source");
   checkoutReturn.searchParams.delete("document");
   if (documentMode && documentId) checkoutReturn.searchParams.set("document", documentId);
   if (!documentMode && subject) checkoutReturn.searchParams.set("url", subject);
   else checkoutReturn.searchParams.delete("url");
-  const cart = new URLSearchParams({ cart: "scores", return: checkoutReturn.pathname + checkoutReturn.search });
+  const cart = new URLSearchParams({ cart: "credits", return: checkoutReturn.pathname + checkoutReturn.search });
 
   const start = useMutation({
     // An empty field is sent as null ("the project's own website"), not as an empty string.
     mutationFn: (quote: string) =>
       api.createScoreRun(project, {
-        ...(documentMode ? { document_id: documentId } : { url: url.trim() || null }),
-        scorecard_ids: scorecardIds,
+        scoring_input:
+          documentId && documentMode
+            ? { kind: "document", document_id: documentId }
+            : { kind: "web", url: url.trim() || null },
+        scorecard_revision_ids: scorecardIds,
         ...selection,
         quote_id: quote,
       }),
@@ -159,12 +172,12 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
     onSuccess: (run) => {
       // Seed the run's own page with what is known, so it opens on its progress without a loading state. Nothing
       // has been captured or graded yet: the run was created a moment ago.
-      const detail: ScorecardRunDetailOut = { ...run, capture: null, evaluations: [] };
+      const detail: ScoreRunDetailOut = { ...run, evidence: null, evaluations: [] };
       queryClient.setQueryData(keys.scoreRun(project, run.id), detail);
       // The lists are asked for again; `exact` leaves the run just seeded (a key under the list's) alone.
       void queryClient.invalidateQueries({ queryKey: keys.scoreRuns(project), exact: true });
-      for (const id of run.scorecard_ids) {
-        void queryClient.invalidateQueries({ queryKey: keys.scorecardRuns(project, id) });
+      for (const { scorecard_id } of run.evaluation_summaries) {
+        void queryClient.invalidateQueries({ queryKey: keys.scorecardRuns(project, scorecard_id) });
       }
       // Navigate using the canonical run segment once both lists are invalidated.
       void navigate(
@@ -175,7 +188,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const error = price.error ?? start.error;
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (terms && !terms.shortfall && !start.isPending) start.mutate(terms.id);
+    if (terms && terms.shortfall_credits === "0" && !start.isPending) start.mutate(terms.id);
   };
 
   return (
@@ -226,7 +239,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
               label:
                 terms?.billing_mode === "unmetered"
                   ? item.name
-                  : `${item.name} · ${item.scores} ${item.scores === 1 ? "score" : "scores"} per card`,
+                  : `${item.name} · ${item.credits_per_scorecard} ${item.credits_per_scorecard === "1" ? "credit" : "credits"} per card`,
             }))}
             value={judge}
             isDisabled={start.isPending}
@@ -239,16 +252,17 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
             <Text>
               {terms.billing_mode === "unmetered"
                 ? `Uses your configured provider · ${terms.model} · ${terms.repeats} samples per card`
-                : `${terms.maximum} ${terms.maximum === 1 ? "score" : "scores"} maximum`}
+                : `${terms.maximum_credits} ${terms.maximum_credits === "1" ? "credit" : "credits"} maximum`}
             </Text>
           )}
-          {terms?.shortfall ? (
+          {terms && terms.shortfall_credits !== "0" ? (
             <>
               <Text role="status">
-                You need {terms.shortfall} more {terms.shortfall === 1 ? "score" : "scores"} to start.
+                You need {terms.shortfall_credits} more {terms.shortfall_credits === "1" ? "credit" : "credits"} to
+                start.
               </Text>
-              <Link button="pri" href={`/o/${terms.org_id}/billing?${cart}`}>
-                Buy scores
+              <Link button="pri" href={`/w/${terms.workspace_id}/billing?${cart}`}>
+                Buy credits
               </Link>
             </>
           ) : (

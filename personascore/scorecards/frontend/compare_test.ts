@@ -38,10 +38,10 @@ describe("compareRuns", () => {
     const after = scoreRunDetail({
       evaluations: [
         evaluation({
-          total: 80,
+          score: 80,
           low: 77,
           high: 83,
-          criteria: [criterion({ score: 82, low: 80, high: 84 }), criterion({ criterion_id: "unpaired" })],
+          criterion_results: [criterion({ score: 82, low: 80, high: 84 }), criterion({ criterion_id: "unpaired" })],
         }),
       ],
     });
@@ -52,16 +52,28 @@ describe("compareRuns", () => {
 
   it("requires the same page, card revision and grader", () => {
     const before = scoreRunDetail();
-    expect(compareRuns(before, scoreRunDetail({ url: "https://another.example" }))).toBeNull();
-    expect(compareRuns(before, scoreRunDetail({ evaluations: [evaluation({ card_id: "card_2" })] }))).toBeNull();
+    expect(
+      compareRuns(
+        before,
+        scoreRunDetail({ scoring_input: { kind: "web", url: "https://another.example", viewport: "desktop" } }),
+      ),
+    ).toBeNull();
+    expect(
+      compareRuns(before, scoreRunDetail({ evaluations: [evaluation({ scorecard_revision_id: "card_2" })] })),
+    ).toBeNull();
     expect(compareRuns(before, scoreRunDetail({ evaluations: [evaluation({ model: "different" })] }))).toBeNull();
   });
 
   it("does not compare a panel or a failed evaluation", () => {
     const before = scoreRunDetail();
-    expect(compareRuns(before, scoreRunDetail({ cards: [runCard(), runCard({ card_id: "card_2" })] }))).toBeNull();
     expect(
-      compareRuns(before, scoreRunDetail({ evaluations: [evaluation({ total: null, error: "No score" })] })),
+      compareRuns(
+        before,
+        scoreRunDetail({ evaluation_summaries: [runCard(), runCard({ scorecard_revision_id: "card_2" })] }),
+      ),
+    ).toBeNull();
+    expect(
+      compareRuns(before, scoreRunDetail({ evaluations: [evaluation({ score: null, error: "No score" })] })),
     ).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
+import { sameScoringInput } from "./format";
 /** Compare repeated card scores only when both runs used the same grading rubric and model. */
 import type {
   CriterionResultOut,
-  ScorecardRunDetailOut,
-  ScoredEvaluationOut,
+  ScoreRunDetailOut,
+  ScorecardEvaluationOut,
 } from "@/general/frontend/backend_api/types";
 
 /** A score with the range of its gradings, as a panel, a persona's total or a question reports it. */
@@ -43,20 +44,20 @@ export function changeBetween(before: Scored, after: Scored): Change {
 }
 
 /** A persona's verdict as a scored total, or null when their grading failed. */
-function totalOf(evaluation: ScoredEvaluationOut | null): Scored | null {
-  if (evaluation === null || evaluation.error !== null || evaluation.total === null) return null;
-  return { score: evaluation.total, low: evaluation.low, high: evaluation.high };
+function totalOf(evaluation: ScorecardEvaluationOut | null): Scored | null {
+  if (evaluation === null || evaluation.error !== null || evaluation.score === null) return null;
+  return { score: evaluation.score, low: evaluation.low, high: evaluation.high };
 }
 
 /** The questions both verdicts graded, paired by id, in the revision's order. */
-function questionsOf(before: ScoredEvaluationOut, after: ScoredEvaluationOut): QuestionChange[] {
-  return after.criteria.flatMap((result) => {
-    const earlier = before.criteria.find((c) => c.criterion_id === result.criterion_id);
+function questionsOf(before: ScorecardEvaluationOut, after: ScorecardEvaluationOut): QuestionChange[] {
+  return after.criterion_results.flatMap((result) => {
+    const earlier = before.criterion_results.find((c) => c.criterion_id === result.criterion_id);
     if (!earlier) return [];
     return [
       {
         id: result.criterion_id,
-        question: result.question,
+        question: result.criterion_title,
         before: earlier,
         after: result,
         change: changeBetween(earlier, result),
@@ -66,24 +67,23 @@ function questionsOf(before: ScoredEvaluationOut, after: ScoredEvaluationOut): Q
 }
 
 /** A scorecard's total change and the changes for the questions it asked. */
-export function compareRuns(baseline: ScorecardRunDetailOut, revision: ScorecardRunDetailOut) {
+export function compareRuns(baseline: ScoreRunDetailOut, revision: ScoreRunDetailOut) {
   const before = baseline.evaluations[0] ?? null;
   const after = revision.evaluations[0] ?? null;
   const was = totalOf(before);
   const now = totalOf(after);
   if (
-    baseline.cards.length !== 1 ||
-    revision.cards.length !== 1 ||
-    baseline.url !== revision.url ||
-    baseline.viewport !== revision.viewport ||
-    baseline.tier !== revision.tier ||
+    baseline.evaluation_summaries.length !== 1 ||
+    revision.evaluation_summaries.length !== 1 ||
+    !sameScoringInput(baseline.scoring_input, revision.scoring_input) ||
+    baseline.judge_id !== revision.judge_id ||
     (baseline.passing_score ?? 60) !== (revision.passing_score ?? 60) ||
     (baseline.judge && revision.judge
       ? JSON.stringify(baseline.judge) !== JSON.stringify(revision.judge)
       : before?.model !== after?.model) ||
     !before ||
     !after ||
-    before.card_id !== after.card_id ||
+    before.scorecard_revision_id !== after.scorecard_revision_id ||
     !was ||
     !now
   )

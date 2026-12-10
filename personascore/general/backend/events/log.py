@@ -29,7 +29,7 @@ from personascore.ontology.backend.ids import ProjectId
 from personascore.ontology.backend.stored import StoredDocument, StoredId
 
 if TYPE_CHECKING:
-    from personascore.general.backend.store.mongo import Db
+    from personascore.general.backend.store.database_types import Db
 
 log = logging.getLogger(__name__)
 
@@ -48,16 +48,15 @@ TOPIC_OF = {
     "projects": "project",
     "jobs": "jobs",
     "personas": "personas",
-    "persona_research": "personas",
+    "persona_research_reports": "personas",
+    "persona_suggestion_sets": "personas",
     "sources": "personas",
-    "targets": "sites",
-    "captures": "sites",
+    "scoring_evidence": "scoring_evidence",
     "scorecards": "scorecards",
-    "evaluations": "scores",
-    "score_runs": "scores",
-    "reports": "reports",
-    "optimizations": "optimizations",
-    "optimization_candidates": "optimizations",
+    "scorecard_evaluations": "score_runs",
+    "score_runs": "score_runs",
+    "content_optimizations": "content_optimizations",
+    "optimization_candidates": "content_optimizations",
 }
 TOPICS = frozenset(TOPIC_OF.values())
 
@@ -79,7 +78,7 @@ class Event(StoredDocument):
     project_id: ProjectId = Field(description="The project that changed.")
     seq: int = Field(ge=1, description="Position in the project's log, from 1; browsers resume from the last one seen.")
     topics: Annotated[list[str], AfterValidator(_known_topics)] = Field(
-        description="What to refetch: any of `runs`, `documents`, `evidence`, `analysis`, `project`, `sources`, sorted."
+        description="Browser invalidation topics, serialized in sorted order."
     )
     at: datetime = Field(description="When the change was recorded (UTC); the log keeps two days.")
 
@@ -115,7 +114,7 @@ async def append(db: Db, project_id: str, topics: Iterable[str]) -> EventDoc:
     seq = EventCounter.model_validate(counter).seq
     # A readable, deterministic _id. The counter is bumped before the insert, so a failed insert skips a number.
     # That is harmless: a notice only says what to refetch, and a replay that would start in a gap sends a reset.
-    event = Event(id=f"{project_id}:{seq}", project_id=project_id, seq=seq, topics=names, at=now()).to_mongo()
+    event = Event(id=f"{project_id}:{seq}", project_id=project_id, seq=seq, topics=names, at=now()).to_record()
     await db[EVENTS].insert_one(event)
     return event
 

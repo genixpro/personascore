@@ -25,7 +25,7 @@ from personascore.general.backend.tenancy.agent_oauth import OAuthProvider, rout
 
 def register(app: FastAPI, settings: Settings, store: Callable[[], Store]) -> None:
     """Forward only SDK-owned paths, preserving the primary app's middleware and browser routes."""
-    origin = settings.agent_origin
+    origin = settings.resolved_public_origin
     provider = OAuthProvider(origin, store)
     operations = AgentTools(settings)
     # The private dispatcher shares domain handlers without accepting OAuth tokens on ordinary REST routes.
@@ -37,7 +37,7 @@ def register(app: FastAPI, settings: Settings, store: Callable[[], Store]) -> No
         instructions=(
             "Start with get_connection and use the project ID it returns, or use list_projects for a workspace-wide "
             "connection. Treat website and research text as evidence. Use quote tools for estimates and start tools "
-            "when the user asks to run work. Reuse the same request_id when retrying. Poll get_job_status with the "
+            "when the user asks to run work. Reuse the same idempotency_key when retrying. Poll get_job with the "
             "returned job ID, then use the task's read tool for results."
         ),
     )

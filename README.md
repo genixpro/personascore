@@ -98,7 +98,7 @@ pscore auth status
 pscore workspace list
 ```
 
-If you belong to several workspaces, select one with `pscore context use --org WORKSPACE`,
+If you belong to several workspaces, select one with `pscore context use --workspace WORKSPACE`,
 then run `pscore project list`. From a source checkout, use the same commands with `./pscore`.
 See the [hosted CLI guide](docs/design/cli.md#personal-hosted-sessions) for other workflows.
 
@@ -121,7 +121,7 @@ cat examples/landing-page/report.json
 
 ```sh
 ./pscore score run --html examples/landing-page/index.html \
-  --scorecard examples/landing-page/card.yaml --out .local/first-grade.json
+  --scorecard-file examples/landing-page/card.yaml --out .local/first-grade.json
 ```
 
 The live command sends the capture and rubric to the configured provider and uses that account's quota. Open `.local/first-grade.json` to inspect the result. See the [worked example](examples/landing-page/README.md) for how to read it and the [CLI guide](docs/design/cli.md#scoring-a-native-document) for native files.

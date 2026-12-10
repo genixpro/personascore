@@ -41,7 +41,7 @@ class Account(Protocol):
     """
 
     record_call: Callable[[LlmCall], Awaitable[None]] | None
-    org_id: str | None
+    workspace_id: str | None
     project_id: str | None
     job_id: str | None
     input_tokens: int
@@ -162,7 +162,7 @@ async def _write(info: CallInfo, agent: str | None, model: str, **fields: str | 
     call = LlmCall.model_validate(
         {
             "id": call_id,
-            "org_id": llm.org_id,
+            "workspace_id": llm.workspace_id,
             "project_id": llm.project_id,
             "job_id": llm.job_id,
             "purpose": info.purpose,

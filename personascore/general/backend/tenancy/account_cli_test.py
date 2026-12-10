@@ -38,9 +38,9 @@ def test_container_cli_rejects_mismatched_passwords(monkeypatch):
 
 async def test_operator_only_changes_accounts_in_local_auth_mode(monkeypatch):
     monkeypatch.setattr(account_cli, "get_settings", lambda: Settings(auth_mode="firebase"))
-    with pytest.raises(ValueError, match="AUTH_MODE=local"):
+    with pytest.raises(ValueError, match="AUTH_MODE=password"):
         await account_cli.change_password("user@example.test", "example passphrase", reset=False)
-    monkeypatch.setattr(account_cli, "get_settings", lambda: Settings(auth_mode="local"))
+    monkeypatch.setattr(account_cli, "get_settings", lambda: Settings(auth_mode="password"))
     store = object()
     monkeypatch.setattr(account_cli, "Store", lambda: store)
     set_password, close = AsyncMock(), AsyncMock()

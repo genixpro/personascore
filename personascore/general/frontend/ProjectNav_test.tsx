@@ -2,7 +2,7 @@
 // @module-tag component
 // @module-tag dom
 /**
- * The open project's part of the sidebar: a switcher naming the project, which opens a menu of the organisation's
+ * The open project's part of the sidebar: a switcher naming the project, which opens a menu of the workspace's
  * other projects and the way back to all of them, and beneath it the project's own pages, marking the one the reader
  * is on. It appears only while the address is inside a project. Also the one place that checks the workspace's
  * section addresses against the routes of the modules it may not import.
@@ -13,7 +13,7 @@ import { keys } from "@/general/frontend/backend_api/client";
 import { newQueryClient, renderWithProviders } from "@/general/frontend/ui/testing";
 import { ProjectNav } from "./ProjectNav";
 
-/** Render the nav at `path`, with project proj_1 ("Acme") in org_1 and the organisation's `projects` cached. */
+/** Render the nav at `path`, with project proj_1 ("Acme") in workspace_1 and the workspace's `projects` cached. */
 function renderAt(
   path: string,
   projects = [
@@ -22,10 +22,10 @@ function renderAt(
   ],
 ) {
   const queryClient = newQueryClient();
-  queryClient.setQueryData(keys.project("proj_1"), { id: "proj_1", org_id: "org_1", name: "Acme" });
+  queryClient.setQueryData(keys.project("proj_1"), { id: "proj_1", workspace_id: "workspace_1", name: "Acme" });
   queryClient.setQueryData(
-    keys.projects("org_1"),
-    projects.map((p) => ({ ...p, org_id: "org_1" })),
+    keys.projects("workspace_1"),
+    projects.map((p) => ({ ...p, workspace_id: "workspace_1" })),
   );
   return renderWithProviders(<ProjectNav />, { path, queryClient });
 }
@@ -89,7 +89,7 @@ describe("ProjectNav", () => {
     ).toEqual(["Overview", "Personas", "Scoring", "Improve"]);
   });
 
-  it("names the open project on a switcher whose menu opens the organisation's other projects", async () => {
+  it("names the open project on a switcher whose menu opens the workspace's other projects", async () => {
     const { user } = renderAt("/p/proj_1/personas");
     await user.click(screen.getByRole("button", { name: "Acme, switch project" }));
     const others = screen.getByRole("group", { name: "Other projects" });
@@ -101,11 +101,11 @@ describe("ProjectNav", () => {
     ).toEqual([["Globex", "/p/proj_2"]]);
     expect(
       screen.getByRole("menuitem", { name: "All projects" }).getAttribute("href"),
-      "and the way back to the organisation's list",
-    ).toBe("/o/org_1");
+      "and the way back to the workspace's list",
+    ).toBe("/w/workspace_1");
   });
 
-  it("offers only the way back to all projects when the organisation has no other", async () => {
+  it("offers only the way back to all projects when the workspace has no other", async () => {
     const { user } = renderAt("/p/proj_1", [{ id: "proj_1", name: "Acme" }]);
     await user.click(screen.getByRole("button", { name: "Acme, switch project" }));
     expect(
@@ -114,7 +114,7 @@ describe("ProjectNav", () => {
     ).toEqual(["All projects"]);
   });
 
-  it.each(["/", "/o/org_1", "/no/such/page"])("shows nothing at %s, outside any project", (path) => {
+  it.each(["/", "/w/workspace_1", "/no/such/page"])("shows nothing at %s, outside any project", (path) => {
     expect(linksAt(path), "there is no project to link into").toEqual([]);
     expect(screen.queryByRole("button"), "and no project to switch from").toBeNull();
   });

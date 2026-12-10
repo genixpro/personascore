@@ -3,22 +3,22 @@
  * Regenerate with `pscore generate api-types` after changing personascore/general/backend/api/schemas.py.
  */
 
-/** One line of the score history: scores added to the workspace, or one job and what it cost. */
+/** One line of the billing history: credits added to the workspace, or one job and what it cost. */
 export interface Activity {
   /** Ledger position of the row's first entry; pass it as `before` for older rows. */
   sequence: number;
-  /** Granted scores, a pack purchase, or a job. */
+  /** Granted credits, a pack purchase, or a job. */
   kind: "grant" | "purchase" | "job";
-  /** When the scores were added or the job reserved them. */
+  /** When the credits were added or the job reserved them. */
   created_at: string;
-  /** Net change to the balance: added scores, a finished job's cost, or a running job's hold. */
-  scores: number;
+  /** Net change to the balance: added credits, a finished job's cost, or a running job's hold. */
+  credit_change: string;
   /** False while a job still holds its reservation; true for everything else. */
   settled: boolean;
-  /** Whether this grant is the workspace's starter scores. */
+  /** Whether this grant is the workspace's starter credits. */
   starter?: boolean;
   /** Scores a finished job returned because less was delivered. */
-  returned?: number;
+  returned_credits?: string;
   /** Whether the job used the workspace's free research. */
   free?: boolean;
   /** The job, for job rows. */
@@ -135,60 +135,20 @@ export interface CalibrationRecord {
   attempts?: CalibrationAttempt[];
 }
 
+/** One grading of one candidate with one scorecard, in one check. */
+export interface CandidateEvaluation {
+  /** The scorecard graded with. */
+  scorecard_revision_id: string;
+  /** Which check of the candidate this was: 1 when written, 2 in the final check. */
+  check: number;
+  /** The questions' scores averaged by their weights. Code computes it. */
+  score: number;
+  /** The answer to each question. */
+  criterion_results: OptimizationCriterionResult[];
+}
+
 /** Where one candidate in an optimization came from. */
 export type CandidateOrigin = "starting" | "fresh" | "refined";
-
-/** One candidate with everything the scorecards' gradings said about it. */
-export interface CandidateOut {
-  /** The candidate's id. */
-  id: string;
-  /** The round it was written in; 0 for the founder's own version. */
-  round: number;
-  /** Where it came from. */
-  origin: CandidateOrigin;
-  /** The earlier candidates it was written from. */
-  parent_ids: string[];
-  /** In a few words, what it tries. */
-  idea: string;
-  /** The content, by field key. */
-  content: Record<string, JsonValue>;
-  /** Its score, 0 to 100: the mean of its checks. None until judged. */
-  score: number | null;
-  /** Its lowest check. */
-  low: number | null;
-  /** Its highest check. */
-  high: number | null;
-  /** Agreement across successful gradings of this result. */
-  agreement?: Agreement | null;
-  /** How many times it was judged: 2 for a finalist after the final check. */
-  checks: number;
-  /** Every grading it was given. */
-  gradings: Grading[];
-}
-
-/** One attempt to capture a page: what was asked for and how it ended. The PDF is fetched separately. */
-export interface CaptureOut {
-  /** Whether the evidence is a native document. */
-  native?: boolean;
-  /** The capture's id. */
-  id: string;
-  /** The address that was asked for. */
-  url: string;
-  /** The address that answered, after redirects. */
-  final_url: string | null;
-  /** The screen size it was taken at. */
-  viewport: Viewport;
-  /** How the attempt ended. Only `ok` has a PDF. */
-  outcome: CaptureOutcome;
-  /** For a capture that is not `ok`: what happened. */
-  detail: string | null;
-  /** How many screenshots the PDF holds, one per PDF page. */
-  frames: number;
-  /** How many scroll positions were left out of a page longer than the cap. */
-  frames_skipped: number;
-  /** When it was taken (UTC). */
-  created_at: string;
-}
 
 /** How an attempt to capture a page ended. Only `ok` leaves a capture that can be graded. */
 export type CaptureOutcome = "ok" | "refused" | "refused_by_robots" | "blocked" | "http_error" | "failed";
@@ -200,7 +160,7 @@ export interface CardContent {
   /** What the card judges, in the founder's words. Shown to the grader as data. */
   description?: string | null;
   /** The card's authoring source. */
-  source?: ScorecardSource;
+  authoring_source?: ScorecardAuthoringSource;
   /** Shared authoring provenance. */
   shared_versions?: SharedPersonaVersion[];
   /** The fixed template the card started from, if any. Its visit is told to the grader. */
@@ -224,27 +184,31 @@ export interface CardCreate {
   /** What the card measures, in the founder's words. */
   description?: string | null;
   /** The optional source used to author the card. */
-  source: ScorecardSource;
+  authoring_source: ScorecardAuthoringSource;
   /** The template it started from, if any. */
   template?: CardTemplate | null;
-  /** Completed calibration job for a described card. */
-  draft_job_id?: string | null;
+  /** Completed calibrated draft for a described card. */
+  draft_id?: string | null;
 }
 
 /** One immutable revision of a card, with its questions and a link to the current revision. */
 export interface CardDetail {
-  /** The current revision's id: what a link to the card opens. */
-  id: string;
+  /** Stable identity shared by every revision. */
+  scorecard_id: string;
+  /** Exact revision represented by this response. */
+  scorecard_revision_id: string;
+  /** Newest revision of this scorecard. */
+  current_revision_id: string;
+  /** Revision number of the selected definition, starting at one. */
+  revision_number: number;
   /** Canonical browser URL component. */
-  url_segment?: string | null;
-  /** Shared by every revision of the card. */
-  lineage: string;
+  url_segment: string;
   /** What the card is called. */
   name: string;
   /** What the card measures, in the founder's words; null if not given. */
   description: string | null;
   /** The optional source used to author the card. */
-  source: ScorecardSource;
+  authoring_source: ScorecardAuthoringSource;
   /** The personas the card names, or its committee's members, that are still in the project. */
   source_personas: SourcePersonaOut[];
   /** The name of the source committee when available. */
@@ -255,8 +219,6 @@ export interface CardDetail {
   origin: CardOrigin;
   /** The template the card started from, if any. */
   template: CardTemplate | null;
-  /** Revision number, starting at one. */
-  version: number;
   /** How many questions the card asks. */
   criteria_count: number;
   /** Hidden from the library and from scoring. */
@@ -269,8 +231,6 @@ export interface CardDetail {
   avatar_job: JobOut | null;
   /** The most recent usable score with any revision of the card; null if it has none. Filled in the library's list only: a card's own page reads its history from the runs. */
   last_score: LastScoreOut | null;
-  /** Newest revision of this card. */
-  current_id: string;
   /** The first named persona's name, for screens that show one persona; null if absent. */
   persona_name: string | null;
   /** The first named persona's identity, when ready. */
@@ -281,26 +241,32 @@ export interface CardDetail {
 
 /** Rename a card or publish a calibrated draft as its next revision. */
 export interface CardEdit {
+  /** Current revision the author started from. */
+  base_scorecard_revision_id: string;
   /** New display name for a rename. */
   name?: string | null;
-  /** Completed calibration job for this revision. */
-  draft_job_id?: string | null;
+  /** Completed draft to publish as this revision. */
+  draft_id?: string | null;
 }
 
 /** One scorecard at its current revision, as the library lists it. */
 export interface CardListing {
-  /** The current revision's id: what a link to the card opens. */
-  id: string;
+  /** Stable identity shared by every revision. */
+  scorecard_id: string;
+  /** Exact revision represented by this response. */
+  scorecard_revision_id: string;
+  /** Newest revision of this scorecard. */
+  current_revision_id: string;
+  /** Revision number of the selected definition, starting at one. */
+  revision_number: number;
   /** Canonical browser URL component. */
-  url_segment?: string | null;
-  /** Shared by every revision of the card. */
-  lineage: string;
+  url_segment: string;
   /** What the card is called. */
   name: string;
   /** What the card measures, in the founder's words; null if not given. */
   description: string | null;
   /** The optional source used to author the card. */
-  source: ScorecardSource;
+  authoring_source: ScorecardAuthoringSource;
   /** The personas the card names, or its committee's members, that are still in the project. */
   source_personas: SourcePersonaOut[];
   /** The name of the source committee when available. */
@@ -311,8 +277,6 @@ export interface CardListing {
   origin: CardOrigin;
   /** The template the card started from, if any. */
   template: CardTemplate | null;
-  /** Revision number, starting at one. */
-  version: number;
   /** How many questions the card asks. */
   criteria_count: number;
   /** Hidden from the library and from scoring. */
@@ -384,7 +348,7 @@ export interface CommitteeCreate {
   name: string;
   /** Whose judgment this group stands for. Optional. */
   description?: string;
-  /** The project's personas on the committee, each once, with its weight here. */
+  /** The project's personas on the committee, each once, with their authoring weights. */
   members: CommitteeMember[];
 }
 
@@ -398,14 +362,14 @@ export interface CommitteeEdit {
   members?: CommitteeMember[] | null;
 }
 
-/** One persona on a committee and how much its verdict counts in the committee's average. */
+/** One persona on a committee and how much influence it has when drafting a scorecard. */
 export interface CommitteeMember {
   /** The project persona or approved listing. */
   persona_ref?: PersonaReference | null;
   /** Legacy project persona input. */
   persona_id?: string | null;
-  /** How much this persona's score counts in the committee's average, 0 to 4. */
-  weight: number;
+  /** Relative priority of this persona's needs when drafting a scorecard, from 0 to 4. */
+  authoring_weight: number;
 }
 
 /** One persona on a committee, as a member list shows it. */
@@ -424,8 +388,8 @@ export interface CommitteeMemberOut {
   persona_color: PersonaColor | null;
   /** Generated fictional identity, once ready. */
   character: PersonaCharacter | null;
-  /** How much this persona's score counts in the committee's average, 0 to 4. */
-  weight: number;
+  /** Relative priority of this persona's needs when drafting a scorecard, from 0 to 4. */
+  authoring_weight: number;
 }
 
 /** A saved committee of the project's personas. */
@@ -474,12 +438,206 @@ export interface ConsentInfo {
   callback: string;
 }
 
+/** A format's fields as they would be kept: every one with its key. */
+export interface ContentFormatCheckOut {
+  /** The fields, in the order sent, each with the key code gave it. */
+  fields: FormatField[];
+}
+
+/** Everything a founder sets on a format: what a save may change, all of it at once. */
+export interface ContentFormatDefinition {
+  /** What the format is called: "Hero section". */
+  name: string;
+  /** What the content is and where it appears. Given to the generator and judges as data. */
+  description?: string;
+  /** The fields a candidate fills in, in the order shown. */
+  fields: FormatField[];
+}
+
+/** A format the project saved to use again. */
+export interface ContentFormatOut {
+  /** The format's id. */
+  id: string;
+  /** What it is called. */
+  name: string;
+  /** What content of this format is, in a line. */
+  description: string;
+  /** Its fields, in order. */
+  fields: FormatField[];
+  /** When it was last saved. */
+  updated_at: string;
+}
+
+/** A ready-made format, offered at the start of an optimization. */
+export interface ContentFormatTemplateOut {
+  /** The template's fixed name. */
+  id: string;
+  /** What it is called. */
+  name: string;
+  /** What content of this format is, in a line. */
+  description: string;
+  /** When to pick it. */
+  use: string;
+  /** Where its limits come from: the platform, advice, us, or none. */
+  limits: LimitSource;
+  /** A sentence on its limits. */
+  limits_note: string;
+  /** Its fields, in order. */
+  fields: FormatField[];
+}
+
+/** One optimization with its format and every candidate, best first. */
+export interface ContentOptimizationDetailOut {
+  /** The optimization's id. */
+  id: string;
+  /** The project it belongs to. */
+  project_id: string;
+  /** What the founder calls it. */
+  name: string;
+  /** What the content should achieve. */
+  goal: string;
+  /** The name of the format its candidates fit. */
+  format_name: string;
+  /** How much work was asked for. */
+  size: OptimizationSize;
+  /** How many rounds it writes. */
+  rounds: number;
+  /** How many rounds are written and judged. */
+  rounds_done: number;
+  /** Whether the final check has run, so the best is confirmed. */
+  final_check_completed: boolean;
+  /** The scorecards it is judged with. */
+  scorecards: ContentOptimizationScorecardOut[];
+  /** The best candidate so far; final once the last check completes. */
+  best_candidate_id: string | null;
+  /** Agreement across complete checks of the leading candidate. */
+  best_agreement?: Agreement | null;
+  /** That candidate's score, 0 to 100. */
+  best_score: number | null;
+  /** The founder's own version, if they gave one. */
+  baseline_candidate_id: string | null;
+  /** When it was asked for. */
+  created_at: string;
+  /** How far its work has got. */
+  job: JobOut;
+  /** The fields of its format, to lay each candidate's content out by. */
+  fields: FormatField[];
+  /** Scored candidates best first, then those not yet judged. */
+  candidates: OptimizationCandidateOut[];
+  /** How the best stands against the founder's version: better beyond the judges' noise, within it, or not better. None with no version of theirs, or before the final check. */
+  outcome: "better" | "within_noise" | "not_better" | null;
+}
+
+/** An optimization as a list shows it. */
+export interface ContentOptimizationOut {
+  /** The optimization's id. */
+  id: string;
+  /** The project it belongs to. */
+  project_id: string;
+  /** What the founder calls it. */
+  name: string;
+  /** What the content should achieve. */
+  goal: string;
+  /** The name of the format its candidates fit. */
+  format_name: string;
+  /** How much work was asked for. */
+  size: OptimizationSize;
+  /** How many rounds it writes. */
+  rounds: number;
+  /** How many rounds are written and judged. */
+  rounds_done: number;
+  /** Whether the final check has run, so the best is confirmed. */
+  final_check_completed: boolean;
+  /** The scorecards it is judged with. */
+  scorecards: ContentOptimizationScorecardOut[];
+  /** The best candidate so far; final once the last check completes. */
+  best_candidate_id: string | null;
+  /** Agreement across complete checks of the leading candidate. */
+  best_agreement?: Agreement | null;
+  /** That candidate's score, 0 to 100. */
+  best_score: number | null;
+  /** The founder's own version, if they gave one. */
+  baseline_candidate_id: string | null;
+  /** When it was asked for. */
+  created_at: string;
+  /** How far its work has got. */
+  job: JobOut;
+}
+
+/** The most an optimization can cost, shown before it starts. Gradings not delivered are given back. */
+export interface ContentOptimizationQuoteOut {
+  /** Single-use quote id, sent back when starting. */
+  id: string;
+  /** The most it can cost, in credits. */
+  maximum_credits: string;
+  /** How many more credits the workspace needs to start it. */
+  shortfall_credits: string;
+  /** The workspace that owns the balance. */
+  workspace_id: string;
+  /** How many gradings that is: one per candidate, scorecard and check. */
+  gradings: number;
+  /** How many scorecards grade each candidate. */
+  scorecards: number;
+  /** How many new candidates will be written at most. */
+  candidates: number;
+  /** How many rounds they are written in. */
+  rounds: number;
+}
+
+/** What an optimization's price depends on. */
+export interface ContentOptimizationQuoteRequest {
+  /** The scorecards that would judge the candidates. */
+  scorecard_revision_ids: string[];
+  /** How much work to do. */
+  size?: OptimizationSize;
+  /** Whether the founder's own version is scored too. */
+  has_starting?: boolean;
+}
+
+/** What the founder asked for in the wizard: everything an optimization is started from. */
+export interface ContentOptimizationRequest {
+  /** The wizard's id for this request. */
+  request_id: string;
+  /** What to call the optimization: "Home page hero". */
+  name: string;
+  /** What the content should achieve, in the founder's words. */
+  goal?: string;
+  /** The format every candidate must fit. */
+  format: ContentFormatDefinition;
+  /** The scorecards that judge the candidates. */
+  scorecard_revision_ids: string[];
+  /** How much work to do. */
+  size?: OptimizationSize;
+  /** The founder's current version, scored beside the candidates; null for none. */
+  starting?: Record<string, JsonValue> | null;
+  /** The quote the founder confirmed. */
+  quote_id?: string | null;
+}
+
+/** One scorecard an optimization is judged with. */
+export interface ContentOptimizationScorecardOut {
+  /** The scorecard revision graded with. */
+  scorecard_revision_id: string;
+  /** The scorecard's name when the optimization started. */
+  name: string;
+}
+
+/** One pack price denominated in USD cents. */
+export interface CreditPack {
+  /** Catalog key. */
+  id: string;
+  /** Number of credits in the pack. */
+  credits: string;
+  /** Total price in USD cents. */
+  cents: number;
+}
+
 /** One question a scorecard asks of a page, and how much its answer counts. */
 export interface Criterion {
   /** The criterion's name within its card: "proof". */
   id: string;
-  /** The criterion title, or the original question on an earlier revision. */
-  question: string;
+  /** The name of the criterion. */
+  title: string;
   /** How much the criterion counts in the card's total, relative to the others. */
   weight: number;
   /** Reference points on the scale, lowest first. */
@@ -492,8 +650,8 @@ export interface CriterionResultOut {
   agreement?: Agreement | null;
   /** The criterion's id on the scorecard. */
   criterion_id: string;
-  /** The criterion title, or the original question on an earlier revision. */
-  question: string;
+  /** The criterion title at the evaluated revision. */
+  criterion_title: string;
   /** How much the criterion counts in the total, relative to the others. */
   weight: number;
   /** The mean of the repeats' scores, 0 to 100. */
@@ -672,7 +830,7 @@ export interface DirectoryDetail {
   /** Address of this listing or link. */
   id: string;
   /** Exact snapshot shown. */
-  version: string;
+  snapshot_version: string;
   /** Publisher display name. */
   publisher: string;
   /** Editorial or community. */
@@ -690,15 +848,15 @@ export interface DirectoryDetail {
   /** Date of original research. */
   researched_at: string | null;
   /** Shareable research, if available. */
-  research: ResearchOut | null;
+  research: ResearchReportOut | null;
 }
 
-/** Public listing metadata and version for a preview or import. */
+/** Public listing metadata and snapshot_version for a preview or import. */
 export interface DirectoryEntry {
   /** Address of this listing or link. */
   id: string;
   /** Exact snapshot shown. */
-  version: string;
+  snapshot_version: string;
   /** Publisher display name. */
   publisher: string;
   /** Editorial or community. */
@@ -728,15 +886,23 @@ export interface DirectoryPage {
 /** Reference to an authenticated file-selection page. */
 export interface DocumentHandoff {
   /** Document version to check and score. */
-  id: string;
+  document_id: string;
   /** Signed-in upload page for the person who owns the file. */
   browser_url: string;
+}
+
+/** A prepared native document to score. */
+export interface DocumentScoringInput {
+  /** Native document input. */
+  kind: "document";
+  /** Prepared document ID. */
+  document_id: string;
 }
 
 /** Preparation progress safe to return to a member of the project. */
 export interface DocumentStatus {
   /** Project-scoped document version. */
-  id: string;
+  document_id: string;
   /** Original display filename. */
   filename: string;
   /** Preparation status. */
@@ -744,13 +910,17 @@ export interface DocumentStatus {
   /** Reason preparation failed. */
   detail: string | null;
   /** Number of printable pages. */
-  pages: number;
+  page_count: number;
+  /** The scoring evidence once preparation completes. */
+  evidence_id: string | null;
 }
 
 /** A proposal of a described card's questions: its job, and the questions once the job is done. */
 export interface DraftOut {
   /** The proposal's progress. */
   job: JobOut;
+  /** Completed calibrated draft, once available. */
+  draft_id: string | null;
   /** The proposed questions, checked by code; null until done. */
   criteria: Criterion[] | null;
 }
@@ -764,9 +934,9 @@ export interface DraftRequest {
   /** What it should judge, in the founder's words. */
   description: string;
   /** The optional source for the questions. */
-  source: ScorecardSource;
+  authoring_source: ScorecardAuthoringSource;
   /** Revision being regenerated, if any. */
-  base_id?: string | null;
+  base_scorecard_revision_id?: string | null;
 }
 
 /**
@@ -805,22 +975,6 @@ export interface FirebaseConfig {
   app_id: string;
 }
 
-/** A format's fields as they would be kept: every one with its key. */
-export interface FormatCheckOut {
-  /** The fields, in the order sent, each with the key code gave it. */
-  fields: FormatField[];
-}
-
-/** Everything a founder sets on a format: what a save may change, all of it at once. */
-export interface FormatContent {
-  /** What the format is called: "Hero section". */
-  name: string;
-  /** What the content is and where it appears. Given to the generator and judges as data. */
-  description?: string;
-  /** The fields a candidate fills in, in the order shown. */
-  fields: FormatField[];
-}
-
 /** One field of a format: what it is called, what kind of answer it takes, and that kind's limits. */
 export interface FormatField {
   /** The field's name in a candidate's content. Left empty, code makes it from the label. */
@@ -853,51 +1007,37 @@ export interface FormatField {
   fields?: FormatField[];
 }
 
-/** A format the project saved to use again. */
-export interface FormatOut {
-  /** The format's id. */
-  id: string;
-  /** What it is called. */
-  name: string;
-  /** What content of this format is, in a line. */
-  description: string;
-  /** Its fields, in order. */
-  fields: FormatField[];
-  /** When it was last saved. */
-  updated_at: string;
-}
-
-/** A ready-made format, offered at the start of an optimization. */
-export interface FormatTemplateOut {
-  /** The template's fixed name. */
-  id: string;
-  /** What it is called. */
-  name: string;
-  /** What content of this format is, in a line. */
-  description: string;
-  /** When to pick it. */
-  use: string;
-  /** Where its limits come from: the platform, advice, us, or none. */
-  limits: LimitSource;
-  /** A sentence on its limits. */
-  limits_note: string;
-  /** Its fields, in order. */
-  fields: FormatField[];
-}
-
-/** One grading of one candidate with one scorecard, in one check. */
-export interface Grading {
-  /** The scorecard graded with. */
-  card_id: string;
-  /** Which check of the candidate this was: 1 when written, 2 in the final check. */
-  check: number;
-  /** The questions' scores averaged by their weights. Code computes it. */
-  total: number;
-  /** The answer to each question. */
-  questions: QuestionNote[];
-}
-
 export type Grant = "read" | "write" | "run" | "create_projects";
+
+/** The team's recorded judgment after reviewing a revised page. */
+export interface ImprovementDecision {
+  /** Later score for the same page. */
+  comparison_run_id: string;
+  /** What the team decided about the change and why. */
+  note: string;
+}
+
+/** The question a team wants to pursue after reviewing a baseline. */
+export interface ImprovementLoopCreate {
+  /** Name of the improvement the team wants to make. */
+  goal: string;
+  /** Completed score that prompted this goal. */
+  baseline_run_id: string;
+}
+
+/** A goal a teammate can resume from Improve. */
+export interface ImprovementLoopOut {
+  /** Name of the improvement the team wants to make. */
+  goal: string;
+  /** Completed score that prompted this goal. */
+  baseline_run_id: string;
+  /** The saved loop identifier. */
+  id: string;
+  /** Canonical browser URL component. */
+  url_segment?: string | null;
+  /** Recorded outcome, or null while the goal is active. */
+  decision: ImprovementDecision | null;
+}
 
 /** The mailbox to which the invitation is bound. */
 export interface InviteAddress {
@@ -943,7 +1083,7 @@ export interface JoinWorkspace {
   /** Workspace display name. */
   name: string;
   /** Workspace ID. */
-  org_id: string;
+  workspace_id: string;
 }
 
 export type JsonValue = unknown;
@@ -1003,7 +1143,7 @@ export interface JudgeView {
   /** Stable identifier accepted by scoring requests. */
   id: string;
   /** Published price per completed card, when available. */
-  scores: number | null;
+  credits_per_scorecard: string | null;
 }
 
 /** A conventional API key keeps the public REST operations and defaults to read permission. */
@@ -1025,7 +1165,7 @@ export interface KeyInfo {
   /** Public credential identifier. */
   id: string;
   /** Owning workspace. */
-  org_id: string;
+  workspace_id: string;
   /** Restricted project, or null for workspace reach. */
   project_id: string | null;
   /** Integration name. */
@@ -1065,7 +1205,7 @@ export interface LastScoreOut {
   /** Evaluated URL or document filename. */
   source_label?: string | null;
   /** The evaluated scorecard revision. */
-  version?: number | null;
+  revision_number?: number | null;
   /** When that run was asked for (UTC). */
   scored_at: string;
 }
@@ -1081,49 +1221,19 @@ export interface Login {
   password: string;
 }
 
-/** The team's recorded judgment after reviewing a revised page. */
-export interface LoopDecision {
-  /** Later score for the same page. */
-  revision: string;
-  /** What the team decided about the change and why. */
-  decision: string;
-}
-
-/** The question a team wants to pursue after reviewing a baseline. */
-export interface LoopGoal {
-  /** Name of the improvement the team wants to make. */
-  goal: string;
-  /** Completed score that prompted this goal. */
-  baseline: string;
-}
-
-/** A goal a teammate can resume from Improve. */
-export interface LoopOut {
-  /** Name of the improvement the team wants to make. */
-  goal: string;
-  /** Completed score that prompted this goal. */
-  baseline: string;
-  /** The saved loop identifier. */
-  id: string;
-  /** Canonical browser URL component. */
-  url_segment?: string | null;
-  /** Recorded outcome, or null while the goal is active. */
-  outcome: LoopDecision | null;
-}
-
-/** GET /api/me: the signed-in user and the organizations they can work in. */
+/** GET /api/me: the signed-in user and the workspaces they can work in. */
 export interface MeOut {
   /** The user's id. */
-  uid: string;
+  user_id: string;
   /** The account's email address, when it has one. */
   email: string | null;
   /** The account's display name, when it has one. */
   name: string | null;
-  /** The user's organizations, personal one first. Never empty. */
-  orgs: OrgOut[];
+  /** The user's workspaces, personal one first. Never empty. */
+  workspaces: WorkspaceOut[];
 }
 
-/** What a member may do in an organization. */
+/** What a member may do in a workspace. */
 export type MemberRole = "owner" | "member";
 
 export type ModelEffort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -1131,7 +1241,7 @@ export type ModelEffort = "low" | "medium" | "high" | "xhigh" | "max";
 /** Immutable native version and its human-readable name. */
 export interface NativeSource {
   /** Source kind. */
-  kind?: "document";
+  kind: "document";
   /** Original upload version used to produce the evidence. */
   document_id: string;
   /** User-supplied native filename. */
@@ -1148,184 +1258,64 @@ export interface NewPersona {
   description?: string;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
-  /** Default weight when added to a committee, from 0 to 4. */
-  weight?: number;
+  /** Default authoring weight when added to a committee, from 0 to 4. */
+  default_committee_weight?: number;
   /** Made by the wizard when it opens and kept across retries; fixes the new persona's id. */
   request_id: string;
   /** The parts of the persona to research: the role and at least one more. */
-  sections: ResearchSection[];
+  research_modules: ResearchModule[];
   /** The research price the user accepted, priced with this request id. Without one the wizard is refused (409) and nothing is written. */
   quote_id?: string | null;
 }
 
-/** One scorecard an optimization is judged with. */
-export interface OptimizationCardOut {
-  /** The scorecard revision graded with. */
-  card_id: string;
-  /** The scorecard's name when the optimization started. */
-  name: string;
-}
-
-/** One optimization with its format and every candidate, best first. */
-export interface OptimizationDetailOut {
-  /** The optimization's id. */
+/** One candidate with everything the scorecards' gradings said about it. */
+export interface OptimizationCandidateOut {
+  /** The candidate's id. */
   id: string;
-  /** The project it belongs to. */
-  project_id: string;
-  /** What the founder calls it. */
-  name: string;
-  /** What the content should achieve. */
-  goal: string;
-  /** The name of the format its candidates fit. */
-  format_name: string;
-  /** How much work was asked for. */
-  size: OptimizationSize;
-  /** How many rounds it writes. */
-  rounds: number;
-  /** How many rounds are written and judged. */
-  rounds_done: number;
-  /** Whether the final check has run, so the best is confirmed. */
-  checked: boolean;
-  /** The scorecards it is judged with. */
-  scorecards: OptimizationCardOut[];
-  /** The best candidate so far; final once `checked`. */
-  best_id: string | null;
-  /** Agreement across complete checks of the leading candidate. */
-  best_agreement?: Agreement | null;
-  /** That candidate's score, 0 to 100. */
-  best_score: number | null;
-  /** The founder's own version, if they gave one. */
-  starting_id: string | null;
-  /** When it was asked for. */
-  created_at: string;
-  /** How far its work has got. */
-  job: JobOut;
-  /** The fields of its format, to lay each candidate's content out by. */
-  fields: FormatField[];
-  /** Scored candidates best first, then those not yet judged. */
-  candidates: CandidateOut[];
-  /** How the best stands against the founder's version: better beyond the judges' noise, within it, or not better. None with no version of theirs, or before the final check. */
-  outcome: "better" | "within_noise" | "not_better" | null;
+  /** The round it was written in; 0 for the founder's own version. */
+  round: number;
+  /** Where it came from. */
+  origin: CandidateOrigin;
+  /** The earlier candidates it was written from. */
+  parent_ids: string[];
+  /** In a few words, what it tries. */
+  idea: string;
+  /** The content, by field key. */
+  content: Record<string, JsonValue>;
+  /** Its score, 0 to 100: the mean of its checks. None until judged. */
+  score: number | null;
+  /** Its lowest check. */
+  low: number | null;
+  /** Its highest check. */
+  high: number | null;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
+  /** How many times it was judged: 2 for a finalist after the final check. */
+  checks: number;
+  /** Every grading it was given. */
+  gradings: CandidateEvaluation[];
 }
 
-/** An optimization as a list shows it. */
-export interface OptimizationOut {
-  /** The optimization's id. */
-  id: string;
-  /** The project it belongs to. */
-  project_id: string;
-  /** What the founder calls it. */
-  name: string;
-  /** What the content should achieve. */
-  goal: string;
-  /** The name of the format its candidates fit. */
-  format_name: string;
-  /** How much work was asked for. */
-  size: OptimizationSize;
-  /** How many rounds it writes. */
-  rounds: number;
-  /** How many rounds are written and judged. */
-  rounds_done: number;
-  /** Whether the final check has run, so the best is confirmed. */
-  checked: boolean;
-  /** The scorecards it is judged with. */
-  scorecards: OptimizationCardOut[];
-  /** The best candidate so far; final once `checked`. */
-  best_id: string | null;
-  /** Agreement across complete checks of the leading candidate. */
-  best_agreement?: Agreement | null;
-  /** That candidate's score, 0 to 100. */
-  best_score: number | null;
-  /** The founder's own version, if they gave one. */
-  starting_id: string | null;
-  /** When it was asked for. */
-  created_at: string;
-  /** How far its work has got. */
-  job: JobOut;
-}
-
-/** The most an optimization can cost, shown before it starts. Gradings not delivered are given back. */
-export interface OptimizationQuoteOut {
-  /** Single-use quote id, sent back when starting. */
-  id: string;
-  /** The most it can cost, in scores. */
-  maximum: number;
-  /** How many more scores the workspace needs to start it. */
-  shortfall: number;
-  /** The workspace that owns the balance. */
-  org_id: string;
-  /** How many gradings that is: one per candidate, scorecard and check. */
-  gradings: number;
-  /** How many scorecards grade each candidate. */
-  scorecards: number;
-  /** How many new candidates will be written at most. */
-  candidates: number;
-  /** How many rounds they are written in. */
-  rounds: number;
-}
-
-/** What an optimization's price depends on. */
-export interface OptimizationQuoteRequest {
-  /** The scorecards that would judge the candidates. */
-  scorecard_ids: string[];
-  /** How much work to do. */
-  size?: OptimizationSize;
-  /** Whether the founder's own version is scored too. */
-  has_starting?: boolean;
-}
-
-/** What the founder asked for in the wizard: everything an optimization is started from. */
-export interface OptimizationRequest {
-  /** The wizard's id for this request. */
-  request_id: string;
-  /** What to call the optimization: "Home page hero". */
-  name: string;
-  /** What the content should achieve, in the founder's words. */
-  goal?: string;
-  /** The format every candidate must fit. */
-  format: FormatContent;
-  /** The scorecards that judge the candidates. */
-  scorecard_ids: string[];
-  /** How much work to do. */
-  size?: OptimizationSize;
-  /** The founder's current version, scored beside the candidates; null for none. */
-  starting?: Record<string, JsonValue> | null;
-  /** The quote the founder confirmed. */
-  quote_id?: string | null;
+/** The answer to one of a scorecard's questions about one candidate, in one grading. */
+export interface OptimizationCriterionResult {
+  /** The question's id on the scorecard. */
+  criterion_id: string;
+  /** The question, copied so the note reads on its own. */
+  criterion_title: string;
+  /** The score given for it, 0 to 100. */
+  score: number;
+  /** What in the content the score rests on, or what was missing. */
+  evidence: string;
+  /** One change to the content that would raise this score. */
+  improvement: string;
 }
 
 /** How much work an optimization does: how many rounds, and how many new candidates in each. */
 export type OptimizationSize = "quick" | "standard" | "thorough";
 
-/** An organization the signed-in user belongs to. */
-export interface OrgOut {
-  /** The organization's id. */
-  id: string;
-  /** Canonical browser URL component. */
-  url_segment?: string | null;
-  /** The name shown in the app. */
-  name: string;
-  /** What the user may do there. */
-  role: MemberRole;
-  /** Whether this member, an owner, can manage the workspace's API keys. */
-  manage_api_keys: boolean;
-  /** Whether this is the user's own personal organization. */
-  personal: boolean;
-}
-
 export type Origin = "editorial" | "community";
 
-/** One pack price denominated in USD cents. */
-export interface Pack {
-  /** Catalog key. */
-  id: string;
-  /** Number of scores in the pack. */
-  scores: number;
-  /** Total price in USD cents. */
-  cents: number;
-}
-
-/** Checkout selection; clients cannot set the monetary amount or scores. */
+/** Checkout selection; clients cannot set the monetary amount or credits. */
 export interface PackRequest {
   /** Pack id in the current catalog. */
   pack: string;
@@ -1354,8 +1344,8 @@ export interface PersonaCreate {
   description?: string;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
-  /** Default weight when added to a committee, from 0 to 4. */
-  weight?: number;
+  /** Default authoring weight when added to a committee, from 0 to 4. */
+  default_committee_weight?: number;
 }
 
 /** One persona with its current research. */
@@ -1380,14 +1370,14 @@ export interface PersonaDetailOut {
   favorited: boolean;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
-  /** Default weight when added to a committee, from 0 to 4. */
-  weight: number;
+  /** Default authoring weight when added to a committee, from 0 to 4. */
+  default_committee_weight: number;
   /** The parts its research covers: the role and at least one more. */
-  sections: ResearchSection[];
+  research_modules: ResearchModule[];
   /** When it was added (UTC). */
   created_at: string;
   /** The directory listing it was copied from; null if it was not copied from one. */
-  listing_id: string | null;
+  copied_from_listing_id: string | null;
   /** Latest character generation job. */
   character_job: JobOut | null;
   /** When its current research was written (UTC); null if it has never been researched. */
@@ -1395,7 +1385,7 @@ export interface PersonaDetailOut {
   /** Its newest research run, whatever its state: how far it has got, or why it failed. Null if none. */
   research_job: JobOut | null;
   /** Its current research; null if it has none yet. */
-  research: ResearchOut | null;
+  research: ResearchReportOut | null;
 }
 
 /** The desired favorite status for a project persona. */
@@ -1426,14 +1416,14 @@ export interface PersonaOut {
   favorited: boolean;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
-  /** Default weight when added to a committee, from 0 to 4. */
-  weight: number;
+  /** Default authoring weight when added to a committee, from 0 to 4. */
+  default_committee_weight: number;
   /** The parts its research covers: the role and at least one more. */
-  sections: ResearchSection[];
+  research_modules: ResearchModule[];
   /** When it was added (UTC). */
   created_at: string;
   /** The directory listing it was copied from; null if it was not copied from one. */
-  listing_id: string | null;
+  copied_from_listing_id: string | null;
   /** Latest character generation job. */
   character_job: JobOut | null;
   /** When its current research was written (UTC); null if it has never been researched. */
@@ -1444,14 +1434,44 @@ export interface PersonaOut {
 
 export type PersonaReference = ProjectPersonaRef | SharedPersonaRef;
 
+/** An existing persona, or the authoring request for a persona being created. */
+export interface PersonaResearchPricingTarget {
+  /** Persona research pricing target. */
+  kind: "persona_research";
+  /** Existing persona to research. */
+  persona_id?: string | null;
+  /** Authoring request for a new persona. */
+  authoring_request_id?: string | null;
+}
+
+/** One persona the model proposed. It is not a persona until it is added. */
+export interface PersonaSuggestionOut {
+  /** Its place in the suggestions, `suggestion_1` on. */
+  id: string;
+  /** A role. */
+  name: string;
+  /** Where they work. */
+  segment: string;
+  /** What they are responsible for, want and worry about. */
+  description: string;
+  /** The part they play when the product is bought. */
+  buying_role: BuyingRole;
+  /** How much their opinion decides a purchase, 0 to 4. */
+  weight: number;
+  /** Why this person matters for this product. */
+  reason: string;
+}
+
 /** The newest personas suggested for the project, and the newest suggestion run. */
-export interface PersonaSuggestionsOut {
+export interface PersonaSuggestionSetOut {
+  /** Newest completed suggestion set ID. */
+  id: string | null;
   /** The newest suggestion run; null if none was started. */
   job: JobOut | null;
-  /** When the candidates were written; null if none yet. */
+  /** When the suggestions were written; null if none yet. */
   created_at: string | null;
-  /** The newest finished run's candidates, without any the project has since added. */
-  candidates: SuggestedPersonaOut[];
+  /** The newest finished run's suggestions, without any the project has since added. */
+  suggestions: PersonaSuggestionOut[];
 }
 
 /** Portable persona with the same id field used by CLI list and show commands. */
@@ -1460,8 +1480,8 @@ export interface PortablePersona {
   id: string;
   /** When the document was first written (UTC). */
   created_at?: string;
-  /** The organization the document belongs to. */
-  org_id: string;
+  /** The workspace the document belongs to. */
+  workspace_id: string;
   /** The project the document belongs to. */
   project_id: string;
   /** What the persona is called, usually a role: "Head of Product". */
@@ -1472,8 +1492,8 @@ export interface PortablePersona {
   description?: string;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
-  /** Default weight when added to a committee, from 0 to 4. */
-  weight?: number;
+  /** Default authoring weight when added to a committee, from 0 to 4. */
+  default_committee_weight?: number;
   /** Generated fictional identity, once ready. */
   character?: PersonaCharacter | null;
   /** Permanent project color of this persona. */
@@ -1481,12 +1501,12 @@ export interface PortablePersona {
   /** Whether the persona is a favorite in its project. */
   favorited?: boolean;
   /** The directory snapshot this persona came from. */
-  catalog_version?: string | null;
+  source_snapshot_version?: string | null;
   /** The approved directory listing it was copied from. Never an unlisted link's key, which is a capability; null for a persona made in the project or copied from a link. */
-  listing_id?: string | null;
+  copied_from_listing_id?: string | null;
   /** The parts of the persona its research covers: the role and at least one more. */
-  sections?: ResearchSection[];
-  /** The uid of the user who added it. */
+  research_modules?: ResearchModule[];
+  /** The ID of the user who added it. */
   created_by: string;
 }
 
@@ -1496,14 +1516,14 @@ export interface PortableResearch {
   id: string;
   /** When the document was first written (UTC). */
   created_at?: string;
-  /** The organization the document belongs to. */
-  org_id: string;
+  /** The workspace the document belongs to. */
+  workspace_id: string;
   /** The project the document belongs to. */
   project_id: string;
   /** The persona it is about. */
   persona_id: string;
   /** Source snapshot version for imported research. */
-  catalog_version?: string | null;
+  source_snapshot_version?: string | null;
   /** The job that produced it, which carries its cost. */
   job_id?: string | null;
   /** Whether this research ran directly in a local terminal. */
@@ -1516,7 +1536,7 @@ export interface PortableResearch {
   role_confidence?: ResearchConfidence | null;
   /** The sources the provider tied to the role summary, set by code. */
   role_source_ids?: string[];
-  /** The claims found for the sections asked for, hypotheses included. */
+  /** The claims found for the researched_modules asked for, hypotheses included. */
   claims: Claim[];
   /** Structured demographic observations. Null on legacy research. */
   demographics?: DemographicObservation[] | null;
@@ -1524,9 +1544,9 @@ export interface PortableResearch {
   sources?: Source[];
   /** The web searches the provider ran, as it reported them. */
   searches?: string[];
-  /** The sections the run was asked for, so one left out reads as not asked for, not as nothing found. */
-  sections?: ResearchSection[];
-  /** The uid of the user who asked for it. */
+  /** The modules this run covered. An omitted module was outside the research scope. */
+  researched_modules?: ResearchModule[];
+  /** The ID of the user who asked for it. */
   created_by: string;
 }
 
@@ -1537,7 +1557,7 @@ export interface PortableScorecard {
   /** What the card judges, in the founder's words. Shown to the grader as data. */
   description?: string | null;
   /** The card's authoring source. */
-  source?: ScorecardSource;
+  authoring_source?: ScorecardAuthoringSource;
   /** Shared authoring provenance. */
   shared_versions?: SharedPersonaVersion[];
   /** The fixed template the card started from, if any. Its visit is told to the grader. */
@@ -1552,14 +1572,14 @@ export interface PortableScorecard {
   id: string;
   /** When the document was first written (UTC). */
   created_at?: string;
-  /** The organization the document belongs to. */
-  org_id: string;
+  /** The workspace the document belongs to. */
+  workspace_id: string;
   /** The project the document belongs to. */
   project_id: string;
   /** Shared by every revision of this scorecard. */
-  lineage: string;
-  /** Revision within the lineage; legacy cards are revision one. */
-  version?: number;
+  scorecard_id: string;
+  /** Revision number within the scorecard. */
+  revision_number?: number;
   /** How the card's first revision was made. */
   origin: CardOrigin;
 }
@@ -1573,11 +1593,23 @@ export interface ProductAnalysisOut {
   /** The website that was read. */
   url: string;
   /** What the product is, who it is for and what it does for them. */
-  brief: string;
+  description: string;
   /** The kind of product in a few words. */
   category: string;
   /** The named products a buyer would compare it with. */
   alternatives: string[];
+}
+
+/** The product definition shared by project creation, product editing and portable files. */
+export interface ProductDefinition {
+  /** The kind of product in a few words: "product analytics". */
+  category?: string;
+  /** Up to five named products a buyer would compare it with. */
+  alternatives?: string[];
+  /** The product's website. Optional; http or https only. */
+  url?: string | null;
+  /** What the product is, who it is for and what it does for them. */
+  description?: string;
 }
 
 /** What a project's product is, as the user described it. */
@@ -1585,7 +1617,7 @@ export interface ProductOut {
   /** The product's website, if the user gave one. */
   url: string | null;
   /** A short description of the product in the user's words. */
-  brief: string;
+  description: string;
   /** The kind of product in a few words. */
   category: string;
   /** The named products a buyer would compare it with. */
@@ -1602,16 +1634,10 @@ export interface ProductSetupOut {
   analysis_job: JobOut | null;
 }
 
-/** The body of PUT /api/projects/{project_id}/product: the product's whole description, as the form holds it. */
+/** Replace the saved product with this definition. */
 export interface ProductUpdate {
-  /** The kind of product in a few words: "product analytics". */
-  category?: string;
-  /** Up to five named products a buyer would compare it with. */
-  alternatives?: string[];
-  /** The product's website. Optional; http or https only. */
-  url?: string | null;
-  /** What the product is, who it is for and what it does for them. */
-  brief?: string;
+  /** Complete replacement of the saved product. */
+  product: ProductDefinition;
 }
 
 /** Resolved components of a project URL. */
@@ -1622,36 +1648,30 @@ export interface ProjectAddress {
   resources: Record<string, AddressIdentity>;
 }
 
-/** The body of POST /api/orgs/{org_id}/projects: what the new-project form collects. Unknown fields are refused. */
+/** The name and optional product definition for a new project. */
 export interface ProjectCreate {
-  /** The kind of product in a few words: "product analytics". */
-  category?: string;
-  /** Up to five named products a buyer would compare it with. */
-  alternatives?: string[];
   /** The project's name, e.g. "Acme onboarding". */
   name: string;
-  /** The product's website. Optional; http or https only. */
-  product_url?: string | null;
-  /** A short description of the product. Optional. */
-  brief?: string;
+  /** The product the project studies. */
+  product?: ProductDefinition;
 }
 
-/** One project. */
+/** A project in the signed-in application. */
 export interface ProjectOut {
   /** The project's id. */
   id: string;
   /** Canonical browser URL component. */
   url_segment?: string | null;
-  /** The organization it belongs to. */
-  org_id: string;
   /** The project's name. */
   name: string;
   /** The product the project studies. */
   product: ProductOut;
-  /** The uid of the user who made it. */
+  /** The ID of the user who made it. */
   created_by: string;
   /** When it was made (UTC). */
   created_at: string;
+  /** The workspace it belongs to. */
+  workspace_id: string;
 }
 
 /** A persona that must belong to the consuming project. */
@@ -1662,26 +1682,12 @@ export interface ProjectPersonaRef {
   persona_id: string;
 }
 
-/** The answer to one of a scorecard's questions about one candidate, in one grading. */
-export interface QuestionNote {
-  /** The question's id on the scorecard. */
-  criterion_id: string;
-  /** The question, copied so the note reads on its own. */
-  question: string;
-  /** The score given for it, 0 to 100. */
-  score: number;
-  /** What in the content the score rests on, or what was missing. */
-  noticed: string;
-  /** One change to the content that would raise this score. */
-  improvement: string;
-}
-
 /** The maximum and shortfall to display before submission. */
 export interface QuoteOut {
   /** Single-use quote id. */
   id: string;
-  /** Maximum charge in scores. */
-  maximum: number;
+  /** Maximum charge in credits. */
+  maximum_credits: string;
   /** Workspace credit policy. */
   billing_mode?: string;
   /** Grading model or panel pinned for this quote. */
@@ -1689,29 +1695,23 @@ export interface QuoteOut {
   /** Minimum requested samples per selected card. */
   repeats?: number | null;
   /** Standard total for these cards, or null for research. */
-  standard_scores: number | null;
+  standard_credits: string | null;
   /** Premium total for these cards, or null for research. */
-  premium_scores: number | null;
-  /** Additional scores needed. */
-  shortfall: number;
+  premium_credits: string | null;
+  /** Additional credits needed. */
+  shortfall_credits: string;
   /** Workspace that owns the balance. */
-  org_id: string;
+  workspace_id: string;
 }
 
-/** Selected action and target; prices always come from the server. */
+/** Selected pricing target and scoring options. Prices always come from the server. */
 export interface QuoteRequest {
-  /** Operation being priced. */
-  action: "score" | "research";
-  /** URL or persona id. */
-  subject?: string | null;
+  /** The work these credit terms will price. */
+  pricing_target: ScoreRunPricingTarget | PersonaResearchPricingTarget;
   /** Saved workspace Judge. Omit for the default. */
   judge_id?: string | null;
-  /** Grading tier. */
-  tier?: "standard" | "premium";
-  /** For research on a persona the creation wizard has not created yet: the wizard's request id. */
-  request_id?: string | null;
   /** Current scorecard revisions to price for scoring. */
-  scorecard_ids?: string[];
+  scorecard_revision_ids?: string[];
 }
 
 /** A rotating credential from the operating system's credential store. */
@@ -1736,8 +1736,11 @@ export interface ResearchConfidence {
   reason: string;
 }
 
+/** A part of a persona its research covers. The user chooses them; the role is always one (sections.py). */
+export type ResearchModule = "role" | "pains" | "triggers" | "objections" | "demographics" | "tools" | "buying";
+
 /** What one research run found about a persona. */
-export interface ResearchOut {
+export interface ResearchReportOut {
   /** The research's id. */
   id: string;
   /** When it was written (UTC). */
@@ -1750,9 +1753,9 @@ export interface ResearchOut {
   role_confidence?: ResearchConfidence | null;
   /** The sources the provider tied to the role summary. */
   role_source_ids: string[];
-  /** The sections the run was asked for. A section not listed was not researched, not found empty. */
-  sections: ResearchSection[];
-  /** The claims of the sections asked for, hypotheses included. */
+  /** The research_modules the run was asked for. A section not listed was not researched, not found empty. */
+  researched_modules: ResearchModule[];
+  /** The claims of the research_modules asked for, hypotheses included. */
   claims: ClaimOut[];
   /** Structured observations, null on legacy research. */
   demographics?: DemographicObservation[] | null;
@@ -1762,21 +1765,18 @@ export interface ResearchOut {
   searches: string[];
 }
 
-/** A part of a persona its research covers. The user chooses them; the role is always one (sections.py). */
-export type ResearchSection = "role" | "pains" | "triggers" | "objections" | "demographics" | "tools" | "buying";
-
 /** A new selection of modules to save when starting persona research. */
 export interface ResearchSettings {
   /** The modules to research: the role and at least one more. */
-  sections: ResearchSection[];
+  research_modules: ResearchModule[];
 }
 
-/** One actionable version in the reviewer's queue. */
+/** One actionable snapshot_version in the reviewer's queue. */
 export interface ReviewItem {
   /** Address of this listing or link. */
   id: string;
   /** Exact snapshot shown. */
-  version: string;
+  snapshot_version: string;
   /** Publisher display name. */
   publisher: string;
   /** Editorial or community. */
@@ -1794,17 +1794,17 @@ export interface ReviewItem {
   /** Date of original research. */
   researched_at: string | null;
   /** Shareable research, if available. */
-  research: ResearchOut | null;
+  research: ResearchReportOut | null;
   /** Which channel is under review. */
   status: "pending" | "published";
 }
 
-/** Review a specific version. A decline has a reason for the submitter. */
+/** Review a specific snapshot_version. A decline has a reason for the submitter. */
 export interface ReviewRequest {
   /** Review action. */
   decision: Decision;
   /** Version reviewed. */
-  version: string;
+  snapshot_version: string;
   /** Feedback for the submitting team. */
   reason?: string;
 }
@@ -1820,32 +1820,32 @@ export interface RosterEntry {
   /** New workspace role. */
   role: MemberRole;
   /** Member's user ID. */
-  uid: string;
+  user_id: string;
   /** Display name, email, or user ID. */
   label: string;
   /** Last known account email. */
   email: string | null;
 }
 
-/** The pinned card summary; pending results are explicit nulls. */
+/** A pinned scorecard revision and its evaluation summary, including pending results. */
 export interface RunCardOut {
   /** The immutable scorecard revision. */
-  card_id: string;
-  /** The card shared by every revision. */
-  lineage: string;
+  scorecard_revision_id: string;
+  /** The scorecard identity shared by every revision. */
+  scorecard_id: string;
   /** The scorecard name at that revision. */
   name: string;
-  /** The revision number within the card's lineage. */
-  version: number;
-  /** The evaluation once this card has been graded. */
+  /** The revision number of the scorecard. */
+  revision_number: number;
+  /** The evaluation id, once graded. */
   evaluation_id: string | null;
   /** The mean score across valid repeats. */
   score: number | null;
-  /** The lowest valid repeat. */
+  /** The lowest score across valid repeats. */
   low: number | null;
-  /** The highest valid repeat. */
+  /** The highest score across valid repeats. */
   high: number | null;
-  /** Why the card failed to produce a score. */
+  /** Why the evaluation failed to produce a score. */
   error: string | null;
   /** Agreement across successful gradings of this result. */
   agreement?: Agreement | null;
@@ -1853,48 +1853,24 @@ export interface RunCardOut {
   url_segment: string | null;
 }
 
-/** The app uses the internal identity of each selected revision. */
-export interface ScorecardRunCreate {
-  /** Saved workspace Judge. Omit for the default. */
-  judge_id?: string | null;
-  /** Standard or premium grading. */
-  tier?: "standard" | "premium";
-  /** Quoted work to reserve. */
-  quote_id?: string | null;
-  /** Prepared document version to score. */
-  document_id?: string | null;
-  /** The page to score. Optional: the project's website when left out. http or https only. */
-  url?: string | null;
-  /** Browser viewport for a hosted URL or rendered page. */
-  viewport?: Viewport | null;
-  /** Stable comparison label for revisions. */
-  subject?: string | null;
-  /** Current scorecard revision ids in selection order. */
-  scorecard_ids: string[];
-}
-
 /** The run, its shared capture and the detailed evaluations made so far. */
-export interface ScorecardRunDetailOut {
+export interface ScoreRunDetailOut {
   /** The run's id. */
   id: string;
   /** Canonical browser URL component. */
   url_segment?: string | null;
   /** The project it belongs to. */
   project_id: string;
-  /** The web address or immutable native file version. */
-  source?: NativeSource | WebSource | null;
+  /** The exact web page or native document scored. */
+  scoring_input: NativeSource | WebSource;
   /** Whether a first-page preview is available. */
   has_cover?: boolean;
-  /** The page being scored. */
-  url: string;
-  /** The screen size of the capture. */
-  viewport: Viewport;
   /** Quoted Judge name. */
   judge_name?: string | null;
   /** Pinned Judge settings. */
   judge?: JudgeConfiguration | null;
-  /** Selected grading tier. */
-  tier: "standard" | "premium";
+  /** Judge selected for this run. */
+  judge_id: string;
   /** The pinned passing mark for this run. */
   passing_score?: 50 | 60;
   /** When the run was requested (UTC). */
@@ -1902,37 +1878,33 @@ export interface ScorecardRunDetailOut {
   /** The run's progress. */
   job: JobOut;
   /** Exact scorecard revisions in selection order. */
-  scorecard_ids: string[];
-  /** The independent card summaries in selection order. */
-  cards: RunCardOut[];
-  /** The capture, once taken. */
-  capture: CaptureOut | null;
+  scorecard_revision_ids: string[];
+  /** The independent evaluation summaries in selection order. */
+  evaluation_summaries: RunCardOut[];
+  /** Scoring evidence, once prepared. */
+  evidence: ScoringEvidenceOut | null;
   /** The evaluations in card selection order. */
-  evaluations: ScoredEvaluationOut[];
+  evaluations: ScorecardEvaluationOut[];
 }
 
 /** One capture request with the selected scorecards and their results so far. */
-export interface ScorecardRunOut {
+export interface ScoreRunOut {
   /** The run's id. */
   id: string;
   /** Canonical browser URL component. */
   url_segment?: string | null;
   /** The project it belongs to. */
   project_id: string;
-  /** The web address or immutable native file version. */
-  source?: NativeSource | WebSource | null;
+  /** The exact web page or native document scored. */
+  scoring_input: NativeSource | WebSource;
   /** Whether a first-page preview is available. */
   has_cover?: boolean;
-  /** The page being scored. */
-  url: string;
-  /** The screen size of the capture. */
-  viewport: Viewport;
   /** Quoted Judge name. */
   judge_name?: string | null;
   /** Pinned Judge settings. */
   judge?: JudgeConfiguration | null;
-  /** Selected grading tier. */
-  tier: "standard" | "premium";
+  /** Judge selected for this run. */
+  judge_id: string;
   /** The pinned passing mark for this run. */
   passing_score?: 50 | 60;
   /** When the run was requested (UTC). */
@@ -1940,13 +1912,21 @@ export interface ScorecardRunOut {
   /** The run's progress. */
   job: JobOut;
   /** Exact scorecard revisions in selection order. */
-  scorecard_ids: string[];
-  /** The independent card summaries in selection order. */
-  cards: RunCardOut[];
+  scorecard_revision_ids: string[];
+  /** The independent evaluation summaries in selection order. */
+  evaluation_summaries: RunCardOut[];
+}
+
+/** The input that will be evaluated in a score run. */
+export interface ScoreRunPricingTarget {
+  /** Score run pricing target. */
+  kind: "score_run";
+  /** Web page or document to score. */
+  scoring_input?: ScoringInput;
 }
 
 /** Optional persona or committee inputs used when authoring the scorecard. */
-export interface ScorecardSource {
+export interface ScorecardAuthoringSource {
   /** How this card was informed. */
   kind?: ScorecardSourceKind;
   /** Legacy project persona ids. */
@@ -1957,32 +1937,70 @@ export interface ScorecardSource {
   committee_id?: string | null;
 }
 
-/** Where the scorecard's author drew its criteria from. */
-export type ScorecardSourceKind = "personas" | "none" | "committee";
-
 /** The independent result of applying an immutable scorecard to one capture. */
-export interface ScoredEvaluationOut {
+export interface ScorecardEvaluationOut {
   /** The evaluation's id. */
   id: string;
   /** The exact scorecard revision used. */
-  card_id: string;
+  scorecard_revision_id: string;
   /** Agreement across successful gradings of this result. */
   agreement?: Agreement | null;
   /** The grading model used for comparison. */
   model: string;
   /** The mean of the repeats' weighted totals; null if grading failed. */
-  total: number | null;
+  score: number | null;
   /** The lowest repeat's total. */
   low: number | null;
   /** The highest repeat's total. */
   high: number | null;
-  /** How many usable grades the result rests on. */
+  /** Weighted score of each complete sample, in execution order. */
+  sample_scores: number[];
+  /** How many usable samples the result rests on. */
   repeats: number;
   /** Each criterion's result, in the card's order. */
-  criteria: CriterionResultOut[];
+  criterion_results: CriterionResultOut[];
   /** Why there is no score; null when there is one. */
   error: string | null;
 }
+
+/** The app uses the internal identity of each selected revision. */
+export interface ScorecardRunCreate {
+  /** Saved workspace Judge. Omit for the default. */
+  judge_id?: string | null;
+  /** Quoted work to reserve. */
+  quote_id?: string | null;
+  /** Web page or prepared document. */
+  scoring_input?: ScoringInput;
+  /** Stable comparison label for revisions. */
+  comparison_label?: string | null;
+  /** Current scorecard revision ids in selection order. */
+  scorecard_revision_ids: string[];
+}
+
+/** Where the scorecard's author drew its criteria from. */
+export type ScorecardSourceKind = "personas" | "none" | "committee";
+
+/** Retained scoring evidence, with browser metadata only for web captures. */
+export interface ScoringEvidenceOut {
+  /** Identifier for the scoring evidence. */
+  id: string;
+  /** Prepared document ID for native evidence. */
+  document_id: string | null;
+  /** Browser metadata for web evidence. */
+  web_capture: WebCaptureOut | null;
+  /** How evidence preparation ended. */
+  outcome: CaptureOutcome;
+  /** Preparation failure reason, when available. */
+  detail: string | null;
+  /** Number of pages in the evidence PDF. */
+  page_count: number;
+  /** SHA-256 of the evidence PDF, when available. */
+  pdf_sha256: string | null;
+  /** Evidence creation time in UTC. */
+  created_at: string;
+}
+
+export type ScoringInput = WebScoringInput | DocumentScoringInput;
 
 /** Public metadata for a terminal authorized by the account holder. */
 export interface SessionInfo {
@@ -1998,8 +2016,8 @@ export interface SessionInfo {
 export interface ShareRequest {
   /** Publisher display name. */
   publisher: string;
-  /** Preview version confirmed. */
-  version: string;
+  /** Preview snapshot_version confirmed. */
+  snapshot_version: string;
 }
 
 /** A stable approved directory listing, independent of the consuming project. */
@@ -2015,7 +2033,7 @@ export interface SharedPersonaVersion {
   /** The originating approved listing. */
   listing_id: string;
   /** The exact published version used. */
-  version: string;
+  snapshot_version: string;
   /** The published role title at that version. */
   name: string;
 }
@@ -2025,9 +2043,9 @@ export interface SharingState {
   /** Current shareable fields. */
   preview: DirectoryDetail;
   /** Active unlisted link. */
-  link: string | null;
+  share_token: string | null;
   /** Approved listing id. */
-  listing: string | null;
+  listing_id: string | null;
   /** Frozen submission awaiting review, visible only to the source team. */
   pending: DirectoryDetail | null;
   /** Reviewer feedback. */
@@ -2078,24 +2096,6 @@ export interface SourcePersonaOut {
   character: PersonaCharacter | null;
 }
 
-/** One persona the model proposed. It is not a persona until it is added. */
-export interface SuggestedPersonaOut {
-  /** Its place in the suggestions, `cand_1` on. */
-  id: string;
-  /** A role. */
-  name: string;
-  /** Where they work. */
-  segment: string;
-  /** What they are responsible for, want and worry about. */
-  description: string;
-  /** The part they play when the product is bought. */
-  buying_role: BuyingRole;
-  /** How much their opinion decides a purchase, 0 to 4. */
-  weight: number;
-  /** Why this person matters for this product. */
-  reason: string;
-}
-
 /** Invitation details reserved for owners. */
 export interface TeamInvitation {
   /** Invited mailbox. */
@@ -2111,7 +2111,7 @@ export interface TeamView {
   /** Workspace display name. */
   name: string;
   /** Current user's UID. */
-  uid: string;
+  user_id: string;
   /** Whether this viewer can manage the team. */
   owner: boolean;
   /** Workspace members. */
@@ -2148,7 +2148,7 @@ export interface TokenPair {
 /** Where a file-capable client may transfer this one document. */
 export interface UploadSession {
   /** Immutable document version. */
-  id: string;
+  document_id: string;
   /** Private resumable transfer URI, or null for local authenticated transfer. */
   upload_url: string | null;
 }
@@ -2170,14 +2170,14 @@ export type Viewport = "desktop" | "phone";
 export interface WalletOut {
   /** Workspace credit policy. */
   billing_mode?: string;
-  /** Currently available scores. */
-  balance: number;
+  /** Currently available credits. */
+  balance_credits: string;
   /** Whether one free research run remains. */
   free_research: boolean;
-  /** Whether the current user can purchase scores. */
+  /** Whether the current user can purchase credits. */
   owner: boolean;
-  /** Available score packs. */
-  packs: Pack[];
+  /** Available credit packs. */
+  packs: CreditPack[];
   /** Stripe Checkout availability and mode. */
   checkout_mode: "disabled" | "test" | "live";
   /** Newest first: one row per job, and each grant or purchase. */
@@ -2186,16 +2186,56 @@ export interface WalletOut {
   confirmed: boolean;
 }
 
+/** Browser-specific facts about the web page captured for scoring. */
+export interface WebCaptureOut {
+  /** The requested web address. */
+  url: string;
+  /** The address after redirects, when known. */
+  final_url: string | null;
+  /** Viewport used for the capture. */
+  viewport: Viewport;
+  /** Number of scroll positions omitted by sampling. */
+  frames_skipped: number;
+}
+
+/** A web page to capture in the selected browser viewport. */
+export interface WebScoringInput {
+  /** Web page input. */
+  kind?: "web";
+  /** Web address. Omit it to use the project's website. */
+  url?: string | null;
+  /** Browser viewport, defaulting to desktop. */
+  viewport?: Viewport | null;
+}
+
 /** Website submitted through the guarded capture pipeline. */
 export interface WebSource {
   /** Source kind. */
-  kind?: "web";
+  kind: "web";
   /** Submitted web page address. */
   url: string;
+  /** The browser viewport used for this web page. */
+  viewport: Viewport;
 }
 
 /** The workspace display name shown to members and invitees. */
 export interface WorkspaceName {
   /** Workspace display name. */
   name: string;
+}
+
+/** A workspace the signed-in user belongs to. */
+export interface WorkspaceOut {
+  /** The workspace's id. */
+  id: string;
+  /** Canonical browser URL component. */
+  url_segment?: string | null;
+  /** The name shown in the app. */
+  name: string;
+  /** What the user may do there. */
+  role: MemberRole;
+  /** Whether this member, an owner, can manage the workspace's API keys. */
+  manage_api_keys: boolean;
+  /** Whether this is the user's own personal workspace. */
+  personal: boolean;
 }

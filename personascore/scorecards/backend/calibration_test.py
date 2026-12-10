@@ -12,7 +12,7 @@ def test_calibration_requires_every_score():
     """Old criteria still parse, but a new rubric cannot omit any anchor."""
     criterion = Criterion(
         id="proof",
-        question="Is there proof?",
+        title="Is there proof?",
         weight=1,
         anchors=[Anchor(score=score, text="A concrete example.") for score in CALIBRATED_SCORES],
     )
@@ -56,7 +56,7 @@ async def test_neighbor_checks_catch_paraphrases_and_reuse_embeddings():
     second = "A buyer is identified beside a subscription's cost. The page shows their outcome without explaining when it was measured or who verified it."
     card = Criterion(
         id="proof",
-        question="Does the claim have support?",
+        title="Does the claim have support?",
         weight=1,
         anchors=[
             Anchor(score=50, text=first),
@@ -131,7 +131,7 @@ def test_even_fallback_rubrics_need_a_short_title(title):
     from personascore.scorecards.backend.rubrics import FIRST_IMPRESSION
 
     with pytest.raises(ValueError, match="title"):
-        _check_candidate([FIRST_IMPRESSION[0].model_copy(update={"question": title})], migrating=False)
+        _check_candidate([FIRST_IMPRESSION[0].model_copy(update={"title": title})], migrating=False)
 
 
 def test_an_existing_card_cannot_migrate_with_an_overlong_anchor():

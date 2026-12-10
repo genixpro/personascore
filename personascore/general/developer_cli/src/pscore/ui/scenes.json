@@ -3,18 +3,18 @@
   ["cli-sessions","/account/terminals","No connected terminals"],
   [
     "projects",
-    "/o/org_demo",
+    "/w/workspace_demo",
     "No projects yet"
   ],
   [
     "judges",
-    "/o/org_demo/judges",
+    "/w/workspace_demo/judges",
     "Create Judge"
   ],
   [
     "judges--editor",
-    "/o/org_demo/judges",
-    "1 score per completed card",
+    "/w/workspace_demo/judges",
+    "1 credit per completed card",
     {
       "steps": [
         [
@@ -26,7 +26,7 @@
   ],
   [
     "judges--archive",
-    "/o/org_demo/judges",
+    "/w/workspace_demo/judges",
     "Archive Quick?",
     {
       "steps": [
@@ -37,16 +37,16 @@
   ],
   [
     "team",
-    "/o/org_demo/settings/members",
+    "/w/workspace_demo/settings/members",
     "Teammate email"
   ],
   [
     "team--error",
-    "/o/org_demo/settings/members",
+    "/w/workspace_demo/settings/members",
     "Team unavailable",
     {
       "fail": {
-        "/api/orgs/org_demo/team": 503
+        "/api/workspaces/workspace_demo/team": 503
       }
     }
   ],
@@ -57,12 +57,12 @@
   ],
   [
     "api-keys",
-    "/o/org_demo/settings/api-keys",
+    "/w/workspace_demo/settings/api-keys",
     "CI pipeline"
   ],
   [
     "api-keys--issued",
-    "/o/org_demo/settings/api-keys",
+    "/w/workspace_demo/settings/api-keys",
     "Save your new key",
     {
       "steps": [
@@ -85,7 +85,7 @@
   ],
   [
     "api-keys--revoke",
-    "/o/org_demo/settings/api-keys",
+    "/w/workspace_demo/settings/api-keys",
     "Revoke CI pipeline?",
     {
       "steps": [
@@ -98,26 +98,26 @@
   ],
   [
     "api-keys--error",
-    "/o/org_demo/settings/api-keys",
+    "/w/workspace_demo/settings/api-keys",
     "API keys could not be loaded",
     {
       "fail": {
-        "/api/orgs/org_demo/api-keys": 503
+        "/api/workspaces/workspace_demo/api-keys": 503
       }
     }
   ],
   [
     "agent-connections",
-    "/o/org_demo/settings/agent-connections",
+    "/w/workspace_demo/settings/agent-connections",
     "Example agent"
   ],
   [
     "agent-connections--error",
-    "/o/org_demo/settings/agent-connections",
+    "/w/workspace_demo/settings/agent-connections",
     "Agent connections could not be loaded",
     {
       "fail": {
-        "/api/orgs/org_demo/agent-connections": 503
+        "/api/workspaces/workspace_demo/agent-connections": 503
       }
     }
   ],
@@ -128,26 +128,26 @@
   ],
   [
     "billing",
-    "/o/org_demo/billing",
-    "Scores available"
+    "/w/workspace_demo/billing",
+    "Credits available"
   ],
   [
     "billing--cart",
-    "/o/org_demo/billing?cart=scores&return=%2Fp%2Fproj_demo%2Fscorecards%2Fcard_demo%3Ftab%3Dscore",
-    "Choose a score pack"
+    "/w/workspace_demo/billing?cart=credits&return=%2Fp%2Fproj_demo%2Fscorecards%2Fcard_demo%3Ftab%3Dscore",
+    "Choose a credit pack"
   ],
   [
     "billing--panel-cart",
-    "/o/org_demo/billing?cart=scores&return=%2Fp%2Fproj_demo%2Fscorecards%3Fpanel%3D1%26card%3Dcard_demo%26card%3Dcard_readiness",
-    "Choose a score pack"
+    "/w/workspace_demo/billing?cart=credits&return=%2Fp%2Fproj_demo%2Fscorecards%3Fpanel%3D1%26card%3Dcard_demo%26card%3Dcard_readiness",
+    "Choose a credit pack"
   ],
   [
     "billing--error",
-    "/o/org_demo/billing",
+    "/w/workspace_demo/billing",
     "Billing could not be loaded",
     {
       "fail": {
-        "/api/orgs/org_demo/billing": 503
+        "/api/workspaces/workspace_demo/billing": 503
       }
     }
   ],
@@ -182,7 +182,7 @@
     "Latest results"
   ],
   [
-    "project-overview--panel",
+    "project-overview--personas",
     "/p/proj_loop",
     "Not researched yet"
   ],
@@ -259,17 +259,17 @@
   [
     "scorecard--score",
     "/p/proj_demo/scorecards/card_demo?tab=score",
-    "2 scores maximum"
+    "2 credits maximum"
   ],
   [
     "scorecard--document",
-    "/p/proj_demo/scorecards/card_demo?tab=score&document=cap_aaaaaaaaaaaaaaaa",
+    "/p/proj_demo/scorecards/card_demo?tab=score&document=doc_aaaaaaaaaaaaaaaa",
     "3 pages ready"
   ],
   [
     "scorecard--history",
     "/p/proj_demo/scorecards/card_demo?tab=history",
-    "Earlier version of this scorecard"
+    "Earlier revision of this scorecard"
   ],
   [
     "scores",

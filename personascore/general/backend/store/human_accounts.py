@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.ontology.backend.stored import now
 
 
 class BrowserIdentity(BaseModel):
     """The minimum identity data needed for ordinary workspace membership checks."""
 
-    uid: str = Field(description="Persistent installation identity.")
+    user_id: str = Field(description="Persistent installation identity.")
     email: str | None = Field(default=None, description="Address supplied by the operator or identity provider.")
     email_verified: bool = Field(default=False, description="Mailbox ownership confirmed by the identity authority.")
 
@@ -55,14 +55,14 @@ class HumanAccounts:
                 raise ValueError("Account does not exist.")
             return
         try:
-            await self.accounts.insert_one({"_id": email, "uid": f"local:{secrets.token_hex(16)}", **fields})
+            await self.accounts.insert_one({"_id": email, "user_id": f"local:{secrets.token_hex(16)}", **fields})
         except DuplicateKeyError as exc:
             raise ValueError("Account already exists.") from exc
 
     async def password(self, email: str) -> tuple[str, str, str] | None:
         """Read the local verifier for one canonical address."""
         row = await self.accounts.find_one({"_id": email})
-        return (row["uid"], row["password_hash"], row["generation"]) if row else None
+        return (row["user_id"], row["password_hash"], row["generation"]) if row else None
 
     async def issue(self, identity: BrowserIdentity, authority: str, generation: str = "") -> str:
         """Store a session digest bound to its authority and expiry."""

@@ -12,7 +12,7 @@ from personascore.general.backend.store.users import UserRecord
 
 @pytest.mark.unit
 def test_a_recorded_user_reads_back_with_its_uid_as_the_id():
-    """The API upserts users by Firebase uid; the stored document reads into UserRecord with that uid as `id`."""
+    """The API upserts users by installation user ID; the stored document reads into UserRecord with that user_id as `id`."""
     t = datetime(2026, 1, 2, tzinfo=UTC)
     user = UserRecord.model_validate(
         {"_id": "firebase_uid", "email": "a@example.com", "name": None, "last_seen": t, "created_at": t}
@@ -21,7 +21,7 @@ def test_a_recorded_user_reads_back_with_its_uid_as_the_id():
 
 
 @pytest.mark.component
-@pytest.mark.mongo
+@pytest.mark.record_store
 async def test_record_seen_keeps_the_first_sighting_and_refreshes_the_rest(store):
     """A second sighting updates email and last_seen but keeps created_at from the first."""
     from datetime import timedelta

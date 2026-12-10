@@ -8,7 +8,7 @@ from personascore.general.backend.llm.calls import LlmCall
 from personascore.general.backend.store import Store
 
 # A repository against a real MongoDB (test-tags.toml).
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_calls_are_logged_and_listed_by_job(store: Store):

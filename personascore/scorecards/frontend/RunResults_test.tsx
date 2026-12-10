@@ -12,9 +12,16 @@ it("shows per-card results in the order the user selected, with the exact revisi
   renderWithProviders(
     <RunResults
       project="proj_1"
-      cards={[
+      evaluationSummaries={[
         runCard({ name: "Buying readiness" }),
-        runCard({ card_id: "card_2", name: "First impression", score: 91, low: 90, high: 92, version: 3 }),
+        runCard({
+          scorecard_revision_id: "card_2",
+          name: "First impression",
+          score: 91,
+          low: 90,
+          high: 92,
+          revision_number: 3,
+        }),
       ]}
       evaluations={[evaluation()]}
     />,
@@ -25,7 +32,7 @@ it("shows per-card results in the order the user selected, with the exact revisi
     expect.stringMatching(/First impression.*91/),
   ]);
   fireEvent.click(buttons[1]);
-  expect(screen.getByRole("link", { name: "View scorecard used · version 3" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "View scorecard used · revision 3" }).getAttribute("href")).toBe(
     "/p/proj_1/scorecards/card_2",
   );
 });
@@ -35,7 +42,7 @@ it("shows evidence and its improvement with the matching capture page", () => {
   renderWithProviders(
     <RunResults
       project="proj_1"
-      cards={[runCard()]}
+      evaluationSummaries={[runCard()]}
       evaluations={[evaluation()]}
       pdf={{
         open,
@@ -48,12 +55,12 @@ it("shows evidence and its improvement with the matching capture page", () => {
   const notes = screen.getAllByRole("listitem");
   expect(notes[0].textContent).toContain("The headline names product teams");
   expect(notes[0].textContent).toContain("Say what is at stake");
-  fireEvent.click(within(notes[1]).getByRole("button", { name: "Open capture at page 3" }));
+  fireEvent.click(within(notes[1]).getByRole("button", { name: "Open evidence PDF at page 3" }));
   expect(open).toHaveBeenCalledWith(3, expect.any(String));
 });
 
 it("lists one scorecard's criteria outright, with no row to open", () => {
-  renderWithProviders(<RunResults project="proj_1" cards={[runCard()]} evaluations={[evaluation()]} />);
+  renderWithProviders(<RunResults project="proj_1" evaluationSummaries={[runCard()]} evaluations={[evaluation()]} />);
   expect(screen.queryByRole("button"), "a single scorecard is not a disclosure").toBeNull();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
 });
@@ -62,7 +69,7 @@ it("shows a failed card's reason even if it has no evaluation record", () => {
   renderWithProviders(
     <RunResults
       project="proj_1"
-      cards={[runCard({ score: null, error: "The revision is missing." })]}
+      evaluationSummaries={[runCard({ score: null, error: "The revision is missing." })]}
       evaluations={[]}
     />,
   );
@@ -73,7 +80,10 @@ it("marks only a below-50 result as a blocker on a calibrated run", () => {
   renderWithProviders(
     <RunResults
       project="proj_1"
-      cards={[runCard({ name: "Below bar", score: 49.9 }), runCard({ card_id: "card_2", name: "At bar", score: 50 })]}
+      evaluationSummaries={[
+        runCard({ name: "Below bar", score: 49.9 }),
+        runCard({ scorecard_revision_id: "card_2", name: "At bar", score: 50 }),
+      ]}
       evaluations={[]}
       passingScore={50}
     />,

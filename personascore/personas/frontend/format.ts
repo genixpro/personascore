@@ -10,8 +10,8 @@ import type {
   DirectoryEntry,
   ClaimOut,
   PersonaOut,
-  ResearchOut,
-  ResearchSection,
+  ResearchReportOut,
+  ResearchModule,
   SourceOut,
 } from "@/general/frontend/backend_api/types";
 import type { StatusTone } from "@/general/frontend/ui/display/Chips";
@@ -44,12 +44,12 @@ export const ROLES: Record<BuyingRole, { label: string; meaning: string }> = {
 };
 
 /** What each weight means when drafting from a committee, indexed by the weight itself (0 to 4, as the API allows). */
-export const WEIGHTS: readonly string[] = [
-  "0 · shown but not counted",
-  "1 · counts least",
-  "2 · counts normally",
-  "3 · counts more",
-  "4 · counts most",
+export const AUTHORING_WEIGHTS: readonly string[] = [
+  "0 · no priority",
+  "1 · low priority",
+  "2 · standard priority",
+  "3 · high priority",
+  "4 · highest priority",
 ];
 
 /** The word for a buying role; a role from a newer server that this build does not know is shown in plain words. */
@@ -67,8 +67,8 @@ export function roleWithMeaning(role: BuyingRole): string {
 }
 
 /** A weight with what it means when drafting from a committee; one outside 0 to 4 (a newer server's) is the bare number. */
-export function weightLabel(weight: number): string {
-  return WEIGHTS[weight] ?? String(weight);
+export function authoringWeightLabel(weight: number): string {
+  return AUTHORING_WEIGHTS[weight] ?? String(weight);
 }
 
 /**
@@ -91,7 +91,7 @@ export function researchStatus(persona: Pick<PersonaOut, "researched_at" | "rese
 /**
  * Every section a persona's research can cover, in the order the screens show them: its heading, the word for one
  * of its claims, what it means for a reader who does not know the term, and the kind of claim it holds. The role
- * holds no claims: it is the research's role summary. The ids are the API's `ResearchSection` values and the kinds
+ * holds no claims: it is the research's role summary. The ids are the API's `ResearchModule` values and the kinds
  * its `ClaimKind` values (the backend's map is `KIND_OF_SECTION` in ontology/backend/sections.py).
  *
  * This is the registry the persona page is built from. A new section is one more entry here; a section whose
@@ -133,7 +133,7 @@ export const RESEARCH_SECTIONS: readonly SectionWording[] = [
 
 /** How one research section is worded, and the kind of claim it holds (none for the role). */
 export interface SectionWording {
-  id: ResearchSection;
+  id: ResearchModule;
   title: string;
   one: string;
   meaning: string;
@@ -151,9 +151,9 @@ export type BackedClaim = ClaimOut & { backing: "first_hand" | "cited" };
  * not researched, so it is never shown, not even as empty. One this build does not know (a newer server's) is left
  * out, since there is nothing here to word it with.
  */
-export function claimSections(research: Pick<ResearchOut, "sections">): ClaimSection[] {
+export function claimSections(research: Pick<ResearchReportOut, "researched_modules">): ClaimSection[] {
   return RESEARCH_SECTIONS.filter(
-    (section): section is ClaimSection => section.kind !== null && research.sections.includes(section.id),
+    (section): section is ClaimSection => section.kind !== null && research.researched_modules.includes(section.id),
   );
 }
 
@@ -161,7 +161,7 @@ export function claimSections(research: Pick<ResearchOut, "sections">): ClaimSec
  * A section's claims that have a source, first-hand ones first and otherwise in the research's order: people in
  * the role speaking for themselves are the stronger evidence, so they lead wherever only a few are shown.
  */
-export function backedClaims(research: Pick<ResearchOut, "claims">, kind: ClaimKind): BackedClaim[] {
+export function backedClaims(research: Pick<ResearchReportOut, "claims">, kind: ClaimKind): BackedClaim[] {
   const backed = research.claims.filter(
     (claim): claim is BackedClaim => claim.kind === kind && isBacked(claim.backing),
   );
@@ -195,7 +195,7 @@ export const BACKING_MARKS: Record<"first_hand" | "cited", { label: string; tone
  * "Researched 8 Mar 2026, 14:00 · 3 findings from 3 sources". Only sourced claims and verified demographic observations count as findings.
  */
 export function researchSummary(
-  research: Pick<ResearchOut, "created_at" | "claims" | "demographics" | "sources">,
+  research: Pick<ResearchReportOut, "created_at" | "claims" | "demographics" | "sources">,
 ): string {
   const findings =
     research.claims.filter((claim) => isBacked(claim.backing)).length + (research.demographics?.length ?? 0);

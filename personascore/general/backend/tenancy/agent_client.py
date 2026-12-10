@@ -70,7 +70,7 @@ class AgentClient:
         if not response.ok:
             raise ValueError(f"Persona Score refused browser sign-in ({response.status}).")
         path = BrowserEntry.model_validate(await response.json()).path
-        if not path.startswith(("/p/", "/o/")):
+        if not path.startswith(("/p/", "/w/")):
             raise ValueError("Persona Score did not return a scoped entry path.")
         # The browser only receives the session cookie. The MCP bearer never enters the page context.
         page = await context.new_page()

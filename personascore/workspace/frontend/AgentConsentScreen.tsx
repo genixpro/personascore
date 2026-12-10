@@ -38,8 +38,8 @@ export function AgentConsentScreen() {
     return <ErrorState title="Could not authorize this connection" error={info.error ?? me.error} />;
   if (!info.data || !me.data) return <Loading compact label="Loading authorization request" />;
   // Recreate the approval form on a workspace change so earlier choices cannot cross tenants.
-  const owners = me.data.orgs.filter((item) => item.manage_api_keys);
-  const org = selected || owners[0]?.id || "";
+  const owners = me.data.workspaces.filter((item) => item.manage_api_keys);
+  const workspaceId = selected || owners[0]?.id || "";
   return (
     <Page>
       <ScreenHeader
@@ -59,17 +59,17 @@ export function AgentConsentScreen() {
         </Stack>
       </Section>
       <Section title="What it can do">
-        {owners.length && org ? (
+        {owners.length && workspaceId ? (
           <Approval
-            key={org + ticket}
-            org={org}
+            key={workspaceId + ticket}
+            workspaceId={workspaceId}
             ticket={ticket}
             name={info.data.name}
             workspace={
               <Select
                 label="Workspace"
                 options={owners.map((item) => ({ id: item.id, label: item.name }))}
-                value={org}
+                value={workspaceId}
                 onChange={(v) => setSelected(String(v))}
               />
             }
@@ -88,25 +88,25 @@ export function AgentConsentScreen() {
 
 /** The approval form for one workspace; remounted on a workspace change so earlier choices cannot cross tenants. */
 function Approval({
-  org,
+  workspaceId,
   ticket,
   name,
   workspace,
 }: {
-  org: string;
+  workspaceId: string;
   ticket: string;
   name: string;
   workspace: ReactNode;
 }) {
   // The projects this workspace can grant; the form waits for them inside its card rather than in place of it.
-  const projects = useQuery({ queryKey: keys.projects(org), queryFn: () => api.projects(org) });
+  const projects = useQuery({ queryKey: keys.projects(workspaceId), queryFn: () => api.projects(workspaceId) });
   const [reach, setReach] = useState("");
   const [grants, setGrants] = useState<AgentGrant[]>(["read"]);
   const wide = reach === "workspace";
   // Only the server can supply a redirect after consuming the pending PKCE request.
   const approve = useMutation({
     mutationFn: () =>
-      api.approveAgent(org, { ticket, name, grants, workspace_wide: wide, project_id: wide ? null : reach }),
+      api.approveAgent(workspaceId, { ticket, name, grants, workspace_wide: wide, project_id: wide ? null : reach }),
     onSuccess: (url) => window.location.assign(url),
   });
   // Approval needs a reach and at least one permission; the workspace select comes first so it is chosen first.

@@ -8,11 +8,11 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from personascore.ontology.backend.ids import JobId, OrgId, PersonaId, ProjectId, SourceId, new_id
+from personascore.ontology.backend.ids import JobId, PersonaId, ProjectId, SourceId, WorkspaceId, new_id
 
 pytestmark = pytest.mark.unit
 
-KINDS = [(OrgId, "org"), (ProjectId, "proj"), (JobId, "job"), (PersonaId, "per"), (SourceId, "src")]
+KINDS = [(WorkspaceId, "workspace"), (ProjectId, "proj"), (JobId, "job"), (PersonaId, "per"), (SourceId, "src")]
 
 
 @pytest.mark.parametrize(("kind", "prefix"), KINDS, ids=[prefix for _, prefix in KINDS])

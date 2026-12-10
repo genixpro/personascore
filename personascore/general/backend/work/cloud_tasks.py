@@ -49,16 +49,16 @@ def worker_args(task: Task) -> list[str]:
 def queue_path() -> str:
     """The full resource name of the Cloud Tasks queue the settings name."""
     s = get_settings()
-    return f"projects/{s.gcp_project}/locations/{s.region}/queues/{s.work_queue}"
+    return f"projects/{s.gcp_project}/locations/{s.work_region}/queues/{s.cloud_tasks_queue}"
 
 
 def task_message(task: Task) -> dict[str, Any]:
     """The Cloud Tasks task for a task, as the fields of a `tasks_v2.Task`."""
     s = get_settings()
-    job = f"projects/{s.gcp_project}/locations/{s.region}/jobs/{s.worker_job}"
+    job = f"projects/{s.gcp_project}/locations/{s.work_region}/jobs/{s.cloud_run_worker_job}"
     # Default to the app's runtime service account: infrastructure/setup.sh lets the app attach it to tasks and lets
     # Cloud Tasks mint tokens for it. The queue's retry policy (attempts, back-off) is set there too.
-    account = s.work_service_account or f"app-runtime@{s.gcp_project}.iam.gserviceaccount.com"
+    account = s.cloud_tasks_service_account or f"app-runtime@{s.gcp_project}.iam.gserviceaccount.com"
     run_job = {"overrides": {"containerOverrides": [{"args": worker_args(task)}]}}
     message: dict[str, Any] = {
         "http_request": {

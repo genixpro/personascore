@@ -9,7 +9,7 @@
 import { screen, within } from "@testing-library/react";
 import { useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
-import type { ResearchOut } from "@/general/frontend/backend_api/types";
+import type { ResearchReportOut } from "@/general/frontend/backend_api/types";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
 import { claim, persona, research } from "../personas_testing";
 import { PersonaProfile } from "./PersonaProfile";
@@ -20,7 +20,7 @@ function Address() {
 }
 
 /** The profile of the sample persona with `found` as its research, at `path`. */
-function renderProfile(found: ResearchOut | null = research(), path = "/") {
+function renderProfile(found: ResearchReportOut | null = research(), path = "/") {
   return renderWithProviders(
     <>
       <PersonaProfile subject={{ ...persona(), research: found }} label="Persona" empty={<p>Not researched yet</p>} />
@@ -50,7 +50,7 @@ describe("PersonaProfile", () => {
   it("gives the Overview a card for each section the research was asked for, in the registry's order", () => {
     renderProfile(
       research({
-        sections: ["role", "tools", "pains"],
+        researched_modules: ["role", "tools", "pains"],
         claims: [claim(), claim({ id: "c_tool", kind: "tool", statement: "They live in spreadsheets." })],
       }),
     );
@@ -63,7 +63,7 @@ describe("PersonaProfile", () => {
   it("shows a section's first-hand findings first on its card, at most two, and never a guess", () => {
     renderProfile(
       research({
-        sections: ["role", "pains"],
+        researched_modules: ["role", "pains"],
         claims: [
           claim({ id: "a", statement: "cited one", backing: "cited" }),
           claim({ id: "b", statement: "a guess", backing: "none", source_ids: [] }),
@@ -89,7 +89,7 @@ describe("PersonaProfile", () => {
   });
 
   it("says in one line when a chosen section found nothing", () => {
-    renderProfile(research({ sections: ["role", "pains", "objections"], claims: [claim()] }));
+    renderProfile(research({ researched_modules: ["role", "pains", "objections"], claims: [claim()] }));
     const card = screen.getAllByRole("article")[1];
     expect(card.textContent, "the empty section's card is its heading and one line").toBe(
       "Objections 0Nothing with a source was found.",

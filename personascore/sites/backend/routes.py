@@ -13,18 +13,18 @@ from personascore.general.backend.store.projects import Project
 from personascore.general.backend.tenancy.auth import get_store
 from personascore.general.backend.tenancy.scope import load_project
 
-router = APIRouter(prefix="/api/projects/{project_id}/captures", tags=["sites"])
+router = APIRouter(prefix="/api/projects/{project_id}/scoring-evidence", tags=["scoring evidence"])
 
 NOT_FOUND_CAPTURE = "That capture was not found."
 
 
 @router.get(
-    "/{capture_id}/pdf",
+    "/{evidence_id}/pdf",
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}, "description": "The capture's frames, one per PDF page."}},
 )
-async def capture_pdf(
-    capture_id: str,
+async def download_scoring_evidence(
+    evidence_id: str,
     project: Project = Depends(load_project),
     store: Store = Depends(get_store),
     files: FileStore = Depends(get_files),
@@ -32,7 +32,7 @@ async def capture_pdf(
     """The capture's PDF. 404 if the project has no such capture, or the capture has no PDF."""
     # Looked up in the project's scope, and the file's path comes from the stored record, never from the request:
     # a caller cannot name a path, so cannot reach another tenant's file.
-    capture = await store.captures.get(project.scope, capture_id)
+    capture = await store.scoring_evidence.get(project.scope, evidence_id)
     if capture is None or capture.pdf_path is None:
         raise HTTPException(404, NOT_FOUND_CAPTURE)
     return Response(

@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
 from personascore.general.backend.config import Settings
 from personascore.general.backend.store import Store
-from personascore.general.backend.store.formats import FormatContent
+from personascore.general.backend.store.formats import ContentFormatDefinition
 from personascore.general.backend.store.jobs import JobPatch
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.store_testing import SCOPE, content_format, optimization, scorecard
@@ -32,8 +32,8 @@ from personascore.optimizer.backend.runs import (
     OUTAGE,
     TASK,
     UNEXPECTED,
+    ContentOptimizationRequest,
     OptimizationRefusedError,
-    OptimizationRequest,
     Workbench,
     execute_optimization,
     optimize_task,
@@ -42,43 +42,43 @@ from personascore.optimizer.backend.runs import (
     start_optimization,
 )
 
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
 SETTINGS = Settings()
-FORMAT = FormatContent.model_validate(content_format().model_dump())
+FORMAT = ContentFormatDefinition.model_validate(content_format().model_dump())
 OWN = {"headline": "Analytics for shops", "subheadline": "See your numbers."}
 
 
-def _request(**fields: Any) -> OptimizationRequest:
+def _request(**fields: Any) -> ContentOptimizationRequest:
     base: dict[str, Any] = {
         "request_id": "req-1",
         "name": "Home page hero",
         "goal": "Make a head of product read on.",
         "format": FORMAT.model_dump(),
-        "scorecard_ids": ["card_1"],
+        "scorecard_revision_ids": ["card_1"],
         "size": "quick",
     }
-    return OptimizationRequest.model_validate(base | fields)
+    return ContentOptimizationRequest.model_validate(base | fields)
 
 
 async def _ready(store: Store, scores: int = 100) -> None:
     """The sample scorecard and enough scores to run a quick optimization."""
     await store.scorecards.insert(SCOPE, scorecard("card_1"))
-    await store.wallet.open(SCOPE.org)
-    await store.wallet.post(SCOPE.org, "purchase-test", "purchase", scores)
+    await store.wallet.open(SCOPE.workspace)
+    await store.wallet.post(SCOPE.workspace, "purchase-test", "purchase", scores)
 
 
 async def _balance(store: Store) -> Decimal:
-    return (await store.wallet.open(SCOPE.org)).balance
+    return (await store.wallet.open(SCOPE.workspace)).balance
 
 
 async def _run(store: Store, script) -> None:
-    opt = (await store.optimizations.list(SCOPE))[0]
+    opt = (await store.content_optimizations.list(SCOPE))[0]
     await execute_optimization(Workbench(store, script.llm, SETTINGS), SCOPE, opt.id)
 
 
 async def _state(store: Store):
-    opt = (await store.optimizations.list(SCOPE))[0]
+    opt = (await store.content_optimizations.list(SCOPE))[0]
     job = await store.jobs.get(SCOPE, opt.job_id)
     assert job is not None
     return opt, job, await store.candidates.for_optimization(SCOPE, opt.id)
@@ -100,12 +100,12 @@ async def test_each_scorecard_grades_every_candidate_so_more_scorecards_multiply
     store: Store, project: Project
 ):
     await _ready(store)
-    await store.scorecards.insert(SCOPE, scorecard("card_2", lineage="scl_2", name="Buyers", template=None))
-    await store.scorecards.insert(SCOPE, scorecard("card_3", lineage="scl_3", name="Cold visitor", template=None))
+    await store.scorecards.insert(SCOPE, scorecard("card_2", scorecard_id="scl_2", name="Buyers", template=None))
+    await store.scorecards.insert(SCOPE, scorecard("card_3", scorecard_id="scl_3", name="Cold visitor", template=None))
     chosen = ["card_3", "card_1", "card_2"]
     terms = await runs.resolve_terms(store, SCOPE, chosen, OptimizationSize.quick, has_starting=False)
     # Pinned in the order chosen, each with the name it had at the start.
-    assert [(c.card_id, c.name) for c in terms.cards] == [
+    assert [(c.scorecard_revision_id, c.name) for c in terms.cards] == [
         ("card_3", "Cold visitor"),
         ("card_1", "First impression"),
         ("card_2", "Buyers"),
@@ -118,13 +118,13 @@ async def test_starting_records_the_optimization_holds_its_price_and_queues_the_
     work.set_queue(queue := work.MemoryQueue())
     opt, job = await start_optimization(store, SETTINGS, project, USER_ID, _request(starting=OWN))
     assert (opt.rounds, opt.per_round, opt.finalists, opt.size) == (2, 4, 3, "quick")
-    assert [(c.card_id, c.name) for c in opt.cards] == [("card_1", "First impression")]
-    assert (job.kind, job.subject_id, job.total, job.state) == (JobKind.optimization, opt.id, 13, JobState.queued)
+    assert [(c.scorecard_revision_id, c.name) for c in opt.cards] == [("card_1", "First impression")]
+    assert (job.kind, job.target_id, job.total, job.state) == (JobKind.content_optimization, opt.id, 13, JobState.queued)
     assert await _balance(store) == 108 - 13
     # The founder's version is a candidate from the start, so it is judged beside the rest.
     own = await store.candidates.for_optimization(SCOPE, opt.id)
-    assert [(c.id, c.round, c.origin, c.content) for c in own] == [(opt.starting_id, 0, "starting", OWN)]
-    payload = {"org_id": ORG_ID, "project_id": PROJECT_ID, "optimization_id": opt.id}
+    assert [(c.id, c.round, c.origin, c.content) for c in own] == [(opt.baseline_candidate_id, 0, "starting", OWN)]
+    payload = {"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "optimization_id": opt.id}
     assert [(t.name, t.payload) for t in queue.tasks] == [(TASK, payload)]
 
 
@@ -142,20 +142,20 @@ async def test_an_optimization_that_cannot_run_is_refused_before_anything_is_hel
     work.set_queue(work.MemoryQueue())
     refusals: list[tuple[dict[str, Any], str]] = [
         ({"starting": {"headline": "x" * 61, "subheadline": "Fine."}}, "does not fit the format. Headline is 61"),
-        ({"scorecard_ids": ["card_missing"]}, "unavailable or has a newer revision"),
-        ({"scorecard_ids": ["card_old"]}, "unavailable or has a newer revision"),
-        ({"scorecard_ids": ["card_shelved"]}, "unavailable"),
+        ({"scorecard_revision_ids": ["card_missing"]}, "unavailable or has a newer revision"),
+        ({"scorecard_revision_ids": ["card_old"]}, "unavailable or has a newer revision"),
+        ({"scorecard_revision_ids": ["card_shelved"]}, "unavailable"),
     ]
     # A revision that has been edited since, and a card that was archived, are not what the founder is looking at.
-    await store.scorecards.insert(SCOPE, scorecard("card_old", lineage="scl_2", template=None))
-    await store.scorecards.insert(SCOPE, scorecard("card_new", lineage="scl_2", version=2, template=None))
-    await store.scorecards.insert(SCOPE, scorecard("card_shelved", lineage="scl_3", archived=True, template=None))
+    await store.scorecards.insert(SCOPE, scorecard("card_old", scorecard_id="scl_2", template=None))
+    await store.scorecards.insert(SCOPE, scorecard("card_new", scorecard_id="scl_2", revision_number=2, template=None))
+    await store.scorecards.insert(SCOPE, scorecard("card_shelved", scorecard_id="scl_3", archived=True, template=None))
     with pytest.raises(ValueError, match=CARD_TWICE):
-        _request(scorecard_ids=["card_1", "card_1"])
+        _request(scorecard_revision_ids=["card_1", "card_1"])
     for change, reason in refusals:
         with pytest.raises(OptimizationRefusedError, match=reason):
             await start_optimization(store, SETTINGS, project, USER_ID, _request(**change))
-    assert (await store.optimizations.list(SCOPE), await _balance(store)) == ([], 108)
+    assert (await store.content_optimizations.list(SCOPE), await _balance(store)) == ([], 108)
 
 
 async def test_one_optimization_runs_at_a_time_and_the_day_s_are_capped(store: Store, project: Project):
@@ -170,12 +170,12 @@ async def test_one_optimization_runs_at_a_time_and_the_day_s_are_capped(store: S
         await start_optimization(store, capped, project, USER_ID, _request(request_id="req-3"))
 
 
-async def test_too_few_scores_refuses_the_start_and_leaves_nothing_behind(store: Store, project: Project):
+async def test_too_few_credits_refuses_the_start_and_leaves_nothing_behind(store: Store, project: Project):
     await store.scorecards.insert(SCOPE, scorecard("card_1"))
     work.set_queue(queue := work.MemoryQueue())
-    with pytest.raises(BillingConflictError, match="3 more scores"):
+    with pytest.raises(BillingConflictError, match="3 more credits"):
         await start_optimization(store, SETTINGS, project, USER_ID, _request())
-    assert (await store.optimizations.list(SCOPE), queue.tasks) == ([], [])
+    assert (await store.content_optimizations.list(SCOPE), queue.tasks) == ([], [])
 
 
 async def test_a_quote_for_other_terms_cannot_start_this_optimization(store: Store, project: Project):
@@ -185,7 +185,8 @@ async def test_a_quote_for_other_terms_cannot_start_this_optimization(store: Sto
     with pytest.raises(BillingConflictError, match="Refresh"):
         await start_optimization(store, SETTINGS, project, USER_ID, _request(size="thorough", quote_id=quote.id))
     opt, _ = await start_optimization(store, SETTINGS, project, USER_ID, _request(quote_id=quote.id))
-    assert opt.job_id == quote.id
+    assert opt.job_id == quote.job_id
+    assert opt.job_id != quote.id
 
 
 # ---------------------------------------------------------------------------- the job
@@ -222,12 +223,18 @@ async def test_a_run_writes_each_round_judges_it_checks_the_best_and_charges_wha
     script = scripted([ROUND_1, ROUND_2], scores, store=store)
     await _run(store, script)
     opt, job, candidates = await _state(store)
-    assert (job.state, job.error, opt.rounds_done, opt.checked) == (JobState.done, None, 2, True)
+    assert (job.state, job.error, opt.rounds_done, opt.final_check_completed) == (JobState.done, None, 2, True)
     by_headline = {c.content["headline"]: c for c in candidates}
     assert len(candidates) == 9 and [c.round for c in candidates] == [0, 1, 1, 1, 1, 2, 2, 2, 2]
     # The winner was graded twice and its score is the mean of the two, with their spread as its range.
     best = by_headline["Know your shop's numbers by nine"]
-    assert (opt.best_id, best.score, best.low, best.high, best.check_scores) == (best.id, 80.0, 75.0, 85.0, [85.0, 75.0])
+    assert (opt.best_candidate_id, best.score, best.low, best.high, best.check_scores) == (
+        best.id,
+        80.0,
+        75.0,
+        85.0,
+        [85.0, 75.0],
+    )
     assert opt.best_score == 80.0
     assert [g.check for g in best.gradings] == [1, 2]
     # The founder's version is checked again too, though it was not among the best.
@@ -252,7 +259,7 @@ async def test_a_candidate_that_was_lucky_once_loses_to_a_steady_one_in_the_fina
     by_headline = {c.content["headline"]: c for c in candidates}
     assert job.state == JobState.done
     assert by_headline["Stop guessing"].score == 70.0
-    assert opt.best_id == by_headline["Know your numbers"].id
+    assert opt.best_candidate_id == by_headline["Know your numbers"].id
     # A candidate that was not checked again cannot win on its one grading.
     assert len(by_headline["Reports that write themselves"].check_scores) == 1
 
@@ -272,7 +279,7 @@ async def test_a_first_round_with_nothing_that_fits_fails_and_gives_every_score_
     too_long = [hero("x" * 61), hero("y" * 61)]
     await _run(store, scripted([too_long, too_long], {}, store=store))
     opt, job, candidates = await _state(store)
-    assert (job.state, job.error, candidates, opt.best_id) == (JobState.failed, NOTHING_WRITTEN, [], None)
+    assert (job.state, job.error, candidates, opt.best_candidate_id) == (JobState.failed, NOTHING_WRITTEN, [], None)
     assert await _balance(store) == 108
 
 
@@ -298,8 +305,8 @@ async def test_gradings_that_never_give_a_usable_answer_fail_the_job(store: Stor
 
 async def test_a_removed_scorecard_or_project_fails_the_job_with_its_reason(store: Store, project: Project):
     await _ready(store)
-    await store.optimizations.insert(SCOPE, optimization("opt_1", job_id="job_x"))
-    await store.jobs.insert(SCOPE, queued_job("job_x", kind=JobKind.optimization, subject_id="opt_1"))
+    await store.content_optimizations.insert(SCOPE, optimization("opt_1", job_id="job_x"))
+    await store.jobs.insert(SCOPE, queued_job("job_x", kind=JobKind.content_optimization, target_id="opt_1"))
     await store.scorecards.delete(SCOPE, "card_1")
     await _run(store, scripted([ROUND_1], {}, store=store))
     _, job, _ = await _state(store)
@@ -340,6 +347,6 @@ async def test_the_queued_task_runs_under_a_lease_and_ignores_an_unknown_optimiz
 
     monkeypatch.setattr(runs, "Store", lambda: store)
     monkeypatch.setattr(runs, "execute_optimization", fake)
-    await optimize_task(ORG_ID, PROJECT_ID, opt.id)
-    await optimize_task(ORG_ID, PROJECT_ID, "opt_missing")
+    await optimize_task(WORKSPACE_ID, PROJECT_ID, opt.id)
+    await optimize_task(WORKSPACE_ID, PROJECT_ID, "opt_missing")
     assert ran == [opt.id]

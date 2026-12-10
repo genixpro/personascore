@@ -15,11 +15,11 @@ async def test_agentmail_uses_the_workspace_sender_and_delivery_attempt_key(monk
     from personascore.workspace.backend.invitation_mail import send_invitation
 
     settings = Settings(
-        agentmail_api_key="test-credential", agentmail_inbox_id="team@example.org", mcp_origin="https://test.invalid"
+        agentmail_api_key="test-credential", agentmail_inbox_id="team@example.org", public_origin="https://test.invalid"
     )
     invitation = Invitation(
         id="one",
-        org_id="org_a",
+        workspace_id="workspace_a",
         email="recipient@example.org",
         token="opaque",
         expires=now(),

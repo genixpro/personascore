@@ -7,10 +7,10 @@ import pytest
 from PIL import Image
 
 from personascore.general.backend.store import Store
-from personascore.general.backend.store.directory import SharedProfile
+from personascore.general.backend.store.directory import SharedPersonaSnapshot
 from personascore.personas.backend.editorial import seed_directory
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_each_editorial_listing_ships_a_distinct_square_webp(store: Store):
@@ -25,10 +25,10 @@ async def test_each_editorial_listing_ships_a_distinct_square_webp(store: Store)
 
 
 async def test_upgrading_the_directory_adds_portraits_in_place(store: Store, monkeypatch: pytest.MonkeyPatch):
-    """Keep approved text and listing IDs while giving a portraitless edition its new version."""
+    """Keep approved text and listing IDs while giving a portraitless edition its new snapshot_version."""
     install = store.directory.install_reviewed
 
-    async def install_legacy(name: str, profile: SharedProfile):
+    async def install_legacy(name: str, profile: SharedPersonaSnapshot):
         await install(name, profile.model_copy(update={"character": None, "description": "Earlier edition"}).versioned())
 
     with monkeypatch.context() as patch:

@@ -117,7 +117,8 @@ class LlmRun:
     """One pipeline run's access to the model, and the running totals of the tokens it used.
 
     Create it on the event loop that will use it and `aclose()` it on the same loop: its HTTP connections belong to
-    that loop. `store`, `org_id`, `project_id` and `job_id` say where calls are logged; without a store nothing is logged.
+    that loop. `store`, `workspace_id`, `project_id` and `job_id` identify where calls are logged.
+    Logging requires a store.
     `vertex`, `model` and `retry` are for tests (llm_testing.py).
     """
 
@@ -125,7 +126,7 @@ class LlmRun:
         self,
         store: Store | None = None,
         *,
-        org_id: str | None = None,
+        workspace_id: str | None = None,
         project_id: str | None = None,
         job_id: str | None = None,
         record_call: Callable[[LlmCall], Awaitable[None]] | None = None,
@@ -134,7 +135,7 @@ class LlmRun:
         retry: RetryOnModelErrors[Any] | None = None,
     ) -> None:
         self.settings = get_settings()
-        self.store, self.org_id, self.project_id, self.job_id = store, org_id, project_id, job_id
+        self.store, self.workspace_id, self.project_id, self.job_id = store, workspace_id, project_id, job_id
         self.record_call = store.llm_calls.record if store is not None else record_call
         self._direct_clients = AsyncExitStack()
         self._openai = None

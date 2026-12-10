@@ -10,12 +10,10 @@ from pydantic import BaseModel, Field
 class AuthSettings(BaseModel):
     """Settings declared in the `[auth]` section."""
 
-    auth_mode: Literal["disabled", "local", "oidc", "firebase"] | None = Field(
-        default=None, description="Human sign-in method."
+    auth_mode: Literal["shared_identity", "password", "oidc", "firebase"] | None = Field(
+        default=None, description="Human sign-in mode: shared identity, password, OIDC or Firebase."
     )
-    auth_allow_private_network: bool = Field(
-        default=False, description="Allow a shared disabled-auth identity beyond loopback."
-    )
+    auth_allow_private_network: bool = Field(default=False, description="Allow the shared identity beyond loopback.")
     oidc_issuer: str = Field(default="", description="Trusted OIDC issuer URL.")
     oidc_client_id: str = Field(default="", description="Registered OIDC client identifier.")
     oidc_client_secret: str = Field(default="", repr=False, description="OIDC confidential client secret.")
@@ -27,9 +25,9 @@ class AuthSettings(BaseModel):
     firebase_app_id: str = Field(default="", description="Firebase web app id sent to the browser.")
     auth_dev_user: str | None = Field(
         default=None,
-        description="Local only: skip sign-in and act as this email address. Ignored unless `env` is `local`.",
+        description="Skip sign-in and act as this email address when `runtime_environment` is `local`.",
     )
-    directory_reviewer_uids: list[str] = Field(
+    directory_reviewer_user_ids: list[str] = Field(
         default_factory=list, description="User ids permitted to review directory submissions."
     )
 
@@ -41,5 +39,5 @@ class AuthSettings(BaseModel):
         if not self.oidc_client_id or len(self.oidc_session_key) < 32:
             return "Configure OIDC_CLIENT_ID and a random OIDC_SESSION_KEY of at least 32 characters."
         if not canonical_origin:
-            return "Set MCP_ORIGIN to the canonical origin for OIDC callbacks."
+            return "Set PUBLIC_ORIGIN to the canonical origin for OIDC callbacks."
         return None

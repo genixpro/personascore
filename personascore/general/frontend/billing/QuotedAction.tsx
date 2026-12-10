@@ -53,17 +53,17 @@ export function QuotedAction({ project, request, label, variant = "pri", confirm
   return (
     <>
       {terms.billing_mode === "unmetered" && <Text>This action uses your configured provider.</Text>}
-      {terms.billing_mode !== "unmetered" && typeof terms.standard_scores === "number" && (
+      {terms.billing_mode !== "unmetered" && typeof terms.standard_credits === "string" && (
         <Text>
-          Standard · {terms.standard_scores} scores. Premium · {terms.premium_scores} scores.
+          Standard · {terms.standard_credits} credits. Premium · {terms.premium_credits} credits.
         </Text>
       )}
-      {terms.shortfall ? (
+      {terms.shortfall_credits !== "0" ? (
         <>
           <Text>
-            {terms.maximum} scores required · {terms.shortfall} more needed.
+            {terms.maximum_credits} credits required · {terms.shortfall_credits} more needed.
           </Text>
-          <Link href={`/o/${terms.org_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
+          <Link href={`/w/${terms.workspace_id}/billing`} iconEnd="forward" aria-label="View workspace balance">
             Workspace balance
           </Link>
           <Button onPress={() => quote.mutate()}>Refresh quote</Button>
@@ -72,11 +72,11 @@ export function QuotedAction({ project, request, label, variant = "pri", confirm
         <Button type="button" variant={variant} isPending={start.isPending} onPress={() => start.mutate(terms.id)}>
           {terms.billing_mode === "unmetered"
             ? (confirmLabel ?? "Confirm")
-            : terms.maximum === 0
+            : terms.maximum_credits === "0"
               ? confirmLabel
                 ? `${confirmLabel} · Free`
                 : "Start free persona research"
-              : `${confirmLabel ?? "Confirm"} · ${terms.maximum} scores`}
+              : `${confirmLabel ?? "Confirm"} · ${terms.maximum_credits} credits`}
         </Button>
       )}
     </>

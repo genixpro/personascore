@@ -31,7 +31,7 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior
 from personascore.general.backend.config import ModelEffort
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
-from personascore.general.backend.store.formats import FormatContent, FormatField
+from personascore.general.backend.store.formats import ContentFormatDefinition, FormatField
 from personascore.optimizer.backend.content import Content, answer_schema, check_content, how_many, limits_of
 
 log = logging.getLogger(__name__)
@@ -136,7 +136,7 @@ def _part(value: object, key: str) -> object:
 
 
 def prompt_for(
-    format: FormatContent,  # noqa: A002  # the domain's own word for it
+    format: ContentFormatDefinition,  # noqa: A002  # the domain's own word for it
     *,
     goal: str,
     brief: str,
@@ -188,7 +188,7 @@ def kept(fields: Sequence[FormatField], answer: object, seen: set[str]) -> tuple
 
 async def write(
     llm: LlmRun,
-    format: FormatContent,  # noqa: A002  # the domain's own word for it
+    format: ContentFormatDefinition,  # noqa: A002  # the domain's own word for it
     *,
     goal: str,
     brief: str,

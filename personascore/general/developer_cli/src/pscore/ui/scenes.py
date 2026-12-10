@@ -3,7 +3,8 @@
 Each scene is `[name, address, ready text]`, optionally followed by options that put the screen in a state an
 address alone cannot reach:
 
-- `fail`: API paths answered with an error status, for a screen's error state (`{"/api/orgs/org_demo/team": 503}`).
+- `fail`: API paths answered with an error status, for a screen's error state. For example,
+  `{"/api/workspaces/workspace_demo/team": 503}`.
 - `steps`: what to do once the screen is ready, in order, before waiting for the scene's own ready text:
   `["fill", label, text]` types into the field with that label, `["press", name]` presses the button with that name,
   and `["choose", label, option]` opens the select with that label and picks the option.

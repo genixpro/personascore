@@ -21,7 +21,7 @@ function Review({ item }: { item: ReviewItem }) {
   const cache = useQueryClient();
   const decision = useMutation({
     mutationFn: (action: ReviewRequest["decision"]) =>
-      api.review(item.id, { decision: action, version: item.version, reason }),
+      api.review(item.id, { decision: action, snapshot_version: item.snapshot_version, reason }),
     onSuccess: async () => {
       await Promise.all(
         [["directory-review"], ["directory"], ["directory-entry", item.id], ["sharing"]].map((queryKey) =>
@@ -83,7 +83,7 @@ export function DirectoryReviewScreen() {
       ) : query.data.length === 0 ? (
         <Empty title="No listings to review" />
       ) : (
-        query.data.map((item) => <Review key={item.id + item.status + item.version} item={item} />)
+        query.data.map((item) => <Review key={item.id + item.status + item.snapshot_version} item={item} />)
       )}
     </Page>
   );

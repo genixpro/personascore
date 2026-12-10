@@ -9,20 +9,20 @@ pytestmark = pytest.mark.unit
 
 def test_a_plain_scene_opens_an_address_and_waits_for_its_text():
     """Three items are a name, an address and the text that says the screen is ready, with nothing else done."""
-    (scene,) = parse_scenes('[["team", "/o/org_demo/settings/members", "Teammate email"]]')
-    assert scene == Scene("team", "/o/org_demo/settings/members", "Teammate email")
+    (scene,) = parse_scenes('[["team", "/w/workspace_demo/settings/members", "Teammate email"]]')
+    assert scene == Scene("team", "/w/workspace_demo/settings/members", "Teammate email")
     assert (scene.fail, scene.steps) == ({}, ())
 
 
 def test_a_scene_can_fail_reads_and_take_steps_before_it_is_checked():
     """Error states need a read to fail, and states such as a new key's secret need presses first."""
     (scene,) = parse_scenes(
-        """[["api-keys--issued", "/o/k", "Save your new key", {
-            "fail": {"/api/orgs/org_demo/team": 503},
+        """[["api-keys--issued", "/w/k", "Save your new key", {
+            "fail": {"/api/workspaces/workspace_demo/team": 503},
             "steps": [["fill", "Integration name", "Deploy bot"], ["choose", "Access", "All"], ["press", "Create key"]]
         }]]"""
     )
-    assert scene.fail == {"/api/orgs/org_demo/team": 503}
+    assert scene.fail == {"/api/workspaces/workspace_demo/team": 503}
     assert scene.steps == (
         Step("fill", "Integration name", "Deploy bot"),
         Step("choose", "Access", "All"),

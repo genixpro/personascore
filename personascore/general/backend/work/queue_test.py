@@ -185,14 +185,14 @@ async def test_a_failing_local_task_is_logged_not_lost(monkeypatch, caplog):
 
 @pytest.mark.parametrize(
     ("backend", "kind"),
-    [("cloud_tasks", CloudTasksQueue), ("memory", work.MemoryQueue), ("local", work.LocalQueue)],
+    [("cloud_tasks", CloudTasksQueue), ("memory", work.MemoryQueue), ("in_process", work.LocalQueue)],
 )
 def test_the_queue_is_chosen_once_from_the_work_backend_setting(monkeypatch, backend, kind):
-    """WORK_BACKEND picks the queue on first use, and later calls get the same one."""
-    monkeypatch.setattr(queue_module, "get_settings", lambda: Settings(work_backend=backend))
+    """TASK_QUEUE_BACKEND picks the queue on first use, and later calls get the same one."""
+    monkeypatch.setattr(queue_module, "get_settings", lambda: Settings(task_queue_backend=backend))
     work.set_queue(None)  # forget the test's memory queue; the autouse fixture resets it afterwards
     chosen = work.get_queue()
-    assert isinstance(chosen, kind), f"work_backend={backend!r} must give {kind.__name__}, got {type(chosen).__name__}"
+    assert isinstance(chosen, kind), f"task_queue_backend={backend!r} must give {kind.__name__}, got {type(chosen).__name__}"
     assert work.get_queue() is chosen, "the queue must be chosen once per process"
 
 

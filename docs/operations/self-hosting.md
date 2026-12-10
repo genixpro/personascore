@@ -34,7 +34,7 @@ If several keys are present, the default analysis model uses OpenAI, then Anthro
 Run `./pscore doctor` to inspect model selection and configuration requirements without making model calls.
 Existing installations opt in by setting the preset explicitly.
 
-Use `MODEL_ANALYSIS`, `MODEL_EXTRACT`, `MODEL_GRADE`, `MODEL_EMBEDDING` and `MODEL_PORTRAIT`
+Use `MODEL_ANALYSIS`, `MODEL_EXTRACT`, `STANDARD_JUDGE_MODEL`, `MODEL_EMBEDDING` and `IMAGE_GENERATION_MODEL`
 to choose models by task. Direct model names use `openai:MODEL`, `anthropic:MODEL`,
 `gemini:MODEL` or `compatible:MODEL`. For compatible models set `COMPATIBLE_BASE_URL`
 and optionally `COMPATIBLE_API_KEY`. For visual grading the endpoint must accept PDF file inputs
@@ -51,17 +51,17 @@ operator pays the provider. Legacy installations and the GCP preset keep their p
 
 | Setting | Operator and browser experience |
 | --- | --- |
-| `AUTH_MODE=disabled` | Open the app on loopback using one persistent identity. `AUTH_DEV_USER` selects its address and keeps existing local workspace membership. To share that identity on a trusted private network, explicitly set `AUTH_ALLOW_PRIVATE_NETWORK=true` and configure the bind address and canonical origin. Everyone with access acts as the same user. |
-| `AUTH_MODE=local` | Create each account with `./pscore account create person@example.org`. Verify the address with the account holder before provisioning. Use `./pscore account reset person@example.org` to replace the password and revoke all sessions. Both commands prompt for the password. |
-| `AUTH_MODE=oidc` | Set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a confidential client, and a random `OIDC_SESSION_KEY` of at least 32 characters. Set `MCP_ORIGIN` to the canonical browser origin. Register exactly `<MCP_ORIGIN>/api/auth/oidc/callback` and enable authorization code with S256 PKCE and the openid and email scopes. |
+| `AUTH_MODE=shared_identity` | Open the app on loopback using one persistent identity. `AUTH_DEV_USER` selects its address and keeps existing local workspace membership. To share that identity on a trusted private network, explicitly set `AUTH_ALLOW_PRIVATE_NETWORK=true` and configure the bind address and canonical origin. Everyone with access acts as the same user. |
+| `AUTH_MODE=password` | Create each account with `./pscore account create person@example.org`. Verify the address with the account holder before provisioning. Use `./pscore account reset person@example.org` to replace the password and revoke all sessions. Both commands prompt for the password. |
+| `AUTH_MODE=oidc` | Set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a confidential client, and a random `OIDC_SESSION_KEY` of at least 32 characters. Set `PUBLIC_ORIGIN` to the canonical browser origin. Register exactly `<PUBLIC_ORIGIN>/api/auth/oidc/callback` and enable authorization code with S256 PKCE and the openid and email scopes. |
 | `AUTH_MODE=firebase` | Use the existing Firebase project, web configuration and identity checks. |
 
 A terminal authorized through local or OIDC sign-in shares the lifetime of the approving browser session. Sign-out or password reset revokes its access. Changing sign-in authorities creates distinct identities. Assign workspace memberships to the intended accounts when switching. An email match alone cannot transfer ownership. Use HTTPS for remote team access.
 
 ## Run a team installation on one server
 
-1. Create a private `.env` beside `compose.yaml`. Set `POSTGRES_PASSWORD` and `CAPTURE_SHARED_SECRET` to different random hex strings (generate each with `openssl rand -hex 32`). Add the model key and any role-specific model settings. Set `AUTH_MODE=local` or configure OIDC. Compose selects the self-hosted preset and PostgreSQL.
-2. Run `docker compose up --build -d`. The app binds to `127.0.0.1:8080`. For a team, put your HTTPS reverse proxy in front of that port and set `MCP_ORIGIN` to the public origin. Set `BIND_ADDRESS` only to intentionally change the published interface.
+1. Create a private `.env` beside `compose.yaml`. Set `POSTGRES_PASSWORD` and `CAPTURE_SHARED_SECRET` to different random hex strings (generate each with `openssl rand -hex 32`). Add the model key and any role-specific model settings. Set `AUTH_MODE=password` or configure OIDC. Compose selects the self-hosted preset and PostgreSQL.
+2. Run `docker compose up --build -d`. The app binds to `127.0.0.1:8080`. For a team, put your HTTPS reverse proxy in front of that port and set `PUBLIC_ORIGIN` to the public origin. Set `BIND_ADDRESS` only to intentionally change the published interface.
 3. For local password accounts, run `docker compose exec api python -m personascore.general.backend.tenancy.account_cli create person@example.org`. Use `reset` in the same command for recovery.
 4. Open the web app, sign in, create a project and select a scorecard. A separate worker consumes persisted deliveries and runs maintenance sweeps. A stopped worker leaves unfinished deliveries eligible for recovery after five minutes. Job deadlines still apply. Inspect `docker compose logs worker` for delivery errors.
 5. Back up the PostgreSQL database and the artifacts volume together. The capture container has its own network and receives only its worker authentication secret. URL capture works through the guarded browser. Native document intake requires its own [scanner and renderer deployment](../../ops/document-intake/README.md).
@@ -72,10 +72,10 @@ Put one of these configurations in the installation’s `.env`, or supply the sa
 
 | Backend | Configuration | Deployment |
 | --- | --- | --- |
-| Filesystem | `DATA_BACKEND=filesystem` and optionally `DATA_ROOT=.local/data` | Default for new local clones. One POSIX host with a persistent disk supporting file locks and atomic rename. |
-| SQLite | `DATA_BACKEND=sqlite` and optionally `SQLITE_PATH=.local/personascore_dev.sqlite3` | One host. The app creates the database and uses WAL journaling. |
-| PostgreSQL | `DATA_BACKEND=postgresql` and `POSTGRESQL_URL=postgresql://localhost/personascore_dev` | Create the database first, and grant the application role permission to create and update its tables. |
-| MongoDB | `DATA_BACKEND=mongodb`, `MONGODB_URI=mongodb://localhost:27017`, `MONGODB_DB=personascore_dev` | Use a replica set for transactional team operations. |
+| Filesystem | `RECORD_STORE_BACKEND=filesystem` and optionally `RECORD_STORE_ROOT=.local/data` | Default for new local clones. One POSIX host with a persistent disk supporting file locks and atomic rename. |
+| SQLite | `RECORD_STORE_BACKEND=sqlite` and optionally `SQLITE_PATH=.local/personascore_dev.sqlite3` | One host. The app creates the database and uses WAL journaling. |
+| PostgreSQL | `RECORD_STORE_BACKEND=postgresql` and `POSTGRESQL_URL=postgresql://localhost/personascore_dev` | Create the database first, and grant the application role permission to create and update its tables. |
+| MongoDB | `RECORD_STORE_BACKEND=mongodb`, `MONGODB_URI=mongodb://localhost:27017`, `MONGODB_DB=personascore_dev` | Use a replica set for transactional team operations. |
 
 For a local MongoDB replica set:
 
@@ -84,12 +84,12 @@ docker run -d --name personascore-mongo --ulimit nofile=64000:64000 -p 127.0.0.1
 docker exec personascore-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
 ```
 
-The filesystem backend commits a complete snapshot under an interprocess lock. Its cost grows with the size of the installation. SQL stores records individually and indexes tenant and record identifiers. Transactions serialize within one installation. Record storage and artifact storage are separate settings. API and worker processes need the same `FILES_ROOT` or GCS bucket.
+The filesystem backend commits a complete snapshot under an interprocess lock. Its cost grows with the size of the installation. SQL stores records individually and indexes tenant and record identifiers. Transactions serialize within one installation. Record storage and artifact storage are separate settings. API and worker processes need the same `ARTIFACT_STORE_ROOT` or GCS bucket.
 
-An explicit backend selection takes precedence. Existing installations configured with `MONGODB_DB` or `MONGODB_URI` and existing hosted defaults continue using MongoDB. If an older local installation used MongoDB entirely through implicit defaults, set `DATA_BACKEND=mongodb` before upgrading. Selecting a different backend opens its own dataset. Existing portable CLI folders remain accessible with `--workspace`.
+An explicit backend selection takes precedence. For the naming cutover, use a fresh SQLite path, filesystem root, or database name. Keep the earlier store with its previous release. Use `--workspace-dir` when creating or selecting a portable CLI directory.
 
 Run the repository and API conformance tests against a single backend with
-`PERSONASCORE_TEST_DATA_BACKEND=filesystem ./pscore test --part backend --tags mongo`.
+`PSCORE_TEST_RECORD_STORE_BACKEND=filesystem ./pscore test --part backend --tags record_store`.
 The historical `mongo` tag selects the shared repository tests. Substitute `sqlite`, `mongodb`, or `postgresql` to
 run the same checks. PostgreSQL tests require a disposable `personascore_*` database configured through
 `PSCORE_TEST_POSTGRESQL_URL` and permission to create isolated schemas.
@@ -99,31 +99,31 @@ For Compose, follow the [tested PostgreSQL and artifact restore procedure](troub
 
 ## Operate a hosted instance
 
-Build the Dockerfile targets `runtime`, `worker`, and `capture` from the same revision. Pin their image digests for promotion and recovery. The API serves the compiled UI. Use HTTPS, your own Firebase project and authorized domain, and a persistent storage backend accessible from both API and worker instances. Configure `ENV=cloud`, `GCP_PROJECT`, the Firebase web settings, and `MCP_ORIGIN` on the API. Set `BILLING_ORIGIN` to your HTTPS UI origin. Keep credentials in the operator's secret manager.
+Build the Dockerfile targets `runtime`, `worker`, and `capture` from the same revision. Pin their image digests for promotion and recovery. The API serves the compiled UI. Use HTTPS, your own Firebase project and authorized domain, and a persistent storage backend accessible from both API and worker instances. Configure `RUNTIME_ENVIRONMENT=cloud`, `GCP_PROJECT`, the Firebase web settings, and `PUBLIC_ORIGIN` on the API. Set `CHECKOUT_RETURN_ORIGIN` to your HTTPS UI origin. Keep credentials in the operator's secret manager.
 
-Configure the API and worker with the same database and private file store. For the Google Cloud deployment, set `FILES_BACKEND=gcs`, `GCS_BUCKET`, and `WORK_BACKEND=cloud_tasks`; configure the queue, worker job, dispatch identity and region for your own project. Give the API enqueue and file-read access. Give the worker only the storage, model and capture-invocation permissions it needs. The API and worker must agree on the queue and artifact locations.
+Configure the API and worker with the same database and private file store. For the Google Cloud deployment, set `ARTIFACT_STORE_BACKEND=gcs`, `GCS_BUCKET`, and `TASK_QUEUE_BACKEND=cloud_tasks`; configure the queue, worker job, dispatch identity and region for your own project. Give the API enqueue and file-read access. Give the worker only the storage, model and capture-invocation permissions it needs. The API and worker must agree on the queue and artifact locations.
 
 Run the capture service behind authenticated Cloud Run invocation. Allow only the worker to call it. It runs Chromium with its own public-address proxy inside an isolated container. Give this service no application credentials, private network attachment, database access, or public invoker role. Set the worker's `CAPTURE_ORIGIN` to its authenticated HTTPS service URL. Confirm anonymous invocation is denied before enabling captures. Schedule worker sweeps for interrupted jobs.
 
 Configure provider quotas, a spend alert and an operator-controlled way to stop workers. A project-level allocation or a billing alert on its own is insufficient to enforce a total dollar cap.
 
-## Enable live score purchases
+## Enable live credit purchases
 
-1. In the activated Stripe account, create a live restricted API key with Checkout Sessions write access and register a live snapshot event endpoint for `checkout.session.completed` at `<BILLING_ORIGIN>/api/billing/stripe/webhook`. Use the Stripe API version pinned by the deployed Stripe SDK. The app supplies the USD pack prices when it creates each session.
-2. Deploy the updated API and configure one revision with `STRIPE_MODE=live`, the canonical HTTPS `BILLING_ORIGIN`, and separate live Secret Manager versions for `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Give the API identity access to those secrets. Keep the existing test credentials for test environments. The production credit ledger carries over when Stripe mode changes.
+1. In the activated Stripe account, create a live restricted API key with Checkout Sessions write access and register a live snapshot event endpoint for `checkout.session.completed` at `<PUBLIC_ORIGIN>/api/billing/stripe/webhook`. Use the Stripe API version pinned by the deployed Stripe SDK. The app supplies the USD pack prices when it creates each session.
+2. Deploy the updated API and configure one revision with `STRIPE_MODE=live`, the canonical HTTPS `CHECKOUT_RETURN_ORIGIN`, and separate live Secret Manager versions for `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Give the API identity access to those secrets. Keep the existing test credentials for test environments. The production credit ledger carries over when Stripe mode changes.
 3. Route traffic to the live revision. Have a workspace owner complete one authorized live purchase and compare the Stripe payment, the webhook delivery and the workspace's resulting balance. Resend the completion event in Stripe and confirm the balance increments only once. Review your existing payment and usage policy before making live purchasing available.
 
 For a temporary payment stop, disable new Checkout sessions and keep processing any already paid live sessions. For example, remove the buy entry point at your ingress while keeping `/api/billing/stripe/webhook` available. Reconcile refunds and disputes in Stripe against the workspace ledger. The app credits completed purchases and currently has no automatic reversal.
 
-## Grant complimentary scores
+## Grant complimentary credits
 
-To offer a one-time signup allowance on a prepaid deployment, set `PERSONAL_STARTER_SCORES` on the API service to the number of scores, for example `100`. The amount is recorded when a user's personal workspace is created. Existing personal workspaces and team workspaces keep the ordinary starter policy.
+To offer a one-time signup allowance on a prepaid deployment, set `PERSONAL_STARTER_CREDITS` on the API service to the number of scores, for example `100`. The amount is recorded when a user's personal workspace is created. Existing personal workspaces and team workspaces keep the ordinary starter policy.
 
-For a manual grant, ask the recipient for the workspace ID from their `/o/org_…/billing` URL. For a personal grant, use their personal workspace ID. Run the following in the deployment's operator environment with the application image, database settings and database access.
+For a manual grant, ask the recipient for the workspace ID from their `/w/workspace_…/billing` URL. For a personal grant, use their personal workspace ID. Run the following in the deployment's operator environment with the application image, database settings and database access.
 
 ```sh
-python -m personascore.general.backend.billing.grant_scores \
-  --workspace org_abc123 --scores 100 \
+python -m personascore.general.backend.billing.grant_credits \
+  --workspace workspace_abc123 --credits 100 \
   --reference 554eecf0-4b05-4bb4-81b5-747565d3b7ad --reason "Pilot onboarding"
 ```
 
@@ -133,7 +133,7 @@ On Cloud Run, the command can run as a private job with the same MongoDB connect
 
 ```sh
 gcloud run jobs execute personascore-grant-scores --project=YOUR_PROJECT --region=YOUR_REGION --wait \
-  --args="-m,personascore.general.backend.billing.grant_scores,--workspace,org_abc123,--scores,100,--reference,554eecf0-4b05-4bb4-81b5-747565d3b7ad,--reason,Pilot onboarding"
+  --args="-m,personascore.general.backend.billing.grant_credits,--workspace,workspace_abc123,--credits,100,--reference,554eecf0-4b05-4bb4-81b5-747565d3b7ad,--reason,Pilot onboarding"
 ```
 
 ## Check a release

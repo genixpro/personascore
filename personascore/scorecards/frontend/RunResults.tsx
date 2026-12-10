@@ -1,7 +1,7 @@
 /** Per-card scores and evidence from the run's shared capture. */
 import { ScoreMark } from "@/general/frontend/ui/display/Measures";
 import { ScoreFigure } from "@/general/frontend/ui/screen/ScoreReading";
-import type { CriterionResultOut, RunCardOut, ScoredEvaluationOut } from "@/general/frontend/backend_api/types";
+import type { CriterionResultOut, RunCardOut, ScorecardEvaluationOut } from "@/general/frontend/backend_api/types";
 import { Disclosure, DisclosureGroup } from "@/general/frontend/ui/collections/Disclosure";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
@@ -11,43 +11,45 @@ import { Text } from "@/general/frontend/ui/layout/Text";
 import { MarginNote, Stamp } from "@/general/frontend/ui/paper/Marks";
 import { ScoreRuler } from "@/general/frontend/ui/paper/ScoreRuler";
 import { SheetBox } from "@/general/frontend/ui/paper/Sheet";
-import { OpenCaptureButton, type CapturePdf } from "./capturePdf";
+import { OpenEvidenceButton, type EvidencePdf } from "./evidencePdf";
 import { scoreRange } from "./format";
 import { scorecardHref } from "./links";
 import "./RunResults.css";
 
 interface ResultsProps {
   project: string;
-  cards: readonly RunCardOut[];
-  evaluations: readonly ScoredEvaluationOut[];
+  evaluationSummaries: readonly RunCardOut[];
+  evaluations: readonly ScorecardEvaluationOut[];
   passingScore?: number;
-  pdf?: CapturePdf;
+  pdf?: EvidencePdf;
 }
 
-/** A card's score: its persisted evaluation's total, which can arrive before the run's own summary of the card. */
-function cardScore(card: RunCardOut, evaluations: readonly ScoredEvaluationOut[]) {
-  const evaluation = evaluations.find((item) => item.card_id === card.card_id);
-  return { evaluation, score: evaluation?.total ?? card.score, error: card.error || evaluation?.error || null };
+/** A card's score: its persisted evaluation's score, which can arrive before the run's own summary of the card. */
+function cardScore(card: RunCardOut, evaluations: readonly ScorecardEvaluationOut[]) {
+  const evaluation = evaluations.find((item) => item.scorecard_revision_id === card.scorecard_revision_id);
+  return { evaluation, score: evaluation?.score ?? card.score, error: card.error || evaluation?.error || null };
 }
 
 /**
- * The selected cards in order, including slots whose evaluations are still pending. One scorecard's criteria are
+ * The selected evaluations in order, including slots whose evaluations are still pending. One scorecard's criteria are
  * listed outright, under a sheet header that already names it, shows its score (`CardScoreBox`) and links the
  * revision used (`ScorecardUsed`); a panel's scorecards are rows that open.
  */
-export function RunResults({ project, cards, evaluations, passingScore, pdf }: ResultsProps) {
-  if (cards.length === 1) {
-    return <CardFindings card={cards[0]} evaluations={evaluations} passingScore={passingScore} pdf={pdf} />;
+export function RunResults({ project, evaluationSummaries, evaluations, passingScore, pdf }: ResultsProps) {
+  if (evaluationSummaries.length === 1) {
+    return (
+      <CardFindings card={evaluationSummaries[0]} evaluations={evaluations} passingScore={passingScore} pdf={pdf} />
+    );
   }
   return (
     <DisclosureGroup allowsMultipleExpanded>
       <div className="verdict-list">
-        {cards.map((card) => {
+        {evaluationSummaries.map((card) => {
           const { score, error, evaluation } = cardScore(card, evaluations);
           return (
             <Disclosure
-              key={card.card_id}
-              id={card.card_id}
+              key={card.scorecard_revision_id}
+              id={card.scorecard_revision_id}
               heading={3}
               triggerClassName="verdict-trigger"
               panelClassName="verdict-findings"
@@ -94,7 +96,7 @@ export function CardScoreBox({
   passingScore,
 }: {
   card: RunCardOut;
-  evaluations: readonly ScoredEvaluationOut[];
+  evaluations: readonly ScorecardEvaluationOut[];
   passingScore?: number;
 }) {
   const { score, error, evaluation } = cardScore(card, evaluations);
@@ -122,8 +124,8 @@ export function CardScoreBox({
 /** The link to the exact revision a card was graded with. */
 export function ScorecardUsed({ project, card }: { project: string; card: RunCardOut }) {
   return (
-    <Link href={scorecardHref(project, card.url_segment ?? card.card_id)} iconEnd="forward">
-      View scorecard used · version {card.version}
+    <Link href={scorecardHref(project, card.url_segment ?? card.scorecard_revision_id)} iconEnd="forward">
+      View scorecard used · revision {card.revision_number}
     </Link>
   );
 }
@@ -134,7 +136,7 @@ function CardFindings({
   evaluations,
   passingScore,
   pdf,
-}: Omit<ResultsProps, "cards" | "project"> & { card: RunCardOut }) {
+}: Omit<ResultsProps, "evaluationSummaries" | "project"> & { card: RunCardOut }) {
   const { evaluation, error } = cardScore(card, evaluations);
   return (
     <>
@@ -143,9 +145,9 @@ function CardFindings({
           {error}
         </ErrorState>
       )}
-      {evaluation && evaluation.criteria.length > 0 && (
+      {evaluation && evaluation.criterion_results.length > 0 && (
         <Rows as="ul" padding="md" className="run-findings">
-          {evaluation.criteria.map((result) => (
+          {evaluation.criterion_results.map((result) => (
             <li key={result.criterion_id}>
               <CriterionFinding result={result} passingScore={passingScore} pdf={pdf} />
             </li>
@@ -164,12 +166,12 @@ function CriterionFinding({
 }: {
   result: CriterionResultOut;
   passingScore?: number;
-  pdf?: CapturePdf;
+  pdf?: EvidencePdf;
 }) {
   return (
     <Stack gap="sm">
       <Inline gap="md" justify="between" align="baseline" wrap={false}>
-        <Text weight="semibold">{result.question}</Text>
+        <Text weight="semibold">{result.criterion_title}</Text>
         <span className="run-finding-score">
           <ScoreFigure {...result} />
         </span>
@@ -189,9 +191,9 @@ function CriterionFinding({
       </div>
       <Inline gap="sm">
         <Text tone="muted" size="sm">
-          Page {result.page} of the capture
+          Evidence page {result.page}
         </Text>
-        {pdf && <OpenCaptureButton pdf={pdf} page={result.page} variant="link" />}
+        {pdf && <OpenEvidenceButton pdf={pdf} page={result.page} variant="link" />}
       </Inline>
     </Stack>
   );

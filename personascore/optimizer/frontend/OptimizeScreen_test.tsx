@@ -11,7 +11,7 @@ import { progressOf } from "./OptimizeScreen";
 import { job, optimization } from "./optimizer_testing";
 import { optimizerScreens } from "./screens";
 
-const LIST = "GET /api/projects/proj_1/optimizations";
+const LIST = "GET /api/projects/proj_1/content-optimizations";
 const HERE = "/p/proj_1/improve/optimize";
 
 describe("OptimizeScreen", () => {
@@ -37,7 +37,7 @@ describe("OptimizeScreen", () => {
       name: "Pricing table",
       format_name: "Pricing",
       rounds_done: 2,
-      checked: true,
+      final_check_completed: true,
       best_score: 71.6,
       job: job({ state: "done" }),
     });
@@ -82,12 +82,14 @@ describe("progressOf", () => {
     [{ rounds_done: 0, state: "queued" }, "Waiting to start"],
     [{ rounds_done: 0, state: "running" }, "Round 1 of 3"],
     [{ rounds_done: 3, state: "running" }, "Final check"],
-    [{ rounds_done: 3, state: "done", checked: true }, "Best confirmed"],
-    [{ rounds_done: 3, state: "done", checked: false }, "Finished"],
+    [{ rounds_done: 3, state: "done", final_check_completed: true }, "Best confirmed"],
+    [{ rounds_done: 3, state: "done", final_check_completed: false }, "Finished"],
     [{ rounds_done: 2, state: "failed" }, "Stopped after round 2"],
     [{ rounds_done: 0, state: "failed" }, "Stopped"],
   ] as const)("%o reads %s", (at, words) => {
-    const checked = "checked" in at ? at.checked : false;
-    expect(progressOf({ rounds: 3, rounds_done: at.rounds_done, checked, job: job({ state: at.state }) })).toBe(words);
+    const final_check_completed = "final_check_completed" in at ? at.final_check_completed : false;
+    expect(
+      progressOf({ rounds: 3, rounds_done: at.rounds_done, final_check_completed, job: job({ state: at.state }) }),
+    ).toBe(words);
   });
 });

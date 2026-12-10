@@ -7,7 +7,7 @@ from pydantic_ai.messages import UserPromptPart
 
 from personascore.general.backend.llm.errors import ModelUnavailable
 from personascore.general.backend.llm.llm_testing import decimal_fields, replying, unreachable
-from personascore.general.backend.store.formats import FormatContent
+from personascore.general.backend.store.formats import ContentFormatDefinition
 from personascore.general.backend.store.store_testing import content_format, criterion, scorecard
 from personascore.optimizer.backend.judging import (
     Answer,
@@ -22,7 +22,7 @@ from personascore.optimizer.backend.judging import (
 pytestmark = pytest.mark.unit
 
 CARD = scorecard(criteria=[criterion("relevance", 3), criterion("proof", 1)], description="Does the hero earn a read?")
-FORMAT = FormatContent.model_validate(content_format().model_dump())
+FORMAT = ContentFormatDefinition.model_validate(content_format().model_dump())
 SUBJECT = Subject(
     format=FORMAT,
     goal="Make a head of product read on.",
@@ -33,8 +33,8 @@ SUBJECT = Subject(
 def _verdict(relevance: int = 80, proof: int = 40) -> Verdict:
     return Verdict(
         answers=[
-            Answer(criterion="proof", score=proof, noticed="No customer is named.", improvement="Name one result."),
-            Answer(criterion="relevance", score=relevance, noticed="It says shop.", improvement="Name the role."),
+            Answer(criterion="proof", score=proof, evidence="No customer is named.", improvement="Name one result."),
+            Answer(criterion="relevance", score=relevance, evidence="It says shop.", improvement="Name the role."),
         ]
     )
 
@@ -68,8 +68,8 @@ async def test_a_grading_totals_by_the_card_s_weights_and_keeps_the_notes_in_the
     llm, seen = replying(_verdict())
     made = await _judge(llm)
     assert made is not None
-    assert (made.total, made.card_id, made.check) == (70.0, "card_1", 1)
-    assert [(q.criterion_id, q.score, q.question) for q in made.questions] == [
+    assert (made.score, made.scorecard_revision_id, made.check) == (70.0, "card_1", 1)
+    assert [(q.criterion_id, q.score, q.criterion_title) for q in made.criterion_results] == [
         ("relevance", 80, "Is there relevance?"),
         ("proof", 40, "Is there proof?"),
     ]
@@ -81,7 +81,7 @@ async def test_an_unusable_answer_is_asked_for_once_more_and_then_given_up_on():
     partial = Verdict(answers=_verdict().answers[:1])
     llm, seen = replying(partial, _verdict(60, 60))
     made = await _judge(llm)
-    assert made is not None and made.total == 60.0
+    assert made is not None and made.score == 60.0
     assert len(seen) == 2
     llm, seen = replying(partial, partial)
     assert await _judge(llm) is None

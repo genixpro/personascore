@@ -3,7 +3,7 @@
  * the first-hand ones, then the web searches that found them behind a disclosure.
  */
 import { useState } from "react";
-import type { ResearchOut } from "@/general/frontend/backend_api/types";
+import type { ResearchReportOut } from "@/general/frontend/backend_api/types";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { ToggleButton } from "@/general/frontend/ui/controls/ToggleButton";
 import { Stack } from "@/general/frontend/ui/layout/Layout";
@@ -13,7 +13,7 @@ import { Text } from "@/general/frontend/ui/layout/Text";
 import { SourceRow } from "./evidence";
 
 /** The Sources tab; `level` is its heading's, lower when the list ends a preview rather than fills a tab. */
-export function SourcesTab({ research, level = 2 }: { research: ResearchOut; level?: 2 | 3 }) {
+export function SourcesTab({ research, level = 2 }: { research: ResearchReportOut; level?: 2 | 3 }) {
   const [firstHandOnly, setFirstHandOnly] = useState(false);
   // Numbered before filtering, so a source keeps the number its chips carry whichever list is shown.
   const numbered = research.sources.map((source, index) => ({ source, n: index + 1 }));

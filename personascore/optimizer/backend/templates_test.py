@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from personascore.general.backend.store.formats import FormatContent, FormatField
+from personascore.general.backend.store.formats import ContentFormatDefinition, FormatField
 from personascore.optimizer.backend.content import check_content
 from personascore.optimizer.backend.templates import TEMPLATES, LimitSource, template
 
@@ -25,9 +25,9 @@ def test_templates_have_distinct_ids_and_names_and_plain_text_comes_first():
 
 
 @pytest.mark.parametrize("ready", TEMPLATES, ids=[t.id for t in TEMPLATES])
-def test_a_template_is_a_format_a_founder_could_have_built(ready: FormatContent):
+def test_a_template_is_a_format_a_founder_could_have_built(ready: ContentFormatDefinition):
     """Every field has a key and instructions, and the whole passes the same checks as a saved format."""
-    again = FormatContent.model_validate(ready.model_dump(include={"name", "description", "fields"}))
+    again = ContentFormatDefinition.model_validate(ready.model_dump(include={"name", "description", "fields"}))
 
     def every(fields: list[FormatField]) -> list[FormatField]:
         return [g for f in fields for g in (f, *every(f.fields))]

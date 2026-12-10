@@ -35,18 +35,18 @@ export function ScorecardAvatar({ card, size }: { card: Faced; size: "cover" | "
  */
 export function useAvatarRequests(project: string, cards: CardListing[] | undefined) {
   const client = useQueryClient();
-  // By lineage, so a card edited during the visit (a new revision id) is still the card already asked for.
+  // By scorecard_id, so a card edited during the visit (a new revision id) is still the card already asked for.
   const asked = useRef(new Set<string>());
   useEffect(() => {
     const missing = (cards ?? []).filter(
       (card) =>
-        !card.avatar && !(card.avatar_job && isActive(card.avatar_job.state)) && !asked.current.has(card.lineage),
+        !card.avatar && !(card.avatar_job && isActive(card.avatar_job.state)) && !asked.current.has(card.scorecard_id),
     );
     if (missing.length === 0) return;
-    for (const card of missing) asked.current.add(card.lineage);
+    for (const card of missing) asked.current.add(card.scorecard_id);
     // Read the list again once every request has an answer, so the jobs just started are followed to their end.
-    void Promise.allSettled(missing.map((card) => api.drawScorecardAvatar(project, card.id))).then(() =>
-      client.invalidateQueries({ queryKey: keys.scorecards(project) }),
+    void Promise.allSettled(missing.map((card) => api.drawScorecardAvatar(project, card.scorecard_revision_id))).then(
+      () => client.invalidateQueries({ queryKey: keys.scorecards(project) }),
     );
   }, [cards, project, client]);
 }

@@ -7,7 +7,7 @@ import type {
   JobOut,
   PersonaDetailOut,
   PersonaOut,
-  ResearchOut,
+  ResearchReportOut,
   SourceOut,
 } from "@/general/frontend/backend_api/types";
 
@@ -24,10 +24,10 @@ export function persona(overrides: Partial<PersonaOut> = {}): PersonaOut {
     segment: "20 to 80 person B2B software companies",
     description: "Owns the roadmap and worries about shipping the wrong thing.",
     buying_role: "evaluator",
-    weight: 2,
-    sections: ["role", "pains", "triggers", "objections"],
+    default_committee_weight: 2,
+    research_modules: ["role", "pains", "triggers", "objections"],
     created_at: "2026-03-06T10:00:00Z",
-    listing_id: null,
+    copied_from_listing_id: null,
     researched_at: null,
     research_job: null,
     ...overrides,
@@ -79,7 +79,7 @@ export function claim(overrides: Partial<ClaimOut> = {}): ClaimOut {
  * first-hand, one from another kind of page), one claim with no source at all, three sources (the last known only
  * by its site) and two searches.
  */
-export function research(overrides: Partial<ResearchOut> = {}): ResearchOut {
+export function research(overrides: Partial<ResearchReportOut> = {}): ResearchReportOut {
   return {
     id: "res_1",
     created_at: "2026-03-08T14:00:40Z",
@@ -87,7 +87,7 @@ export function research(overrides: Partial<ResearchOut> = {}): ResearchOut {
     role_summary: "Owns the roadmap and reports product health to the founders.",
     role_source_ids: ["src_1", "src_2"],
     demographics: null,
-    sections: ["role", "pains", "triggers", "objections"],
+    researched_modules: ["role", "pains", "triggers", "objections"],
     claims: [
       claim(),
       claim({

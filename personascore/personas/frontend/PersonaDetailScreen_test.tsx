@@ -27,10 +27,10 @@ const RESEARCH_PATH = `${PERSONA_PATH}/research?quote_id=quote_1`;
 const START = `POST ${RESEARCH_PATH}`;
 const QUOTE_PATH = "/api/projects/proj_1/billing/quote";
 const QUOTE = `POST ${QUOTE_PATH}`;
-/** The server's price for one research run: six scores, which the workspace can afford. */
-const QUOTED = () => json({ id: "quote_1", maximum: 6, shortfall: 0, org_id: "org_1" });
+/** The server's price for one research run: six credits, which the workspace can afford. */
+const QUOTED = () => json({ id: "quote_1", maximum_credits: "6", shortfall_credits: "0", workspace_id: "workspace_1" });
 
-/** Open `pers_1` of `proj_1`, which the fake server answers with `persona` and prices research at six scores. */
+/** Open `pers_1` of `proj_1`, which the fake server answers with `persona` and prices research at six credits. */
 async function renderPersona(
   persona: PersonaDetailOut,
   routes: Record<string, (call: ApiCall) => Response | Promise<Response>> = {},
@@ -55,7 +55,7 @@ const busyButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /
 /** Ask for the price, then confirm it, as a founder starting research does. */
 async function startResearch(user: { click: (e: Element) => Promise<void> }) {
   await user.click(priceButton());
-  await user.click(await screen.findByRole("button", { name: "Confirm · 6 scores" }));
+  await user.click(await screen.findByRole("button", { name: "Confirm · 6 credits" }));
 }
 
 afterEach(() => vi.useRealTimers());
@@ -100,7 +100,7 @@ describe("PersonaDetailScreen for a persona never researched", () => {
         segment: "20 to 80 person B2B software companies",
         description: "Owns the roadmap.",
         buying_role: "evaluator",
-        weight: 3,
+        default_committee_weight: 3,
       }),
     );
     expect(
@@ -118,7 +118,9 @@ describe("PersonaDetailScreen for a persona never researched", () => {
     expect(fact("Part in the purchase"), "the buying role with what it means").toBe(
       "Evaluator · compares the options and recommends one",
     );
-    expect(fact("Weight"), "and how much their score counts").toBe("3 · counts more");
+    expect(fact("Default committee weight"), "and their starting committee authoring priority").toBe(
+      "3 · high priority",
+    );
     expect(document.title, "the browser tab names the persona").toContain("Head of Product · Persona");
   });
 
@@ -161,10 +163,9 @@ describe("PersonaDetailScreen for a persona never researched", () => {
       },
     });
     await user.click(priceButton());
-    const confirm = await screen.findByRole("button", { name: "Confirm · 6 scores" });
+    const confirm = await screen.findByRole("button", { name: "Confirm · 6 credits" });
     expect(api.sent("POST", QUOTE_PATH)[0].body, "the price asked for is this persona's research").toEqual({
-      action: "research",
-      subject: "pers_1",
+      pricing_target: { kind: "persona_research", persona_id: "pers_1" },
     });
     expect(api.sent("POST", RESEARCH_PATH), "nothing starts before the price is accepted").toHaveLength(0);
     await user.click(confirm);
@@ -182,11 +183,13 @@ describe("PersonaDetailScreen for a persona never researched", () => {
 
   it("starts nothing when the workspace cannot afford the research, and links to its balance", async () => {
     const { user, api } = await renderPersona(personaDetail(), {
-      [QUOTE]: () => json({ id: "quote_1", maximum: 6, shortfall: 4, org_id: "org_1" }),
+      [QUOTE]: () => json({ id: "quote_1", maximum_credits: "6", shortfall_credits: "4", workspace_id: "workspace_1" }),
     });
     await user.click(priceButton());
-    expect(await screen.findByText("6 scores required · 4 more needed."), "the shortfall is stated").toBeTruthy();
-    expect(screen.getByRole("link", { name: "View workspace balance" }).getAttribute("href")).toBe("/o/org_1/billing");
+    expect(await screen.findByText("6 credits required · 4 more needed."), "the shortfall is stated").toBeTruthy();
+    expect(screen.getByRole("link", { name: "View workspace balance" }).getAttribute("href")).toBe(
+      "/w/workspace_1/billing",
+    );
     expect(screen.queryByRole("button", { name: /^Confirm/ }), "nothing to confirm").toBeNull();
     expect(api.sent("POST", RESEARCH_PATH), "no run was asked for").toHaveLength(0);
   });
@@ -420,7 +423,7 @@ describe("PersonaDetailScreen's Research settings tab", () => {
     const { user, api } = await renderPersona(shown, {
       [PERSONA]: () => json(shown),
       [START]: () => {
-        shown = { ...shown, sections: ["role", "pains", "triggers", "tools"], research_job: running() };
+        shown = { ...shown, research_modules: ["role", "pains", "triggers", "tools"], research_job: running() };
         return json(shown.research_job, 201);
       },
     });
@@ -436,9 +439,11 @@ describe("PersonaDetailScreen's Research settings tab", () => {
     await user.click(objections);
     await user.click(tab.getByRole("button", { name: "Review price and save" }));
     expect(api.sent("POST", RESEARCH_PATH)).toHaveLength(0);
-    await user.click(await tab.findByRole("button", { name: "Save and research · 6 scores" }));
+    await user.click(await tab.findByRole("button", { name: "Save and research · 6 credits" }));
     expect(await screen.findByRole("region", { name: "Research in progress" })).toBeTruthy();
-    expect(api.sent("POST", RESEARCH_PATH)[0].body).toEqual({ sections: ["role", "pains", "triggers", "tools"] });
+    expect(api.sent("POST", RESEARCH_PATH)[0].body).toEqual({
+      research_modules: ["role", "pains", "triggers", "tools"],
+    });
     expect(
       within(screen.getByRole("tabpanel")).getByRole<HTMLInputElement>("checkbox", { name: "Tools & workflow" })
         .checked,
@@ -456,7 +461,7 @@ describe("PersonaDetailScreen's Research settings tab", () => {
     const tools = tab.getByRole<HTMLInputElement>("checkbox", { name: "Tools & workflow" });
     await user.click(tools);
     await user.click(tab.getByRole("button", { name: "Review price and save" }));
-    await user.click(await tab.findByRole("button", { name: "Save and research · 6 scores" }));
+    await user.click(await tab.findByRole("button", { name: "Save and research · 6 credits" }));
     expect(tools.disabled, "editing waits for the save to return").toBe(true);
     refuse(failure(409, "This quote expired. Refresh the quote."));
     expect((await tab.findByRole("alert")).textContent).toBe("This quote expired. Refresh the quote.");
@@ -469,10 +474,12 @@ describe("PersonaDetailScreen's Scorecards tab", () => {
   /** A current card: judged by the whole panel unless the test says otherwise. */
   const card = (overrides: Record<string, unknown> = {}) => ({
     id: "card_1",
-    lineage: "lin_1",
+    scorecard_id: "scl_1",
+    scorecard_revision_id: overrides.id ?? "card_1",
+    revision_number: 3,
     name: "Pricing page review",
     description: "Whether the pricing page answers a buyer's questions.",
-    source: { kind: "personas", persona_ids: ["pers_1"] },
+    authoring_source: { kind: "personas", persona_ids: ["pers_1"] },
     source_personas: [{ persona_id: "pers_1", name: "Head of Product", color: "coral", character: null }],
     origin: "template",
     template: null,
@@ -496,7 +503,7 @@ describe("PersonaDetailScreen's Scorecards tab", () => {
         id: "card_2",
         name: "Onboarding emails",
         description: null,
-        source: { kind: "personas", persona_ids: ["pers_1"] },
+        authoring_source: { kind: "personas", persona_ids: ["pers_1"] },
         source_personas: [{ persona_id: "pers_1", name: "Head of Product", color: "coral", character: null }],
         version: 1,
         criteria_count: 1,

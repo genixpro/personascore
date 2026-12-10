@@ -23,10 +23,10 @@ from personascore.optimizer.backend import routes
 from personascore.optimizer.backend.optimizer_testing import hero, scripted
 from personascore.optimizer.backend.runs import Workbench, execute_optimization
 
-pytestmark = [pytest.mark.mongo, pytest.mark.component]
+pytestmark = [pytest.mark.record_store, pytest.mark.component]
 
-FORMATS = f"/api/projects/{PROJECT_ID}/formats"
-OPTIMIZATIONS = f"/api/projects/{PROJECT_ID}/optimizations"
+FORMATS = f"/api/projects/{PROJECT_ID}/content-formats"
+OPTIMIZATIONS = f"/api/projects/{PROJECT_ID}/content-optimizations"
 HERO: dict[str, Any] = {
     "name": "Hero",
     "description": "The top of a page.",
@@ -44,7 +44,7 @@ def _start(**fields: Any) -> dict[str, Any]:
         "request_id": "req-1",
         "name": "Home page hero",
         "format": HERO,
-        "scorecard_ids": ["card_1"],
+        "scorecard_revision_ids": ["card_1"],
         "size": "quick",
     }
     return body | fields
@@ -52,8 +52,8 @@ def _start(**fields: Any) -> dict[str, Any]:
 
 async def _ready(store: Store) -> None:
     await store.scorecards.insert(SCOPE, scorecard("card_1"))
-    await store.wallet.open(SCOPE.org)
-    await store.wallet.post(SCOPE.org, "purchase-test", "purchase", 100)
+    await store.wallet.open(SCOPE.workspace)
+    await store.wallet.post(SCOPE.workspace, "purchase-test", "purchase", 100)
 
 
 async def test_ready_made_formats_are_offered_complete_with_where_their_limits_come_from(
@@ -119,7 +119,7 @@ async def test_checking_a_format_gives_every_field_its_key_and_keeps_the_keys_it
         assert fields[2]["fields"][0]["key"] == "plan_name"
         refused = await client.post(f"{FORMATS}/check", json=HERO | {"fields": [plan | {"fields": []}]})
         assert refused.status_code == 422 and "a group needs at least one field" in refused.text
-        assert await store.formats.list(SCOPE) == []
+        assert await store.content_formats.list(SCOPE) == []
 
 
 async def test_a_project_keeps_a_bounded_number_of_formats(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch):
@@ -135,19 +135,19 @@ async def test_the_quote_says_what_the_most_an_optimization_can_cost_is_made_of(
 ):
     await store.scorecards.insert(SCOPE, scorecard("card_1"))
     async with api_client(store, monkeypatch) as client:
-        asked = {"scorecard_ids": ["card_1"], "size": "standard", "has_starting": True}
+        asked = {"scorecard_revision_ids": ["card_1"], "size": "standard", "has_starting": True}
         quote = (await client.post(f"{OPTIMIZATIONS}/quote", json=asked)).json()
         # 15 new candidates and the founder's version once, then three finalists and that version again.
-        assert (quote["maximum"], quote["gradings"], quote["scorecards"], quote["candidates"], quote["rounds"]) == (
-            20,
+        assert (quote["maximum_credits"], quote["gradings"], quote["scorecards"], quote["candidates"], quote["rounds"]) == (
+            "20",
             20,
             1,
             15,
             3,
         )
         # A new workspace holds 8 scores, so the quote says how many more this needs.
-        assert quote["shortfall"] == 12
-        missing = await client.post(f"{OPTIMIZATIONS}/quote", json=asked | {"scorecard_ids": ["card_none"]})
+        assert quote["shortfall_credits"] == "12"
+        missing = await client.post(f"{OPTIMIZATIONS}/quote", json=asked | {"scorecard_revision_ids": ["card_none"]})
         assert missing.status_code == 409
 
 
@@ -159,7 +159,7 @@ async def test_an_optimization_is_started_followed_and_read_with_its_candidates_
         started = await client.post(OPTIMIZATIONS, json=_start(starting=OWN, goal="Make a head of product read on."))
         assert started.status_code == 201, started.text
         opt = started.json()
-        assert (opt["name"], opt["format_name"], opt["rounds"], opt["rounds_done"], opt["checked"]) == (
+        assert (opt["name"], opt["format_name"], opt["rounds"], opt["rounds_done"], opt["final_check_completed"]) == (
             "Home page hero",
             "Hero",
             2,
@@ -167,7 +167,7 @@ async def test_an_optimization_is_started_followed_and_read_with_its_candidates_
             False,
         )
         assert (opt["scorecards"], opt["job"]["state"], opt["job"]["total"]) == (
-            [{"card_id": "card_1", "name": "First impression"}],
+            [{"scorecard_revision_id": "card_1", "name": "First impression"}],
             "queued",
             13,
         )
@@ -183,22 +183,31 @@ async def test_an_optimization_is_started_followed_and_read_with_its_candidates_
         await execute_optimization(Workbench(store, script.llm, Settings()), SCOPE, opt["id"])
 
         done = (await client.get(f"{OPTIMIZATIONS}/{opt['id']}")).json()
-        assert (done["job"]["state"], done["rounds_done"], done["checked"], done["best_score"]) == ("done", 2, True, 72.0)
+        assert (done["job"]["state"], done["rounds_done"], done["final_check_completed"], done["best_score"]) == (
+            "done",
+            2,
+            True,
+            72.0,
+        )
         assert [(c["content"]["headline"], c["score"], c["checks"]) for c in done["candidates"]] == [
             ("Know your numbers", 72.0, 2),
             ("Dashboards for shops", 55.0, 2),
             ("Analytics for shops", 42.0, 2),
         ]
         best = done["candidates"][0]
-        assert (done["best_id"], done["starting_id"], done["outcome"]) == (best["id"], done["candidates"][2]["id"], "better")
+        assert (done["best_candidate_id"], done["baseline_candidate_id"], done["outcome"]) == (
+            best["id"],
+            done["candidates"][2]["id"],
+            "better",
+        )
         assert (best["low"], best["high"], best["origin"], [f["key"] for f in done["fields"]]) == (
             70.0,
             74.0,
             "fresh",
             ["headline", "subheadline"],
         )
-        note = best["gradings"][0]["questions"][0]
-        assert (note["score"], note["improvement"], best["gradings"][0]["card_id"]) == (
+        note = best["gradings"][0]["criterion_results"][0]
+        assert (note["score"], note["improvement"], best["gradings"][0]["scorecard_revision_id"]) == (
             70,
             "Sharpen relevance.",
             "card_1",
@@ -216,9 +225,11 @@ async def test_better_is_only_claimed_when_the_ranges_do_not_overlap(
 ):
     """A gap smaller than the spread between two gradings of the same content is not a difference the judges see."""
     winner = "cand_own" if expected == "not_better" else "cand_new"
-    opt = optimization("opt_1", job_id="job_o", starting_id="cand_own", best_id=winner, checked=True)
-    await store.optimizations.insert(SCOPE, opt)
-    await store.jobs.insert(SCOPE, queued_job("job_o", kind=JobKind.optimization, subject_id="opt_1"))
+    opt = optimization(
+        "opt_1", job_id="job_o", baseline_candidate_id="cand_own", best_candidate_id=winner, final_check_completed=True
+    )
+    await store.content_optimizations.insert(SCOPE, opt)
+    await store.jobs.insert(SCOPE, queued_job("job_o", kind=JobKind.content_optimization, target_id="opt_1"))
     for cid, (low, high) in [("cand_own", own), ("cand_new", best)]:
         scored = {"check_scores": [low, high], "score": (low + high) / 2, "low": low, "high": high}
         await store.candidates.insert(SCOPE, candidate(cid, **scored))
@@ -233,8 +244,8 @@ async def test_an_optimization_that_cannot_start_is_refused_with_the_reason(
     async with api_client(store, monkeypatch) as client:
         too_long = await client.post(OPTIMIZATIONS, json=_start(starting=OWN | {"headline": "x" * 61}))
         assert too_long.status_code == 409 and "Headline is 61 characters; the most is 60." in too_long.json()["detail"]
-        assert (await client.post(OPTIMIZATIONS, json=_start(scorecard_ids=["card_none"]))).status_code == 409
-        assert (await client.post(OPTIMIZATIONS, json=_start(scorecard_ids=[]))).status_code == 422
+        assert (await client.post(OPTIMIZATIONS, json=_start(scorecard_revision_ids=["card_none"]))).status_code == 409
+        assert (await client.post(OPTIMIZATIONS, json=_start(scorecard_revision_ids=[]))).status_code == 422
         assert (await client.post(OPTIMIZATIONS, json=_start(format=HERO | {"fields": []}))).status_code == 422
         assert (await client.post(OPTIMIZATIONS, json=_start(size="enormous"))).status_code == 422
         assert (await client.get(f"{OPTIMIZATIONS}/opt_missing")).status_code == 404
@@ -243,13 +254,13 @@ async def test_an_optimization_that_cannot_start_is_refused_with_the_reason(
         assert (busy.status_code, "already under way" in busy.json()["detail"]) == (409, True)
 
 
-async def test_too_few_scores_refuses_the_start_with_how_many_more_are_needed(
+async def test_too_few_credits_refuses_the_start_with_how_many_more_are_needed(
     store: Store, project: Project, monkeypatch: pytest.MonkeyPatch, queue: work.MemoryQueue
 ):
     await store.scorecards.insert(SCOPE, scorecard("card_1"))
     async with api_client(store, monkeypatch) as client:
         short = await client.post(OPTIMIZATIONS, json=_start())
-        assert short.status_code in (402, 409) and "more scores" in short.text
+        assert short.status_code in (402, 409) and "more credits" in short.text
         assert (await client.get(OPTIMIZATIONS)).json() == []
 
 
@@ -267,10 +278,10 @@ async def test_another_organization_cannot_reach_a_project_s_formats_or_optimiza
         assert (await client.post(FORMATS, json=HERO)).status_code == 404
         assert (await client.put(f"{FORMATS}/{fmt['id']}", json=HERO)).status_code == 404
         assert (await client.delete(f"{FORMATS}/{fmt['id']}")).status_code == 404
-        quote = {"scorecard_ids": ["card_1"]}
+        quote = {"scorecard_revision_ids": ["card_1"]}
         assert (await client.post(f"{OPTIMIZATIONS}/quote", json=quote)).status_code == 404
         assert (await client.get(OPTIMIZATIONS)).status_code == 404
         assert (await client.post(OPTIMIZATIONS, json=_start(request_id="req-9"))).status_code == 404
         assert (await client.get(f"{OPTIMIZATIONS}/{opt['id']}")).status_code == 404
     # Nothing the stranger tried changed anything.
-    assert len(await store.formats.list(SCOPE)) == 1 and len(await store.optimizations.list(SCOPE)) == 1
+    assert len(await store.content_formats.list(SCOPE)) == 1 and len(await store.content_optimizations.list(SCOPE)) == 1

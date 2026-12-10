@@ -37,9 +37,9 @@ HUMAN_COOKIE = "pscore_human"
 
 @dataclass
 class User:
-    """The caller of a request, taken from the verified token (or the local dev user). Routes authorise on `uid`."""
+    """The caller of a request, taken from the verified token (or the local dev user). Routes authorize on `user_id`."""
 
-    uid: str
+    user_id: str
     email: str | None = None
     name: str | None = None
     email_verified: bool = False
@@ -52,10 +52,10 @@ class User:
 def require_verified_email(user: User) -> str:
     """Refuse a caller whose sign-in carries an email that its provider has not verified, asking them to confirm it.
 
-    Invitations to an organization are addressed to an email, so they need proof that the caller owns that
+    Invitations to a workspace are addressed to an email, so they need proof that the caller owns that
     mailbox. Microsoft accounts usually reach Firebase with `email_verified` false until the person confirms the
     address by email link. Call this before looking anything up: the answer is then the same whether or not the
-    organization or invitation exists, so it reveals nothing, and the person learns the one step that unblocks them.
+    workspace or invitation exists, so it reveals nothing, and the person learns the one step that unblocks them.
     """
     if not user.email or not user.email_verified:
         raise HTTPException(403, "Verify your email and sign in again to use this invitation.")
@@ -92,7 +92,7 @@ _credential_lock = Lock()
 class _FirebaseAccount(BaseModel):
     """Only the fields needed to enforce Firebase account revocation."""
 
-    uid: str = Field(alias="localId", description="UID in the configured Firebase project.")
+    firebase_uid: str = Field(alias="localId", description="UID in the configured Firebase project.")
     email: str | None = Field(default=None, description="Current primary account email.")
     email_verified: bool = Field(default=False, alias="emailVerified", description="Current verified-email status.")
     name: str | None = Field(default=None, alias="displayName", description="Current account display name.")
@@ -129,7 +129,7 @@ async def _lookup_firebase_account(uid: str, project: str) -> _FirebaseAccount |
         response = await client.post(url, headers=headers, json={"localId": [uid]})
         response.raise_for_status()
     accounts = _FirebaseAccounts.model_validate_json(response.content).users
-    return next((account for account in accounts if account.uid == uid), None)
+    return next((account for account in accounts if account.firebase_uid == uid), None)
 
 
 async def _active_account(uid: str, auth_time: int | float, project: str) -> _FirebaseAccount:
@@ -139,7 +139,7 @@ async def _active_account(uid: str, auth_time: int | float, project: str) -> _Fi
     except (GoogleAuthError, httpx.HTTPError, ValidationError) as e:
         raise HTTPException(503, "Could not check your sign-in. Try again.") from e
     # Compare to the original sign-in. Refreshing a token can change iat without creating a new session.
-    if account is None or account.uid != uid or account.disabled or auth_time < account.valid_since:
+    if account is None or account.firebase_uid != uid or account.disabled or auth_time < account.valid_since:
         raise HTTPException(401, "Your sign-in has expired. Sign in again.")
 
     return account
@@ -160,10 +160,10 @@ async def current_user(
     """Authenticate the session; an agent cookie can never fall back to a human identity."""
     if connection := mcp_connection.get():
         authorize_action(request, connection, "mcp")
-        return User(uid=connection.created_by, name=connection.name, connection=connection)
+        return User(user_id=connection.created_by, name=connection.name, connection=connection)
     if request.cookies.get(BROWSER_COOKIE, "").startswith("psb."):
         connection = await browser_connection(request, settings, store)
-        return User(uid=connection.created_by, name=connection.name, connection=connection)
+        return User(user_id=connection.created_by, name=connection.name, connection=connection)
     # A terminal bearer must resolve its own live session, including on a development installation.
     if authorization and authorization.lower().startswith("bearer pscli."):
         return await _terminal_user(authorization, settings, store)
@@ -172,24 +172,24 @@ async def current_user(
 
 async def _terminal_user(authorization: str, settings: Settings, store: Store) -> User:
     """Use the approving authority to verify the terminal's current account."""
-    identity = await store.cli_sessions.identity(authorization.split(" ", 1)[1], settings.agent_origin)
+    identity = await store.cli_sessions.identity(authorization.split(" ", 1)[1], settings.resolved_public_origin)
     if identity is None:
         raise HTTPException(401, "Your terminal session has expired. Run pscore login.")
     if email := settings.shared_email:
-        if identity.uid == f"dev:{email}":
-            return User(identity.uid, email, "Local developer", True, cli_session=identity.id)
+        if identity.user_id == f"dev:{email}":
+            return User(identity.user_id, email, "Local developer", True, cli_session=identity.id)
         raise HTTPException(401, "Terminal account changed.")
     # Installation terminals inherit the revocation and expiry of the browser that approved them.
-    if identity.browser_digest or settings.selected_auth_mode in ("local", "oidc"):
+    if identity.browser_digest or settings.selected_auth_mode in ("password", "oidc"):
         approved = await store.human_accounts.resolve_digest(identity.browser_digest or "", settings.human_authority)
-        if not approved or approved.uid != identity.uid or settings.selected_auth_mode not in ("oidc", "local"):
+        if not approved or approved.user_id != identity.user_id or settings.selected_auth_mode not in ("oidc", "password"):
             raise HTTPException(401, "Sign in and approve this terminal again.")
-        return User(approved.uid, approved.email, email_verified=approved.email_verified, cli_session=identity.id)
+        return User(approved.user_id, approved.email, email_verified=approved.email_verified, cli_session=identity.id)
     # Recheck the human account and its session cutoff before using live membership permissions.
     if not settings.gcp_project:
         raise HTTPException(503, "Firebase authentication is unavailable.")
-    account = await _active_account(identity.uid, identity.auth_time, settings.gcp_project)
-    return User(account.uid, account.email, account.name, account.email_verified, cli_session=identity.id)
+    account = await _active_account(identity.user_id, identity.auth_time, settings.gcp_project)
+    return User(account.firebase_uid, account.email, account.name, account.email_verified, cli_session=identity.id)
 
 
 async def human_user(
@@ -207,15 +207,15 @@ async def human_user(
     if authorization and authorization.lower().startswith(("bearer psk.", "bearer psr.", "bearer pscli.")):
         raise HTTPException(401, "Use your human account for this operation.")
     if email := settings.shared_email:
-        return User(uid=f"dev:{email}", email=email, name="Local developer", email_verified=True, auth_time=time.time())
+        return User(user_id=f"dev:{email}", email=email, name="Local developer", email_verified=True, auth_time=time.time())
     # Operator-managed sessions are resolved only by their original identity authority.
-    if settings.selected_auth_mode in ("local", "oidc"):
+    if settings.selected_auth_mode in ("password", "oidc"):
         identity = await store.human_accounts.resolve(session, settings.human_authority) if session else None
         if identity is None:
             raise HTTPException(401, "Sign in to continue.")
-        await store.users.record_seen(UserRecord(id=identity.uid, email=identity.email))
+        await store.users.record_seen(UserRecord(id=identity.user_id, email=identity.email))
         return User(
-            uid=identity.uid,
+            user_id=identity.user_id,
             email=identity.email,
             email_verified=identity.email_verified,
             auth_time=time.time(),
@@ -259,7 +259,7 @@ async def _firebase_user(authorization: str | None, settings: Settings, store: S
         await _active_account(claims["sub"], auth_time, settings.gcp_project)
     # An invitation addressed to an email needs proof of mailbox ownership as well as a valid UID.
     user = User(
-        uid=claims["sub"],
+        user_id=claims["sub"],
         auth_time=auth_time,
         email=claims.get("email"),
         name=claims.get("name"),
@@ -268,5 +268,5 @@ async def _firebase_user(authorization: str | None, settings: Settings, store: S
     # Only authenticated Firebase users reach this upsert; the dev shortcut above returns first, so the `users`
     # collection never holds `dev:` uids. It is a record of who uses the app, not an access list: nothing in the
     # app reads it back (store/users.py).
-    await store.users.record_seen(UserRecord(id=user.uid, email=user.email, name=user.name))
+    await store.users.record_seen(UserRecord(id=user.user_id, email=user.email, name=user.name))
     return user

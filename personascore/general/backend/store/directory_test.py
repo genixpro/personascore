@@ -5,7 +5,7 @@ from hashlib import sha256
 import pytest
 from pydantic import ValidationError
 
-from personascore.general.backend.store.directory import SharedProfile
+from personascore.general.backend.store.directory import SharedPersonaSnapshot
 from personascore.general.backend.store.store_testing import claim, source
 from personascore.ontology.backend.stored import now
 
@@ -18,7 +18,7 @@ def test_shared_evidence_contains_only_referenced_sources_and_supported_statemen
         "segment": "",
         "buying_role": "user",
         "description": "",
-        "version": "preview",
+        "snapshot_version": "preview",
         "publisher": "Team",
         "origin": "community",
         "researched_at": now(),
@@ -28,7 +28,7 @@ def test_shared_evidence_contains_only_referenced_sources_and_supported_statemen
         "claims": [claim()],
         "sources": [source(excerpts=[])],
     }
-    assert SharedProfile.model_validate(fields).claims
+    assert SharedPersonaSnapshot.model_validate(fields).claims
     for bad in [
         {"role_summary": "Private summary"},
         {"claims": [claim(source_ids=[])]},
@@ -37,17 +37,17 @@ def test_shared_evidence_contains_only_referenced_sources_and_supported_statemen
         {"sources": [source(excerpts=[]), source("src_unused", excerpts=[])]},
     ]:
         with pytest.raises(ValidationError):
-            SharedProfile.model_validate(fields | bad)
+            SharedPersonaSnapshot.model_validate(fields | bad)
 
 
 def test_a_listing_with_the_default_sections_keeps_the_version_it_had_before_sections_existed():
-    """Previews and reviews name a version; adding a field must not quietly change every existing listing's."""
+    """Previews and reviews name a snapshot_version; adding a field must not quietly change every existing listing's."""
     fields = {
         "name": "Buyer",
         "segment": "",
         "buying_role": "user",
         "description": "",
-        "version": "",
+        "snapshot_version": "",
         "publisher": "Team",
         "origin": "community",
         "researched_at": None,
@@ -57,8 +57,8 @@ def test_a_listing_with_the_default_sections_keeps_the_version_it_had_before_sec
         "claims": [],
         "sources": [],
     }
-    plain = SharedProfile.model_validate(fields)
-    content = plain.model_dump_json(exclude={"version", "sections", "demographics"})
-    assert plain.versioned().version == sha256(content.encode()).hexdigest()
-    chosen = SharedProfile.model_validate(fields | {"sections": ["role", "tools"]})
-    assert chosen.versioned().version != plain.versioned().version
+    plain = SharedPersonaSnapshot.model_validate(fields)
+    content = plain.model_dump_json(exclude={"snapshot_version", "researched_modules", "demographics"})
+    assert plain.versioned().snapshot_version == sha256(content.encode()).hexdigest()
+    chosen = SharedPersonaSnapshot.model_validate(fields | {"researched_modules": ["role", "tools"]})
+    assert chosen.versioned().snapshot_version != plain.versioned().snapshot_version

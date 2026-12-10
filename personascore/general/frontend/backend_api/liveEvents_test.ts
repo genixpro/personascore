@@ -34,12 +34,12 @@ describe("parseMessage", () => {
 
   it("keeps every topic the server sends for personas and scoring", () => {
     expect(
-      change(6, "personas", "scores", "jobs", "sites", "scorecards", "optimizations"),
+      change(6, "personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "content_optimizations"),
       "each is a topic this build acts on",
     ).toEqual({
       kind: "change",
       seq: 6,
-      topics: ["personas", "scores", "jobs", "sites", "scorecards", "optimizations"],
+      topics: ["personas", "score_runs", "jobs", "scoring_evidence", "scorecards", "content_optimizations"],
     });
   });
 
@@ -158,7 +158,7 @@ describe("matchesAction", () => {
     const qc = new QueryClient();
     const at = (key: unknown[], updatedAt: number) => qc.setQueryData(key, 1, { updatedAt });
     at(["me"], 100);
-    at(["org", "o1", "projects"], 100);
+    at(["workspace", "o1", "projects"], 100);
     at(["project", "p1"], 100);
     at(["project", "p1", "personas"], 100);
     at(["project", "p1", "personas", "pers_1"], 100);
@@ -169,8 +169,8 @@ describe("matchesAction", () => {
     at(["project", "p1", "score-runs"], 100);
     at(["project", "p1", "score-runs", "run_1"], 100);
     at(["project", "p2", "score-runs"], 100);
-    at(["project", "p1", "optimizations"], 100);
-    at(["project", "p1", "optimizations", "opt_1"], 100);
+    at(["project", "p1", "content-optimizations"], 100);
+    at(["project", "p1", "content-optimizations", "opt_1"], 100);
     return qc
       .getQueryCache()
       .findAll({ predicate: matchesAction(action, "p1", openedAt) })
@@ -181,15 +181,15 @@ describe("matchesAction", () => {
   it("refreshes the project itself and the lists of projects on a project change, and nothing under it", () => {
     expect(
       keysOf({ type: "invalidate", topics: ["project"] }),
-      "the project and its organisation's list; parts of the project belong to other topics",
-    ).toEqual(['["org","o1","projects"]', '["project","p1"]']);
+      "the project and its workspace's list; parts of the project belong to other topics",
+    ).toEqual(['["project","p1"]', '["workspace","o1","projects"]']);
   });
 
   it("refetches everything under the project on a full refetch, and never another project", () => {
     const all = keysOf({ type: "refetchAll" });
     expect(all, "every key under the followed project, and only those").toEqual([
-      '["project","p1","optimizations","opt_1"]',
-      '["project","p1","optimizations"]',
+      '["project","p1","content-optimizations","opt_1"]',
+      '["project","p1","content-optimizations"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',
@@ -214,7 +214,7 @@ describe("matchesAction", () => {
     ]);
   });
 
-  it.each(["scores", "sites"] as const)(
+  it.each(["score_runs", "scoring_evidence"] as const)(
     "refreshes the list of scoring runs and every open run on a %s change",
     (topic) => {
       expect(
@@ -225,9 +225,14 @@ describe("matchesAction", () => {
   );
 
   it("refreshes the list of optimizations and every open one when a candidate is written or judged", () => {
-    expect(keysOf({ type: "invalidate", topics: ["optimizations"] }), "the list and the open one share a part").toEqual(
-      ['["project","p1","optimizations","opt_1"]', '["project","p1","optimizations"]', '["project","p1"]'],
-    );
+    expect(
+      keysOf({ type: "invalidate", topics: ["content_optimizations"] }),
+      "the list and the open one share a part",
+    ).toEqual([
+      '["project","p1","content-optimizations","opt_1"]',
+      '["project","p1","content-optimizations"]',
+      '["project","p1"]',
+    ]);
   });
 
   it("refreshes everything that shows a job's progress on a jobs change", () => {
@@ -235,8 +240,8 @@ describe("matchesAction", () => {
       keysOf({ type: "invalidate", topics: ["jobs"] }),
       "a scoring run's job is on the run, a research run's on its persona, an optimization's on the optimization",
     ).toEqual([
-      '["project","p1","optimizations","opt_1"]',
-      '["project","p1","optimizations"]',
+      '["project","p1","content-optimizations","opt_1"]',
+      '["project","p1","content-optimizations"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',
@@ -259,8 +264,8 @@ describe("matchesAction", () => {
       '["project","p1","targets"]',
     );
     expect(synced, "the seven keys fetched before the stream opened").toEqual([
-      '["project","p1","optimizations","opt_1"]',
-      '["project","p1","optimizations"]',
+      '["project","p1","content-optimizations","opt_1"]',
+      '["project","p1","content-optimizations"]',
       '["project","p1","personas","pers_1"]',
       '["project","p1","personas"]',
       '["project","p1","score-runs","run_1"]',

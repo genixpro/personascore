@@ -42,7 +42,7 @@ export function BrowserAddresses({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const parts = location.pathname.split("/").map(decode);
-  const root = parts[1] === "p" ? "project" : parts[1] === "o" ? "org" : undefined;
+  const root = parts[1] === "p" ? "project" : parts[1] === "w" ? "workspace" : undefined;
   const value = parts[2] ?? "";
   const pathChild = root === "project" ? resourceAt(parts) : undefined;
   // Only known resource filters are sent to the lookup, never arbitrary search text.
@@ -60,7 +60,7 @@ export function BrowserAddresses({ children }: { children: ReactNode }) {
     queryKey: ["browser-address", root, value, requested.toString()],
     // Seed both spellings of the query before replacing history, so navigation stays on this cache entry.
     queryFn: async (): Promise<Records> => {
-      if (root === "org") return { org: await api.workspaceAddress(value) };
+      if (root === "workspace") return { workspace: await api.workspaceAddress(value) };
       const address = await api.projectAddress(value, requested);
       return { project: address.project, ...address.resources };
     },

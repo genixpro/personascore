@@ -11,7 +11,7 @@ import { Section } from "@/general/frontend/ui/layout/Section";
 import { ErrorState, Loading } from "@/general/frontend/ui/layout/States";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { Text } from "@/general/frontend/ui/layout/Text";
-import { orgHref } from "./links";
+import { workspaceHref } from "./links";
 
 /** Only pressing Join grants access. Switching accounts preserves the link through sign-in. */
 export function InvitationScreen() {
@@ -20,7 +20,7 @@ export function InvitationScreen() {
   const cache = useQueryClient();
   const navigate = useNavigate();
   const preview = useQuery({
-    queryKey: ["invitation", token, session.uid],
+    queryKey: ["invitation", token, session.user_id],
     queryFn: () => api.previewInvitation(token),
     retry: false,
   });
@@ -34,7 +34,7 @@ export function InvitationScreen() {
     mutationFn: () => api.joinWorkspace(token),
     onSuccess: async (workspace) => {
       await cache.invalidateQueries({ queryKey: keys.me });
-      void navigate(orgHref(workspace.org_id), { replace: true });
+      void navigate(workspaceHref(workspace.workspace_id), { replace: true });
     },
   });
   // Joining is the screen's one action, in a FormCard; the account card below lets a wrong account switch.
@@ -67,7 +67,7 @@ export function InvitationScreen() {
       {/* The account the invitation is checked against, and the ways to change it when it is the wrong one. */}
       <Section title="Your account" card>
         <Stack gap="sm" align="start">
-          <Text>Signed in as {session.email ?? session.uid}</Text>
+          <Text>Signed in as {session.email ?? session.user_id}</Text>
           {preview.isError && session.verifyEmail && (
             <Button
               isPending={verification.isPending}

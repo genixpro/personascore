@@ -13,7 +13,7 @@ async def send_invitation(settings: Settings, invite: Invitation, name: str) -> 
     """Submit once per delivery attempt; the link also works when the provider is unavailable."""
     if not settings.agentmail_api_key or not settings.agentmail_inbox_id:
         return False
-    url = f"{settings.agent_origin}/invite/{invite.token}"
+    url = f"{settings.resolved_public_origin}/invite/{invite.token}"
     inbox = quote(settings.agentmail_inbox_id, safe="")
     try:
         async with httpx.AsyncClient(timeout=10) as client:

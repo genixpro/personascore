@@ -69,7 +69,8 @@ def _valid_profile(profile: object) -> bool:
         isinstance(profile, dict)
         and isinstance(profile.get("key"), str)
         and all(
-            profile.get(field) is None or isinstance(profile[field], str) for field in ("account", "uid", "org", "project")
+            profile.get(field) is None or isinstance(profile[field], str)
+            for field in ("account", "user_id", "workspace", "project")
         )
     )
 

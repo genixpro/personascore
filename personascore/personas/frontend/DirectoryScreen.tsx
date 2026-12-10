@@ -46,11 +46,11 @@ function CopyAction({ profile, from }: { profile: DirectoryDetail; from: string 
     queryKey: ["directory-destinations"],
     enabled: open,
     queryFn: async () => {
-      const { orgs } = await api.me();
+      const { workspaces } = await api.me();
       return (
         await Promise.all(
-          orgs.map(async (org) =>
-            (await api.projects(org.id)).map((p) => ({ id: p.id, label: `${org.name} / ${p.name}` })),
+          workspaces.map(async (workspace) =>
+            (await api.projects(workspace.id)).map((p) => ({ id: p.id, label: `${workspace.name} / ${p.name}` })),
           ),
         )
       ).flat();
@@ -62,7 +62,7 @@ function CopyAction({ profile, from }: { profile: DirectoryDetail; from: string 
     if (!project) return;
     draftFromListing(project, {
       key: profile.id,
-      version: profile.version,
+      snapshot_version: profile.snapshot_version,
       name: profile.name,
       segment: profile.segment,
     });
@@ -166,7 +166,7 @@ export function DirectoryDetailScreen() {
         extraTabs={[
           {
             ...RESEARCH_SETTINGS_TAB,
-            content: <PublishedResearchModules sections={query.data.research?.sections} />,
+            content: <PublishedResearchModules sections={query.data.research?.researched_modules} />,
           },
         ]}
       />

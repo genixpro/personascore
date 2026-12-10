@@ -43,6 +43,13 @@ SCORING_CUTOVER = (
 )
 
 
+# One deliberate pre-user cutover of the workspace, scoring, and credit vocabulary.
+NAMING_CUTOVER = (
+    "9406d7e9c6f701783185b5f4fef4b4bed45aa85e419e92d05a2d33448d198586",
+    "d3229419758bbbddab9001e51aba3614a4531432dab4d0450ed3d5f10ac9338b",
+)
+
+
 def fingerprint(document: dict[str, Any]) -> str:
     """Identify a generated contract independent of property order or whitespace."""
     return sha256(json.dumps(document, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -55,7 +62,7 @@ def root_problems(current: dict[str, Any], approved: str) -> list[str]:
 
 def release_problems(previous: dict[str, Any], current: dict[str, Any]) -> list[str]:
     """Keep the default compatibility gate for every other contract pair."""
-    if (fingerprint(previous), fingerprint(current)) == SCORING_CUTOVER:
+    if (fingerprint(previous), fingerprint(current)) in (SCORING_CUTOVER, NAMING_CUTOVER):
         return []
     return compatible(previous, current)
 

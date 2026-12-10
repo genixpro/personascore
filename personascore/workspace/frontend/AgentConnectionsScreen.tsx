@@ -21,13 +21,16 @@ import "./AgentConnectionsScreen.css";
 
 /** Connection history includes revoked authorizations so the owner can identify the client involved. */
 export function AgentConnectionsScreen() {
-  const { org = "" } = useAddressParams();
-  const inventory = useQuery({ queryKey: ["org", org, "agent-connections"], queryFn: () => api.agentConnections(org) });
+  const { workspace = "" } = useAddressParams();
+  const inventory = useQuery({
+    queryKey: ["workspace", workspace, "agent-connections"],
+    queryFn: () => api.agentConnections(workspace),
+  });
   // Project names make a connection recognisable; until they load (or if they fail) the row shows the id.
-  const projects = useQuery({ queryKey: keys.projects(org), queryFn: () => api.projects(org) });
+  const projects = useQuery({ queryKey: keys.projects(workspace), queryFn: () => api.projects(workspace) });
   const [confirm, setConfirm] = useState("");
   const revoke = useMutation({
-    mutationFn: (id: string) => api.revokeAgent(org, id),
+    mutationFn: (id: string) => api.revokeAgent(workspace, id),
     onSuccess: async () => {
       setConfirm("");
       await inventory.refetch();

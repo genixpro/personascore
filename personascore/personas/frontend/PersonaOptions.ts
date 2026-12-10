@@ -6,7 +6,7 @@ import type {
   DirectoryEntry,
   PersonaOut,
   PersonaReference,
-  ScorecardSource,
+  ScorecardAuthoringSource,
 } from "@/general/frontend/backend_api/types";
 
 /** Picker keys are the underlying ids, whose prefixes distinguish the two namespaces. */
@@ -21,31 +21,31 @@ export function personaReference(id: string): PersonaReference {
 }
 
 /** Accept legacy responses as well as the new references when restoring a card. */
-export function sourceIds(source: ScorecardSource): string[] {
+export function sourceIds(source: ScorecardAuthoringSource): string[] {
   return source.persona_refs?.length ? source.persona_refs.map((ref) => referenceId(ref)) : (source.persona_ids ?? []);
 }
 
 /** A scorecard uses the common references when a listing is among its choices. */
-export function personaSource(ids: string[]): ScorecardSource {
+export function personaSource(ids: string[]): ScorecardAuthoringSource {
   const refs = ids.map(personaReference);
   return refs.some((ref) => ref.kind === "shared")
     ? { kind: "personas", persona_refs: refs }
     : { kind: "personas", persona_ids: ids };
 }
 
-/** A seat keeps its own weight regardless of the source record. */
-export function seatFor(id: string, weight: number): CommitteeMember {
+/** A seat keeps its own authoring weight regardless of the source record. */
+export function seatFor(id: string, authoring_weight: number): CommitteeMember {
   const ref = personaReference(id);
-  return ref.kind === "shared" ? { persona_ref: ref, weight } : { persona_id: id, weight };
+  return ref.kind === "shared" ? { persona_ref: ref, authoring_weight } : { persona_id: id, authoring_weight };
 }
 
 /**
  * One persona that can be chosen: the project's own, or a shared listing used by reference. `value` is its picker
- * key and `weight` what a committee seat starts at.
+ * key and `default_committee_weight` the starting authoring weight for a new committee member.
  */
 export type PersonaOption =
-  | { kind: "project"; value: string; label: string; weight: number; persona: PersonaOut }
-  | { kind: "shared"; value: string; label: string; weight: number; entry: DirectoryEntry };
+  | { kind: "project"; value: string; label: string; default_committee_weight: number; persona: PersonaOut }
+  | { kind: "shared"; value: string; label: string; default_committee_weight: number; entry: DirectoryEntry };
 
 /** Independently fetch both sources so a directory outage leaves local options usable. */
 export function usePersonaOptions(projectId: string, enabled = true) {
@@ -59,14 +59,14 @@ export function usePersonaOptions(projectId: string, enabled = true) {
       kind: "project" as const,
       value: p.id,
       label: p.name,
-      weight: p.weight,
+      default_committee_weight: p.default_committee_weight,
       persona: p,
     })),
     ...(sharedData?.entries ?? []).map((p) => ({
       kind: "shared" as const,
       value: p.id,
       label: p.name,
-      weight: 2,
+      default_committee_weight: 2,
       entry: p,
     })),
   ];

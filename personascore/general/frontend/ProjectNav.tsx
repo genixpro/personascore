@@ -1,5 +1,5 @@
 /**
- * The open project's part of the sidebar: a switcher that names the project and opens a menu of the organisation's
+ * The open project's part of the sidebar: a switcher that names the project and opens a menu of the workspace's
  * other projects, and beneath it the project's own pages, indented on a rail so they read as the project's. The same
  * order holds on desktop and in the mobile drawer.
  */
@@ -13,7 +13,7 @@ import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { Menu, MenuItem, MenuSection, MenuSeparator } from "@/general/frontend/ui/overlays/Menu";
 import { personasHref } from "@/personas/frontend/links";
 import { improveHref, scoringHref } from "@/scorecards/frontend/links";
-import { orgHref, projectHref } from "@/workspace/frontend/links";
+import { workspaceHref, projectHref } from "@/workspace/frontend/links";
 
 /** Draws nothing outside a project: workspace and directory pages have no project to switch from. */
 export function ProjectNav() {
@@ -59,12 +59,15 @@ function ProjectLinks({ project }: { project: string }) {
 }
 
 /**
- * The project's name as a button that opens the organisation's other projects and the way back to all of them. It
+ * The project's name as a button that opens the workspace's other projects and the way back to all of them. It
  * replaces a separate "Projects" link, so the level above the project sits above it rather than below its pages.
  */
 function ProjectSwitcher({ current }: { current: ProjectOut }) {
-  // The list the organisation's projects screen loads; until it arrives the menu still offers All projects.
-  const projects = useQuery({ queryKey: keys.projects(current.org_id), queryFn: () => api.projects(current.org_id) });
+  // The list the workspace's projects screen loads; until it arrives the menu still offers All projects.
+  const projects = useQuery({
+    queryKey: keys.projects(current.workspace_id),
+    queryFn: () => api.projects(current.workspace_id),
+  });
   const others = (projects.data ?? []).filter((p) => p.id !== current.id);
   return (
     <Menu
@@ -89,7 +92,7 @@ function ProjectSwitcher({ current }: { current: ProjectOut }) {
           <MenuSeparator />
         </>
       )}
-      <MenuItem id="all-projects" href={orgHref(current.org_id)}>
+      <MenuItem id="all-projects" href={workspaceHref(current.workspace_id)}>
         All projects
       </MenuItem>
     </Menu>

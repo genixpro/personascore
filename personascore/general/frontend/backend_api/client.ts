@@ -20,9 +20,9 @@ import type {
   AgentApproval,
   AgentInventory,
   ConsentInfo,
-  LoopGoal,
-  LoopDecision,
-  LoopOut,
+  ImprovementLoopCreate,
+  ImprovementDecision,
+  ImprovementLoopOut,
   IssuedKey,
   KeyCreate,
   KeyInfo,
@@ -50,27 +50,27 @@ import type {
   NewPersona,
   PersonaDetailOut,
   PersonaOut,
-  PersonaSuggestionsOut,
+  PersonaSuggestionSetOut,
   ResearchSettings,
   AddressIdentity,
   ProjectAddress,
   ProjectCreate,
   ProjectOut,
   ScorecardRunCreate,
-  FormatCheckOut,
-  FormatContent,
-  FormatOut,
-  FormatTemplateOut,
-  OptimizationDetailOut,
-  OptimizationOut,
-  OptimizationQuoteOut,
-  OptimizationQuoteRequest,
-  OptimizationRequest,
+  ContentFormatCheckOut,
+  ContentFormatDefinition,
+  ContentFormatOut,
+  ContentFormatTemplateOut,
+  ContentOptimizationDetailOut,
+  ContentOptimizationOut,
+  ContentOptimizationQuoteOut,
+  ContentOptimizationQuoteRequest,
+  ContentOptimizationRequest,
   ArchiveChange,
   CardCreate,
   TemplateOut,
-  ScorecardRunDetailOut,
-  ScorecardRunOut,
+  ScoreRunDetailOut,
+  ScoreRunOut,
 } from "./types";
 
 /**
@@ -227,51 +227,56 @@ const enc = encodeURIComponent;
 /** The web app's calls to the API (the live event stream is opened separately, in live.ts). */
 const sharePath = (project: string, persona: string) => `/projects/${enc(project)}/personas/${enc(persona)}/sharing`;
 
-const teamPath = (org: string) => `/orgs/${enc(org)}/team`;
+const teamPath = (workspace: string) => `/workspaces/${enc(workspace)}/team`;
 
 export const api = {
-  workspaceAddress: (org: string) => getJson<AddressIdentity>(`/orgs/${enc(org)}/address`),
+  workspaceAddress: (workspace: string) => getJson<AddressIdentity>(`/workspaces/${enc(workspace)}/address`),
   projectAddress: (project: string, resources: URLSearchParams) =>
     getJson<ProjectAddress>(`/projects/${enc(project)}/address?${resources}`),
-  team: (org: string) => getJson<TeamView>(teamPath(org)),
-  renameWorkspace: (org: string, name: string) => noContent(teamPath(org), { method: "PATCH", json: { name } }),
-  inviteTeammate: (org: string, email: string) =>
-    getJson<TeamInvitation>(teamPath(org) + "/invitations", { method: "POST", json: { email } }),
-  revokeInvitation: (org: string, token: string) =>
-    noContent(teamPath(org) + "/invitations/" + enc(token), { method: "DELETE" }),
-  changeRole: (org: string, uid: string, role: MemberRole) =>
-    noContent(teamPath(org) + "/members/" + enc(uid), { method: "PATCH", json: { role } }),
-  removeMember: (org: string, uid: string) => noContent(teamPath(org) + "/members/" + enc(uid), { method: "DELETE" }),
+  team: (workspace: string) => getJson<TeamView>(teamPath(workspace)),
+  renameWorkspace: (workspace: string, name: string) =>
+    noContent(teamPath(workspace), { method: "PATCH", json: { name } }),
+  inviteTeammate: (workspace: string, email: string) =>
+    getJson<TeamInvitation>(teamPath(workspace) + "/invitations", { method: "POST", json: { email } }),
+  revokeInvitation: (workspace: string, token: string) =>
+    noContent(teamPath(workspace) + "/invitations/" + enc(token), { method: "DELETE" }),
+  changeRole: (workspace: string, user_id: string, role: MemberRole) =>
+    noContent(teamPath(workspace) + "/members/" + enc(user_id), { method: "PATCH", json: { role } }),
+  removeMember: (workspace: string, user_id: string) =>
+    noContent(teamPath(workspace) + "/members/" + enc(user_id), { method: "DELETE" }),
   previewInvitation: (token: string) => getJson<JoinWorkspace>("/invitations/" + enc(token)),
   joinWorkspace: (token: string) => getJson<JoinWorkspace>("/invitations/" + enc(token), { method: "POST" }),
   approveTerminal: (challenge: string) => getJson<Code>("/cli/approve", { method: "POST", json: { challenge } }),
   cliSessions: () => getJson<SessionInfo[]>("/cli/sessions"),
   disconnectTerminal: (id: string) => noContent(`/cli/sessions/${enc(id)}`, { method: "DELETE" }),
   agentConsent: (ticket: string) => getJson<ConsentInfo>(`/agent-consent/${enc(ticket)}`),
-  agentConnections: (org: string) => getJson<AgentInventory>(`/orgs/${enc(org)}/agent-connections`),
-  approveAgent: (org: string, json: AgentApproval) =>
-    getJson<string>(`/orgs/${enc(org)}/agent-connections`, { method: "POST", json }),
-  revokeAgent: (org: string, id: string) =>
-    noContent(`/orgs/${enc(org)}/agent-connections/${enc(id)}`, { method: "DELETE" }),
-  apiKeys: (org: string) => getJson<KeyInfo[]>(`/orgs/${org}/api-keys`),
-  issueKey: (org: string, json: KeyCreate) => getJson<IssuedKey>(`/orgs/${org}/api-keys`, { method: "POST", json }),
-  rotateKey: (org: string, id: string) => getJson<IssuedKey>(`/orgs/${org}/api-keys/${id}/rotate`, { method: "POST" }),
-  revokeKey: (org: string, id: string) => noContent(`/orgs/${org}/api-keys/${id}`, { method: "DELETE" }),
-  judges: (org: string) => getJson<JudgeLibrary>(`/orgs/${enc(org)}/judges`),
+  agentConnections: (workspace: string) => getJson<AgentInventory>(`/workspaces/${enc(workspace)}/agent-connections`),
+  approveAgent: (workspace: string, json: AgentApproval) =>
+    getJson<string>(`/workspaces/${enc(workspace)}/agent-connections`, { method: "POST", json }),
+  revokeAgent: (workspace: string, id: string) =>
+    noContent(`/workspaces/${enc(workspace)}/agent-connections/${enc(id)}`, { method: "DELETE" }),
+  apiKeys: (workspace: string) => getJson<KeyInfo[]>(`/workspaces/${workspace}/api-keys`),
+  issueKey: (workspace: string, json: KeyCreate) =>
+    getJson<IssuedKey>(`/workspaces/${workspace}/api-keys`, { method: "POST", json }),
+  rotateKey: (workspace: string, id: string) =>
+    getJson<IssuedKey>(`/workspaces/${workspace}/api-keys/${id}/rotate`, { method: "POST" }),
+  revokeKey: (workspace: string, id: string) =>
+    noContent(`/workspaces/${workspace}/api-keys/${id}`, { method: "DELETE" }),
+  judges: (workspace: string) => getJson<JudgeLibrary>(`/workspaces/${enc(workspace)}/judges`),
   projectJudges: (project: string) => getJson<JudgeLibrary>(`/projects/${enc(project)}/judges`),
-  previewJudge: (org: string, config: JudgeConfiguration) =>
-    getJson<number>(`/orgs/${enc(org)}/judges/preview`, { method: "POST", json: config }),
-  saveJudge: (org: string, body: JudgeEdit, id?: string) =>
-    getJson<JudgeView>(`/orgs/${enc(org)}/judges${id ? "/" + enc(id) : ""}`, {
+  previewJudge: (workspace: string, config: JudgeConfiguration) =>
+    getJson<string>(`/workspaces/${enc(workspace)}/judges/preview`, { method: "POST", json: config }),
+  saveJudge: (workspace: string, body: JudgeEdit, id?: string) =>
+    getJson<JudgeView>(`/workspaces/${enc(workspace)}/judges${id ? "/" + enc(id) : ""}`, {
       method: id ? "PUT" : "POST",
       json: body,
     }),
-  billing: (org: string, purchase: string | null, before?: number) =>
+  billing: (workspace: string, purchase: string | null, before?: number) =>
     getJson<WalletOut>(
-      `/orgs/${enc(org)}/billing?purchase=${enc(purchase ?? "")}${before === undefined ? "" : `&before=${before}`}`,
+      `/workspaces/${enc(workspace)}/billing?purchase=${enc(purchase ?? "")}${before === undefined ? "" : `&before=${before}`}`,
     ),
-  checkout: (org: string, pack: string, requestId: string) =>
-    getJson<CheckoutOut>(`/orgs/${enc(org)}/billing/checkout`, {
+  checkout: (workspace: string, pack: string, requestId: string) =>
+    getJson<CheckoutOut>(`/workspaces/${enc(workspace)}/billing/checkout`, {
       method: "POST",
       json: { pack, request_id: requestId },
     }),
@@ -287,15 +292,15 @@ export const api = {
   share: (project: string, persona: string, channel: "link" | "submit", json: ShareRequest) =>
     getJson<SharingState>(`${sharePath(project, persona)}/${channel}`, { method: "POST", json }),
   revoke: (project: string, persona: string) => noContent(`${sharePath(project, persona)}/link`, { method: "DELETE" }),
-  importPersona: (project: string, key: string, version: string, request: string) =>
+  importPersona: (project: string, key: string, snapshotVersion: string, request: string) =>
     getJson<PersonaOut>(
-      `/projects/${enc(project)}/personas/import/${enc(key)}?version=${enc(version)}&request_id=${enc(request)}`,
+      `/projects/${enc(project)}/personas/import/${enc(key)}?snapshot_version=${enc(snapshotVersion)}&request_id=${enc(request)}`,
       { method: "POST" },
     ),
   me: () => getJson<MeOut>("/me"),
-  projects: (org: string) => getJson<ProjectOut[]>(`/orgs/${enc(org)}/projects`),
-  createProject: (org: string, body: ProjectCreate) =>
-    getJson<ProjectOut>(`/orgs/${enc(org)}/projects`, { method: "POST", json: body }),
+  projects: (workspace: string) => getJson<ProjectOut[]>(`/workspaces/${enc(workspace)}/projects`),
+  createProject: (workspace: string, body: ProjectCreate) =>
+    getJson<ProjectOut>(`/workspaces/${enc(workspace)}/projects`, { method: "POST", json: body }),
   project: (project: string) => getJson<ProjectOut>(`/projects/${enc(project)}`),
   // Personas: the people a project's product is for. Oldest first.
   personas: (project: string) => getJson<PersonaOut[]>(`/projects/${enc(project)}/personas`),
@@ -305,14 +310,14 @@ export const api = {
     getJson<PersonaOut>(`/projects/${enc(project)}/personas/wizard`, { method: "POST", json: body }),
   // Personas the model suggests for the product: the newest run and its candidates, and starting a run.
   personaSuggestions: (project: string) =>
-    getJson<PersonaSuggestionsOut>(`/projects/${enc(project)}/personas/suggestions`),
+    getJson<PersonaSuggestionSetOut>(`/projects/${enc(project)}/personas/suggestions`),
   suggestPersonas: (project: string) =>
     getJson<JobOut>(`/projects/${enc(project)}/personas/suggestions`, { method: "POST" }),
   deletePersona: (project: string, persona: string) =>
     noContent(`/projects/${enc(project)}/personas/${enc(persona)}`, { method: "DELETE" }),
   setPersonaFavorite: (project: string, persona: string, favorited: boolean) =>
     noContent(`/projects/${enc(project)}/personas/${enc(persona)}/favorite`, { method: "PATCH", json: { favorited } }),
-  // Committees: named groups of the project's personas, each at its own weight.
+  // Committees: named groups of the project's personas, each with its own authoring weight.
   committees: (project: string) => getJson<CommitteeOut[]>(`/projects/${enc(project)}/committees`),
   committee: (project: string, committee: string) =>
     getJson<CommitteeOut>(`/projects/${enc(project)}/committees/${enc(committee)}`),
@@ -345,7 +350,7 @@ export const api = {
   draftScorecard: (project: string, body: DraftRequest) =>
     getJson<JobOut>(`/projects/${enc(project)}/scorecards/drafts`, { method: "POST", json: body }),
   scorecardDraft: (project: string, job: string) =>
-    getJson<DraftOut>(`/projects/${enc(project)}/scorecards/drafts/${enc(job)}`),
+    getJson<DraftOut>(`/projects/${enc(project)}/scorecards/drafts/by-job/${enc(job)}`),
   archiveScorecard: (project: string, card: string, body: ArchiveChange) =>
     getJson<CardDetail>(`/projects/${enc(project)}/scorecards/${enc(card)}/archive`, { method: "POST", json: body }),
   scorecard: (project: string, card: string) =>
@@ -354,38 +359,46 @@ export const api = {
   drawScorecardAvatar: (project: string, card: string) =>
     getJson<JobOut>(`/projects/${enc(project)}/scorecards/${enc(card)}/avatar`, { method: "POST" }),
   saveScorecard: (project: string, card: string, body: CardEdit) =>
-    getJson<CardDetail>(`/projects/${enc(project)}/scorecards/${enc(card)}/versions`, { method: "POST", json: body }),
+    getJson<CardDetail>(`/projects/${enc(project)}/scorecards/${enc(card)}/revisions`, { method: "POST", json: body }),
   // Scoring runs: the personas grading one page. Newest first; one run carries its capture and evaluations.
-  loops: (project: string) => getJson<LoopOut[]>(`/projects/${enc(project)}/loops`),
-  startLoop: (project: string, body: LoopGoal) =>
-    getJson<LoopOut>(`/projects/${enc(project)}/loops`, { method: "POST", json: body }),
-  finishLoop: (project: string, loop: string, body: LoopDecision) =>
-    getJson<LoopOut>(`/projects/${enc(project)}/loops/${enc(loop)}/decision`, { method: "POST", json: body }),
+  improvementLoops: (project: string) => getJson<ImprovementLoopOut[]>(`/projects/${enc(project)}/improvement-loops`),
+  createImprovementLoop: (project: string, body: ImprovementLoopCreate) =>
+    getJson<ImprovementLoopOut>(`/projects/${enc(project)}/improvement-loops`, { method: "POST", json: body }),
+  recordImprovementDecision: (project: string, loop: string, body: ImprovementDecision) =>
+    getJson<ImprovementLoopOut>(`/projects/${enc(project)}/improvement-loops/${enc(loop)}/decision`, {
+      method: "POST",
+      json: body,
+    }),
   // Content optimization: the formats content can take, and the optimizations that write and judge candidates.
-  formatTemplates: (project: string) => getJson<FormatTemplateOut[]>(`/projects/${enc(project)}/formats/templates`),
-  formats: (project: string) => getJson<FormatOut[]>(`/projects/${enc(project)}/formats`),
+  formatTemplates: (project: string) =>
+    getJson<ContentFormatTemplateOut[]>(`/projects/${enc(project)}/content-formats/templates`),
+  formats: (project: string) => getJson<ContentFormatOut[]>(`/projects/${enc(project)}/content-formats`),
   /** The format as the server would keep it, each field with its key; refused with the reason if it cannot be. */
-  checkFormat: (project: string, body: FormatContent) =>
-    getJson<FormatCheckOut>(`/projects/${enc(project)}/formats/check`, { method: "POST", json: body }),
-  saveFormat: (project: string, body: FormatContent) =>
-    getJson<FormatOut>(`/projects/${enc(project)}/formats`, { method: "POST", json: body }),
+  checkFormat: (project: string, body: ContentFormatDefinition) =>
+    getJson<ContentFormatCheckOut>(`/projects/${enc(project)}/content-formats/check`, { method: "POST", json: body }),
+  saveFormat: (project: string, body: ContentFormatDefinition) =>
+    getJson<ContentFormatOut>(`/projects/${enc(project)}/content-formats`, { method: "POST", json: body }),
   deleteFormat: (project: string, format: string) =>
-    noContent(`/projects/${enc(project)}/formats/${enc(format)}`, { method: "DELETE" }),
-  quoteOptimization: (project: string, body: OptimizationQuoteRequest) =>
-    getJson<OptimizationQuoteOut>(`/projects/${enc(project)}/optimizations/quote`, { method: "POST", json: body }),
-  optimizations: (project: string) => getJson<OptimizationOut[]>(`/projects/${enc(project)}/optimizations`),
-  startOptimization: (project: string, body: OptimizationRequest) =>
-    getJson<OptimizationOut>(`/projects/${enc(project)}/optimizations`, { method: "POST", json: body }),
+    noContent(`/projects/${enc(project)}/content-formats/${enc(format)}`, { method: "DELETE" }),
+  quoteOptimization: (project: string, body: ContentOptimizationQuoteRequest) =>
+    getJson<ContentOptimizationQuoteOut>(`/projects/${enc(project)}/content-optimizations/quote`, {
+      method: "POST",
+      json: body,
+    }),
+  optimizations: (project: string) =>
+    getJson<ContentOptimizationOut[]>(`/projects/${enc(project)}/content-optimizations`),
+  startOptimization: (project: string, body: ContentOptimizationRequest) =>
+    getJson<ContentOptimizationOut>(`/projects/${enc(project)}/content-optimizations`, { method: "POST", json: body }),
   optimization: (project: string, optimization: string) =>
-    getJson<OptimizationDetailOut>(`/projects/${enc(project)}/optimizations/${enc(optimization)}`),
-  scoreRuns: (project: string) => getJson<ScorecardRunOut[]>(`/projects/${enc(project)}/score-runs`),
+    getJson<ContentOptimizationDetailOut>(`/projects/${enc(project)}/content-optimizations/${enc(optimization)}`),
+  scoreRuns: (project: string) => getJson<ScoreRunOut[]>(`/projects/${enc(project)}/score-runs`),
   /** The runs graded with any revision of one scorecard, newest first. */
-  scorecardRuns: (project: string, card: string) =>
-    getJson<ScorecardRunOut[]>(`/projects/${enc(project)}/score-runs?scorecard=${enc(card)}`),
+  scorecardRuns: (project: string, scorecardId: string) =>
+    getJson<ScoreRunOut[]>(`/projects/${enc(project)}/score-runs?scorecard_id=${enc(scorecardId)}`),
   createScoreRun: (project: string, body: ScorecardRunCreate) =>
-    getJson<ScorecardRunOut>(`/projects/${enc(project)}/score-runs`, { method: "POST", json: body }),
+    getJson<ScoreRunOut>(`/projects/${enc(project)}/score-runs`, { method: "POST", json: body }),
   scoreRun: (project: string, run: string) =>
-    getJson<ScorecardRunDetailOut>(`/projects/${enc(project)}/score-runs/${enc(run)}`),
+    getJson<ScoreRunDetailOut>(`/projects/${enc(project)}/score-runs/${enc(run)}`),
   // The screenshots a run was graded on, one per PDF page.
   beginDocument: (project: string, body: UploadSpec) =>
     getJson<UploadSession>(`/projects/${enc(project)}/documents`, { method: "POST", json: body }),
@@ -401,8 +414,8 @@ export const api = {
     getBlob(`/projects/${enc(project)}/documents/${enc(id)}/cover`, "image/webp"),
   runCover: (project: string, run: string) =>
     getBlob(`/projects/${enc(project)}/score-runs/${enc(run)}/cover`, "image/webp"),
-  capturePdf: (project: string, capture: string) =>
-    getBlob(`/projects/${enc(project)}/captures/${enc(capture)}/pdf`, "application/pdf"),
+  scoringEvidencePdf: (project: string, evidenceId: string) =>
+    getBlob(`/projects/${enc(project)}/scoring-evidence/${enc(evidenceId)}/pdf`, "application/pdf"),
 };
 
 /**
@@ -413,8 +426,8 @@ export const api = {
 export const keys = {
   config: ["config"] as const,
   me: ["me"] as const,
-  // Not under "project": the list belongs to the organisation, and a new project has no stream of its own yet.
-  projects: (org: string) => ["org", org, "projects"] as const,
+  // Not under "project": the list belongs to the workspace, and a new project has no stream of its own yet.
+  projects: (workspace: string) => ["workspace", workspace, "projects"] as const,
   project: (project: string) => ["project", project] as const,
   // The third part of each key below is the name liveEvents.ts (`PARTS`) matches a topic against; keep them in step.
   personas: (project: string) => ["project", project, "personas"] as const,
@@ -431,13 +444,15 @@ export const keys = {
   scorecardTemplates: (project: string) => ["project", project, "scorecards", "templates"] as const,
   scorecardDraft: (project: string, job: string) => ["project", project, "scorecards", "drafts", job] as const,
   scorecard: (project: string, card: string) => ["project", project, "scorecards", card] as const,
-  loops: (project: string) => ["project", project, "loops"] as const,
+  improvementLoops: (project: string) => ["project", project, "improvement-loops"] as const,
   scoreRuns: (project: string) => ["project", project, "score-runs"] as const,
-  formats: (project: string) => ["project", project, "formats"] as const,
-  formatTemplates: (project: string) => ["project", project, "formats", "templates"] as const,
-  optimizations: (project: string) => ["project", project, "optimizations"] as const,
-  optimization: (project: string, optimization: string) => ["project", project, "optimizations", optimization] as const,
-  scorecardRuns: (project: string, card: string) => ["project", project, "score-runs", "scorecard", card] as const,
+  formats: (project: string) => ["project", project, "content-formats"] as const,
+  formatTemplates: (project: string) => ["project", project, "content-formats", "templates"] as const,
+  optimizations: (project: string) => ["project", project, "content-optimizations"] as const,
+  optimization: (project: string, optimization: string) =>
+    ["project", project, "content-optimizations", optimization] as const,
+  scorecardRuns: (project: string, scorecardId: string) =>
+    ["project", project, "score-runs", "scorecard", scorecardId] as const,
   // Under the list's key, so whatever marks the list stale (a new run, progress) marks each open run stale too.
   scoreRun: (project: string, run: string) => ["project", project, "score-runs", run] as const,
 };

@@ -17,7 +17,7 @@ class ModelSettings(BaseModel):
     compatible_pdf_input: bool = Field(
         default=False, description="Compatible chat endpoint accepts PDFs and structured grades."
     )
-    model_grade: str | None = Field(default=None, description="Single judge to pin on new Standard quotes.")
+    standard_judge_model: str | None = Field(default=None, description="Single judge to pin on new Standard quotes.")
     premium_model: str | None = Field(default=None, description="Premium model override; defaults to analysis model.")
     premium_effort: ModelEffort = Field(default="high", description="Premium reasoning effort.")
     vertex_region: str = Field(
@@ -27,7 +27,7 @@ class ModelSettings(BaseModel):
         default="gemini-3.8-flash",
         description="Model id (Gemini or Claude) for structuring and other calls that name no model.",
     )
-    model_portrait: str = Field(
+    image_generation_model: str = Field(
         default="gemini-3.1-flash-image", description="Vertex image model for persona portraits and scorecard avatars."
     )
     grading_batch_min_cards: int = Field(

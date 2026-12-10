@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
 from personascore.general.backend.config import Settings
 from personascore.general.backend.llm.llm_testing import replying, unreachable
@@ -18,7 +18,7 @@ from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.store_testing import SCOPE
 from personascore.general.backend.work.jobs import OUTAGE, JobRefusedError
 from personascore.ontology.backend.enums import JobKind, JobState
-from personascore.ontology.backend.scope import OrgScope
+from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.workspace.backend import analysis
 from personascore.workspace.backend.analysis import (
     NO_ADDRESS,
@@ -33,13 +33,13 @@ from personascore.workspace.backend.analysis import (
     read_answer,
     start_analysis,
 )
-from personascore.workspace.backend.schemas import BRIEF_MAX, CATEGORY_MAX
+from personascore.workspace.backend.schemas import CATEGORY_MAX, PRODUCT_DESCRIPTION_MAX
 
 SETTINGS = Settings()
 SITE = "https://acme.example.com"
 READING = ProductReading(
     could_read=True,
-    brief="Acme shows small product teams which features their accounts use.",
+    description="Acme shows small product teams which features their accounts use.",
     category="product analytics",
     alternatives=["Mixpanel", "Amplitude"],
 )
@@ -50,7 +50,7 @@ def _lines(reading: ProductReading) -> str:
     if not reading.could_read:
         return "READ: no"
     listed = ", ".join(reading.alternatives)
-    return f"READ: yes\nBRIEF: {reading.brief}\nCATEGORY: {reading.category}\nALTERNATIVES: {listed}"
+    return f"READ: yes\nBRIEF: {reading.description}\nCATEGORY: {reading.category}\nALTERNATIVES: {listed}"
 
 
 @pytest.mark.unit
@@ -63,12 +63,12 @@ ALTERNATIVES: Mixpanel, Amplitude; PostHog
 BRIEF: A second brief is the model repeating itself.
 Thanks for asking."""
     assert read_answer(text) == READING.model_copy(update={"alternatives": ["Mixpanel", " Amplitude", " PostHog"]})
-    assert read_answer(_lines(READING)).brief == READING.brief
+    assert read_answer(_lines(READING)).description == READING.description
     # No READ line, or anything but yes, means the site was not read.
     assert read_answer("BRIEF: Probably a tool.").could_read is False
     assert read_answer("READ: no").could_read is False
     assert checked(read_answer("READ: yes\nBRIEF: A tool.\nALTERNATIVES:")) == ProductReading(
-        could_read=True, brief="A tool."
+        could_read=True, description="A tool."
     )
 
 
@@ -76,13 +76,16 @@ Thanks for asking."""
 def test_a_reading_is_trimmed_bounded_and_lists_each_alternative_once():
     messy = ProductReading(
         could_read=True,
-        brief="  Acme shows teams\n what accounts use.  " + "x" * BRIEF_MAX,
+        description="  Acme shows teams\n what accounts use.  " + "x" * PRODUCT_DESCRIPTION_MAX,
         category=" product   analytics " + "y" * CATEGORY_MAX,
         alternatives=["Mixpanel", " mixpanel ", "", "Amplitude", "PostHog", "Heap", "Pendo", "June"],
     )
     kept = checked(messy)
     assert kept is not None
-    assert kept.brief.startswith("Acme shows teams what accounts use. x") and len(kept.brief) == BRIEF_MAX
+    assert (
+        kept.description.startswith("Acme shows teams what accounts use. x")
+        and len(kept.description) == PRODUCT_DESCRIPTION_MAX
+    )
     assert kept.category.startswith("product analytics y") and len(kept.category) == CATEGORY_MAX
     assert kept.alternatives == ["Mixpanel", "Amplitude", "PostHog", "Heap", "Pendo"]
 
@@ -91,7 +94,7 @@ def test_a_reading_is_trimmed_bounded_and_lists_each_alternative_once():
 def test_a_site_that_was_not_read_or_said_nothing_gives_no_proposal():
     # A description written without opening the site is a guess from the address: it is not kept.
     assert checked(READING.model_copy(update={"could_read": False})) is None
-    assert checked(ProductReading(could_read=True, brief="  ")) is None
+    assert checked(ProductReading(could_read=True, description="  ")) is None
 
 
 @pytest.mark.unit
@@ -104,21 +107,21 @@ def test_the_prompt_gives_the_address_and_what_the_user_said_as_data():
 # ---------------------------------------------------------------------------- starting
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_starting_a_reading_queues_it_for_the_address_given_or_the_project_s_own(
     store: Store, project: Project, queue: work.MemoryQueue
 ):
     started = await start_analysis(store, SETTINGS, project, USER_ID, SITE)
-    assert (started.kind, started.subject_id, started.total) == (JobKind.product_analysis, PROJECT_ID, 2)
+    assert (started.kind, started.target_id, started.total) == (JobKind.product_analysis, PROJECT_ID, 2)
     (queued,) = queue.named(TASK)
-    assert queued.payload == {"org_id": ORG_ID, "project_id": PROJECT_ID, "job_id": started.id, "url": SITE}
+    assert queued.payload == {"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "job_id": started.id, "url": SITE}
     assert [e["topics"] for e in await store.events.since(PROJECT_ID, 0, 10)] == [["jobs", "project"]]
     with pytest.raises(JobRefusedError, match="already running"):
         await start_analysis(store, SETTINGS, project, USER_ID, None)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_reading_needs_a_public_address(store: Store, project: Project, queue: work.MemoryQueue):
     nowhere = project.model_copy(update={"product": project.product.model_copy(update={"url": None})})
@@ -131,10 +134,10 @@ async def test_a_reading_needs_a_public_address(store: Store, project: Project, 
     assert queue.named(TASK)[0].payload["url"] == "https://acme.example"
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_organization_s_daily_cap_refuses_the_next_reading(store: Store, project: Project):
-    capped = Settings(max_suggestion_runs_per_day=0)
+    capped = Settings(max_product_analyses_per_day=0)
     with pytest.raises(JobRefusedError, match="the most it can"):
         await start_analysis(store, capped, project, USER_ID, SITE)
 
@@ -142,7 +145,7 @@ async def test_the_organization_s_daily_cap_refuses_the_next_reading(store: Stor
 # ---------------------------------------------------------------------------- running
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_reading_stores_its_proposal_and_leaves_the_project_as_it_was(store: Store, project: Project):
     started = await start_analysis(store, SETTINGS, project, USER_ID, SITE)
@@ -153,10 +156,10 @@ async def test_a_reading_stores_its_proposal_and_leaves_the_project_as_it_was(st
     assert done is not None and (done.state, done.done, done.error) == (JobState.done, 2, None)
     proposal = await store.product_analyses.latest(SCOPE)
     assert proposal is not None
-    assert (proposal.url, proposal.brief, proposal.category) == (SITE, READING.brief, "product analytics")
+    assert (proposal.url, proposal.description, proposal.category) == (SITE, READING.description, "product analytics")
     assert (proposal.alternatives, proposal.job_id, proposal.created_by) == (["Mixpanel", "Amplitude"], started.id, USER_ID)
     # A proposal is the user's to accept: the project's own description has not moved.
-    unchanged = await store.projects.get(OrgScope(ORG_ID), PROJECT_ID)
+    unchanged = await store.projects.get(WorkspaceScope(WORKSPACE_ID), PROJECT_ID)
     assert unchanged is not None and unchanged.product == project.product
     prompt = next(
         p.content for m in seen[0] if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, UserPromptPart)
@@ -164,7 +167,7 @@ async def test_a_reading_stores_its_proposal_and_leaves_the_project_as_it_was(st
     assert SITE in str(prompt) and "Onboarding software for small teams." in str(prompt)
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_a_site_that_could_not_be_read_fails_the_reading_and_stores_nothing(store: Store, project: Project):
     started = await start_analysis(store, SETTINGS, project, USER_ID, SITE)
@@ -175,7 +178,7 @@ async def test_a_site_that_could_not_be_read_fails_the_reading_and_stores_nothin
     assert await store.product_analyses.latest(SCOPE) is None
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_an_outage_or_a_removed_project_ends_the_reading_with_its_reason(store: Store, project: Project):
     first = await start_analysis(store, SETTINGS, project, USER_ID, SITE)
@@ -192,7 +195,7 @@ async def test_an_outage_or_a_removed_project_ends_the_reading_with_its_reason(s
     assert seen == []
 
 
-@pytest.mark.mongo
+@pytest.mark.record_store
 @pytest.mark.component
 async def test_the_queued_task_runs_the_reading_under_a_lease(
     store: Store, project: Project, queue: work.MemoryQueue, monkeypatch: pytest.MonkeyPatch
@@ -212,11 +215,11 @@ async def test_the_queued_task_runs_the_reading_under_a_lease(
 
     async with store.leases.hold(f"product_analysis:{started.id}"):
         # Another worker holds the job: this delivery is a duplicate and does nothing.
-        await analysis_task(ORG_ID, PROJECT_ID, started.id, SITE)
+        await analysis_task(WORKSPACE_ID, PROJECT_ID, started.id, SITE)
     assert seen == []
 
     assert await queue.run() == 1
     done = await store.jobs.get(SCOPE, started.id)
     assert done is not None and done.state == JobState.done
     assert llm.closed, "the model's connections are closed when the task ends"
-    assert made == [{"org_id": ORG_ID, "project_id": PROJECT_ID, "job_id": started.id}]
+    assert made == [{"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID, "job_id": started.id}]

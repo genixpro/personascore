@@ -16,24 +16,22 @@ from personascore.general.backend.events.log import EventLog
 from personascore.general.backend.store.agent_connections import AgentConnections
 from personascore.general.backend.store.api_keys import ApiKeys
 from personascore.general.backend.store.api_requests import ApiRequests
-from personascore.general.backend.store.captures import CaptureRepository
 from personascore.general.backend.store.cli_sessions import CliSessions
 from personascore.general.backend.store.committees import CommitteeRepository
 from personascore.general.backend.store.connection import document_database
-from personascore.general.backend.store.deliveries import Deliveries
+from personascore.general.backend.store.database_types import Db, Doc
 from personascore.general.backend.store.directory import DirectoryRepository
 from personascore.general.backend.store.document_database import DocumentDatabase
-from personascore.general.backend.store.evaluations import EvaluationRepository
-from personascore.general.backend.store.formats import FormatRepository
+from personascore.general.backend.store.documents import DocumentRepository
+from personascore.general.backend.store.evaluations import ScorecardEvaluationRepository
+from personascore.general.backend.store.formats import ContentFormatRepository
 from personascore.general.backend.store.human_accounts import HumanAccounts
 from personascore.general.backend.store.jobs import JobRepository
 from personascore.general.backend.store.judges import JudgeRepository
 from personascore.general.backend.store.llm_calls import LlmCallLog
-from personascore.general.backend.store.loops import LoopRepository
+from personascore.general.backend.store.loops import ImprovementLoopRepository
 from personascore.general.backend.store.memberships import MembershipRepository
-from personascore.general.backend.store.mongo import Db, Doc
-from personascore.general.backend.store.optimizations import CandidateRepository, OptimizationRepository
-from personascore.general.backend.store.orgs import OrgRepository
+from personascore.general.backend.store.optimizations import CandidateRepository, ContentOptimizationRepository
 from personascore.general.backend.store.persona_colors import PersonaColors
 from personascore.general.backend.store.personas import PersonaRepository
 from personascore.general.backend.store.projects import ProjectRepository
@@ -42,16 +40,18 @@ from personascore.general.backend.store.research import ResearchRepository
 from personascore.general.backend.store.score_runs import ScoreRunRepository
 from personascore.general.backend.store.scorecard_avatars import ScorecardAvatarRepository
 from personascore.general.backend.store.scorecards import ScorecardRepository
+from personascore.general.backend.store.scoring_evidence import ScoringEvidenceRepository
 from personascore.general.backend.store.sids import SidRepository
 from personascore.general.backend.store.suggestions import (
-    PersonaSuggestionsRepository,
+    PersonaSuggestionSetRepository,
     ProductAnalysisRepository,
     ScorecardDraftRepository,
 )
+from personascore.general.backend.store.task_deliveries import DurableTaskQueue
 from personascore.general.backend.store.teams import Teams
-from personascore.general.backend.store.uploads import UploadRepository
 from personascore.general.backend.store.users import UserRepository
 from personascore.general.backend.store.wallet import QuoteRepository, WalletRepository
+from personascore.general.backend.store.workspaces import WorkspaceRepository
 from personascore.general.backend.work.leases import Leases
 
 # An async client belongs to the event loop it is first used on, so keep one per loop.
@@ -73,7 +73,7 @@ def _client(uri: str) -> AsyncMongoClient[Doc]:
 def get_db() -> Db:
     """The application database. Call from inside a running event loop."""
     s = get_settings()
-    if s.selected_data_backend != "mongodb":
+    if s.selected_record_store_backend != "mongodb":
         return document_database(s)
     return _client(s.mongodb_uri)[s.mongodb_db]
 
@@ -108,7 +108,7 @@ class Store:
 
     def __init__(self, db: Db | None = None) -> None:
         self.db = db if db is not None else get_db()
-        # Who has signed in, and the tenants: organizations, who belongs to them, and their projects.
+        # Who has signed in, and the tenants: workspaces, who belongs to them, and their projects.
         self.agent_connections = AgentConnections(self.db)
         self.cli_sessions = CliSessions(self.db)
         self.api_keys = ApiKeys(self.db)
@@ -116,10 +116,10 @@ class Store:
         self.teams = Teams(self.db)
         self.sids = SidRepository(self.db)
         self.human_accounts = HumanAccounts(self.db)
-        self.deliveries = Deliveries(self.db)
+        self.task_deliveries = DurableTaskQueue(self.db)
         # Human sessions and worker deliveries are installation-scoped. Project records stay scoped below.
         self.users = UserRepository(self.db)
-        self.orgs = OrgRepository(self.db)
+        self.workspaces = WorkspaceRepository(self.db)
         self.memberships = MembershipRepository(self.db)
         self.projects = ProjectRepository(self.db)
         # What a project holds, each collection scoped to its project (scoped.py).
@@ -131,21 +131,21 @@ class Store:
         self.research = ResearchRepository(self.db)
         # What the model proposed and the user has yet to accept (suggestions.py).
         self.product_analyses = ProductAnalysisRepository(self.db)
-        self.persona_suggestions = PersonaSuggestionsRepository(self.db)
+        self.persona_suggestion_sets = PersonaSuggestionSetRepository(self.db)
         self.scorecard_drafts = ScorecardDraftRepository(self.db)
-        self.uploads = UploadRepository(self.db)
-        self.captures = CaptureRepository(self.db)
+        self.documents = DocumentRepository(self.db)
+        self.scoring_evidence = ScoringEvidenceRepository(self.db)
         self.scorecards = ScorecardRepository(self.db)
-        # The icon each scorecard is recognised by, one per lineage (scorecard_avatars.py).
+        # The icon each scorecard is recognised by, one per scorecard_id (scorecard_avatars.py).
         self.scorecard_avatars = ScorecardAvatarRepository(self.db)
-        self.evaluations = EvaluationRepository(self.db)
+        self.scorecard_evaluations = ScorecardEvaluationRepository(self.db)
         self.score_runs = ScoreRunRepository(self.db)
         # Improvement goals have a lifecycle independent of grading jobs.
-        self.loops = LoopRepository(self.db)
+        self.improvement_loops = ImprovementLoopRepository(self.db)
         # What a piece of content is made of, saved to optimize with again (formats.py).
-        self.formats = FormatRepository(self.db)
+        self.content_formats = ContentFormatRepository(self.db)
         # Rounds of candidates written to a format and judged with scorecards (optimizations.py).
-        self.optimizations = OptimizationRepository(self.db)
+        self.content_optimizations = ContentOptimizationRepository(self.db)
         self.candidates = CandidateRepository(self.db)
         self.jobs = JobRepository(self.db)
         self.purchases = PurchaseRepository(self.db)
@@ -186,22 +186,22 @@ class Store:
         await self.wallet.ensure_indexes()
         await self.quotes.ensure_indexes()
         await self.sids.ensure_indexes()
-        await self.orgs.ensure_indexes()
+        await self.workspaces.ensure_indexes()
         await self.memberships.ensure_indexes()
         await self.teams.ensure_indexes()
         await self.projects.ensure_indexes()
         for scoped in (
             self.personas,
             self.committees,
-            self.captures,
-            self.uploads,
+            self.scoring_evidence,
+            self.documents,
             self.scorecards,
             self.scorecard_avatars,
-            self.evaluations,
+            self.scorecard_evaluations,
             self.score_runs,
-            self.loops,
-            self.formats,
-            self.optimizations,
+            self.improvement_loops,
+            self.content_formats,
+            self.content_optimizations,
             self.candidates,
             self.jobs,
         ):
@@ -210,9 +210,9 @@ class Store:
         await self.directory.ensure_indexes()
         await self.research.ensure_indexes()
         await self.product_analyses.ensure_indexes()
-        await self.persona_suggestions.ensure_indexes()
+        await self.persona_suggestion_sets.ensure_indexes()
         await self.scorecard_drafts.ensure_indexes()
         await self.llm_calls.ensure_indexes()
         await self.events.ensure_indexes()
         await self.leases.ensure_indexes()
-        await self.deliveries.ensure_indexes()
+        await self.task_deliveries.ensure_indexes()

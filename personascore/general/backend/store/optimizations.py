@@ -1,5 +1,5 @@
 # pyright: strict
-"""Optimizations and their candidates: `store.optimizations` and `store.candidates`.
+"""Optimizations and their candidates: `store.content_optimizations` and `store.candidates`.
 
 An optimization is one request to find the best content of a format for some scorecards (personascore/optimizer,
 docs/design/content-optimization.md). It keeps everything that was fixed when it started, so its result means the
@@ -21,14 +21,14 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from personascore.general.backend.config import ModelEffort
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.evaluations import Score
-from personascore.general.backend.store.formats import FormatContent
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.formats import ContentFormatDefinition
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import CandidateOrigin, OptimizationSize
-from personascore.ontology.backend.ids import CandidateId, JobId, OptimizationId, ScorecardId, id_pattern
+from personascore.ontology.backend.ids import CandidateId, ContentOptimizationId, JobId, ScorecardRevisionId, id_pattern
 from personascore.ontology.backend.measures import Agreement, grading_agreement
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import StoredId
 
 MAX_SCORECARDS = 3
@@ -37,39 +37,39 @@ NAME_MAX = 120
 GOAL_MAX = 2000
 
 
-class PinnedCard(BaseModel):
+class PinnedScorecardRevision(BaseModel):
     """One scorecard revision an optimization is judged with, fixed when it started."""
 
     model_config = ConfigDict(extra="ignore")
 
-    card_id: ScorecardId = Field(description="The scorecard revision every candidate is graded with.")
+    scorecard_revision_id: ScorecardRevisionId = Field(description="The scorecard revision every candidate is graded with.")
     name: str = Field(description="The scorecard's name when the optimization started.")
 
 
-class QuestionNote(BaseModel):
+class OptimizationCriterionResult(BaseModel):
     """The answer to one of a scorecard's questions about one candidate, in one grading."""
 
     model_config = ConfigDict(extra="ignore")
 
     criterion_id: str = Field(description="The question's id on the scorecard.")
-    question: str = Field(description="The question, copied so the note reads on its own.")
+    criterion_title: str = Field(description="The question, copied so the note reads on its own.")
     score: int = Field(ge=0, le=100, description="The score given for it, 0 to 100.")
-    noticed: str = Field(description="What in the content the score rests on, or what was missing.")
+    evidence: str = Field(description="What in the content the score rests on, or what was missing.")
     improvement: str = Field(description="One change to the content that would raise this score.")
 
 
-class Grading(BaseModel):
+class CandidateEvaluation(BaseModel):
     """One grading of one candidate with one scorecard, in one check."""
 
     model_config = ConfigDict(extra="ignore")
 
-    card_id: ScorecardId = Field(description="The scorecard graded with.")
+    scorecard_revision_id: ScorecardRevisionId = Field(description="The scorecard graded with.")
     check: int = Field(ge=1, description="Which check of the candidate this was: 1 when written, 2 in the final check.")
-    total: Score = Field(description="The questions' scores averaged by their weights. Code computes it.")
-    questions: list[QuestionNote] = Field(description="The answer to each question.")
+    score: Score = Field(description="The questions' scores averaged by their weights. Code computes it.")
+    criterion_results: list[OptimizationCriterionResult] = Field(description="The answer to each question.")
 
 
-class OptimizationPlan(ProjectDocument):
+class ContentOptimizationPlan(ProjectDocument):
     """Pinned inputs and standings for an optimization on either execution surface."""
 
     id: Annotated[StoredId, id_pattern("opt")] = Field(description="The optimization's id, stored as MongoDB's `_id`.")
@@ -80,8 +80,8 @@ class OptimizationPlan(ProjectDocument):
     goal: Annotated[str, StringConstraints(strip_whitespace=True, max_length=GOAL_MAX)] = Field(
         default="", description="What the content should achieve, in the founder's words. Given to the model as data."
     )
-    format: FormatContent = Field(description="The format every candidate fits: this optimization's own copy.")
-    cards: list[PinnedCard] = Field(
+    format: ContentFormatDefinition = Field(description="The format every candidate fits: this optimization's own copy.")
+    cards: list[PinnedScorecardRevision] = Field(
         min_length=1, max_length=MAX_SCORECARDS, description="The scorecard revisions it is judged with."
     )
     size: OptimizationSize = Field(description="How much work was asked for.")
@@ -91,13 +91,19 @@ class OptimizationPlan(ProjectDocument):
     model: str = Field(description="The model that writes and judges, fixed at the start.")
     effort: ModelEffort = Field(description="The effort it judges with.")
     rounds_done: int = Field(default=0, ge=0, description="How many rounds have been written and judged so far.")
-    checked: bool = Field(default=False, description="Whether the final check has run, so the best is confirmed.")
-    starting_id: CandidateId | None = Field(default=None, description="The founder's own version, if they gave one.")
-    best_id: CandidateId | None = Field(default=None, description="The best candidate so far; final once `checked`.")
+    final_check_completed: bool = Field(
+        default=False, description="Whether the final check has run, so the best is confirmed."
+    )
+    baseline_candidate_id: CandidateId | None = Field(
+        default=None, description="The founder's own version, if they gave one."
+    )
+    best_candidate_id: CandidateId | None = Field(
+        default=None, description="The best candidate so far; final once the last check completes."
+    )
     best_score: Score | None = Field(
         default=None, description="That candidate's score, copied here so a list of optimizations needs no candidates."
     )
-    created_by: str = Field(description="The uid of the user who asked for it.")
+    created_by: str = Field(description="The ID of the user who asked for it.")
 
     @property
     def gradings_each(self) -> int:
@@ -105,7 +111,7 @@ class OptimizationPlan(ProjectDocument):
         return len(self.cards)
 
 
-class Optimization(OptimizationPlan):
+class ContentOptimization(ContentOptimizationPlan):
     """An optimization associated with a durable web job."""
 
     job_id: JobId = Field(description="The job that carries its progress and cost.")
@@ -115,7 +121,7 @@ class Candidate(ProjectDocument):
     """One piece of content in an optimization, with every grading it was given."""
 
     id: Annotated[StoredId, id_pattern("cand")] = Field(description="The candidate's id, stored as MongoDB's `_id`.")
-    optimization_id: OptimizationId = Field(description="The optimization it belongs to.")
+    optimization_id: ContentOptimizationId = Field(description="The optimization it belongs to.")
     round: int = Field(ge=0, description="The round it was written in, from 1; 0 for the founder's own version.")
     origin: CandidateOrigin = Field(description="Where it came from.")
     parent_ids: list[CandidateId] = Field(
@@ -123,7 +129,9 @@ class Candidate(ProjectDocument):
     )
     idea: str = Field(default="", description="In a few words, what this candidate tries. Written by the generator.")
     content: dict[str, JsonValue] = Field(description="The content, by field key; it fits the optimization's format.")
-    gradings: list[Grading] = Field(default_factory=list[Grading], description="Every grading it was given.")
+    gradings: list[CandidateEvaluation] = Field(
+        default_factory=list[CandidateEvaluation], description="Every grading it was given."
+    )
     check_scores: list[Score] = Field(
         default_factory=list[Score], description="Its score in each check that produced one, in order."
     )
@@ -135,7 +143,7 @@ class Candidate(ProjectDocument):
 class CandidatePatch(BaseModel):
     """A candidate's updated gradings and computed totals."""
 
-    gradings: list[Grading] = Field(description="All usable gradings.")
+    gradings: list[CandidateEvaluation] = Field(description="All usable gradings.")
     check_scores: list[Score] = Field(description="Totals of each complete check.")
     score: Score | None = Field(description="Mean of the checks.")
     low: Score | None = Field(description="Lowest check.")
@@ -145,13 +153,13 @@ class CandidatePatch(BaseModel):
 class Standing(BaseModel):
     """The leading candidate and progress at the end of a round or the final check."""
 
-    best_id: CandidateId | None = Field(description="Identity of the leading candidate, if any.")
+    best_candidate_id: CandidateId | None = Field(description="Identity of the leading candidate, if any.")
     best_score: Score | None = Field(description="Current score of the leading candidate.")
-    checked: bool = Field(default=False, description="Whether a finalist earned a second grading.")
+    final_check_completed: bool = Field(default=False, description="Whether a finalist earned a second grading.")
     rounds_done: int = Field(ge=0, description="Number of completed writing and judging rounds.")
 
 
-class OptimizationState(ABC):
+class ContentOptimizationState(ABC):
     """The per-run persistence interface for the optimizer."""
 
     @abstractmethod
@@ -171,21 +179,21 @@ class OptimizationState(ABC):
         """Save the latest round's standing or the final result."""
 
 
-class OptimizationRepository(ScopedRepository[Optimization]):
+class ContentOptimizationRepository(ScopedRepository[ContentOptimization]):
     """Reads and writes a project's optimizations."""
 
     def __init__(self, db: Db) -> None:
-        super().__init__(db, "optimizations", Optimization)
+        super().__init__(db, "content_optimizations", ContentOptimization)
 
-    async def for_request(self, scope: ProjectScope, request_id: str) -> Optimization | None:
+    async def for_request(self, scope: ProjectScope, request_id: str) -> ContentOptimization | None:
         """The optimization a wizard's request already started, if any, so a repeated start makes no second one."""
         found = await self._find(scope, {"request_id": request_id})
         return found[0] if found else None
 
-    async def count_since(self, scope: OrgScope, since: datetime) -> int:
-        """How many optimizations the whole organization has started since `since`, for the daily cap.
+    async def count_since(self, scope: WorkspaceScope, since: datetime) -> int:
+        """How many optimizations the whole workspace has started since `since`, for the daily cap.
 
-        The one read here that spans projects: the cap is the organization's, and the count reveals nothing of
+        The one read here that spans projects: the cap is the workspace's, and the count reveals nothing of
         any project's contents.
         """
         return await self._coll.count_documents({**scope.filter(), "created_at": {"$gte": since}})
@@ -200,7 +208,7 @@ class CandidateRepository(ScopedRepository[Candidate]):
     async def ensure_indexes(self) -> None:
         """One optimization's candidates are always read together."""
         await super().ensure_indexes()
-        await self._coll.create_index([("org_id", 1), ("project_id", 1), ("optimization_id", 1)])
+        await self._coll.create_index([("workspace_id", 1), ("project_id", 1), ("optimization_id", 1)])
 
     async def agreements(self, scope: ProjectScope, ids: list[str]) -> dict[str, Agreement | None]:
         """Read only the winning candidates' checks for the list."""
@@ -224,10 +232,12 @@ class CandidateRepository(ScopedRepository[Candidate]):
         return next(iter([int(row["n"]) async for row in rows]), 0)
 
 
-class MongoOptimizationState(OptimizationState):
+class RepositoryOptimizationState(ContentOptimizationState):
     """Keep every answered grading durable for the hosted job and its wallet settlement."""
 
-    def __init__(self, plan: Optimization, optimizations: OptimizationRepository, candidates: CandidateRepository) -> None:
+    def __init__(
+        self, plan: ContentOptimization, optimizations: ContentOptimizationRepository, candidates: CandidateRepository
+    ) -> None:
         self._plan = plan
         self._optimizations = optimizations
         self._candidates = candidates

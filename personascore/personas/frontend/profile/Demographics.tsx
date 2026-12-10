@@ -6,7 +6,7 @@ import type {
   DemographicMetric,
   DemographicObservation,
   DemographicStatistic,
-  ResearchOut,
+  ResearchReportOut,
 } from "@/general/frontend/backend_api/types";
 import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
@@ -265,7 +265,7 @@ function Values({ observation }: { observation: DemographicObservation }) {
   );
 }
 
-export function Demographics({ research, level }: { research: ResearchOut; level: 2 | 3 }) {
+export function Demographics({ research, level }: { research: ResearchReportOut; level: 2 | 3 }) {
   const observations = research.demographics ?? [];
   const sourcesOf = sourceNumbering(research);
   // An exhaustive metric list makes unavailable measurements explicit rather than silently hiding them.
@@ -336,7 +336,7 @@ export function Demographics({ research, level }: { research: ResearchOut; level
   );
 }
 
-export function DemographicSummary({ research }: { research: ResearchOut }) {
+export function DemographicSummary({ research }: { research: ResearchReportOut }) {
   // The overview links to the complete Research section after the first two available measures.
   const selected = (research.demographics ?? []).slice(0, 2);
   if (!selected.length)

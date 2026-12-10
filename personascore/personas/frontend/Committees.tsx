@@ -17,7 +17,7 @@ import { RefreshNotice, Empty, ErrorState, Loading } from "@/general/frontend/ui
 import { Text } from "@/general/frontend/ui/layout/Text";
 import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
-import { WEIGHTS } from "./format";
+import { AUTHORING_WEIGHTS } from "./format";
 import { afterCommitteeSaved, personasHref } from "./links";
 import { PersonaFinder, type MissingPersona } from "./PersonaFinder";
 import { referenceId, seatFor, usePersonaOptions, type PersonaOption } from "./PersonaOptions";
@@ -25,7 +25,7 @@ import { referenceId, seatFor, usePersonaOptions, type PersonaOption } from "./P
 // The same limits the API has (store/committees.py), so a long paste is stopped here.
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 500;
-const WEIGHT_OPTIONS: Option[] = WEIGHTS.map((label, weight) => ({ id: weight, label }));
+const AUTHORING_WEIGHT_OPTIONS: Option[] = AUTHORING_WEIGHTS.map((label, weight) => ({ id: weight, label }));
 
 /** A committee's editor, or the form for a new one: who is on it, and how much each counts in the group. */
 export function CommitteeScreen() {
@@ -97,7 +97,11 @@ function CommitteeEditor({
   const [name, setName] = useState(committee?.name ?? "");
   const [description, setDescription] = useState(committee?.description ?? "");
   const [members, setMembers] = useState(
-    () => committee?.members.map((m) => ({ id: referenceId(m.persona_ref, m.persona_id), weight: m.weight })) ?? [],
+    () =>
+      committee?.members.map((m) => ({
+        id: referenceId(m.persona_ref, m.persona_id),
+        authoring_weight: m.authoring_weight,
+      })) ?? [],
   );
   const [removing, setRemoving] = useState(false);
   // A withdrawn member stays among the chosen so it can be removed and replaced.
@@ -115,16 +119,18 @@ function CommitteeEditor({
     })
     .filter((m) => !options.some((p) => p.value === m.value));
   // Changing membership keeps the existing weights and seeds only newly chosen members.
-  const byId = new Map<string, { label: string; weight: number }>([
-    ...missing.map((m) => [m.value, { label: m.label, weight: 2 }] as const),
+  const byId = new Map<string, { label: string; default_committee_weight: number }>([
+    ...missing.map((m) => [m.value, { label: m.label, default_committee_weight: 2 }] as const),
     ...options.map((p) => [p.value, p] as const),
   ]);
   const choose = (ids: string[]) => {
-    const seated = new Map(members.map((m) => [m.id, m.weight]));
-    setMembers(ids.map((id) => ({ id, weight: seated.get(id) ?? byId.get(id)?.weight ?? 2 })));
+    const seated = new Map(members.map((m) => [m.id, m.authoring_weight]));
+    setMembers(
+      ids.map((id) => ({ id, authoring_weight: seated.get(id) ?? byId.get(id)?.default_committee_weight ?? 2 })),
+    );
   };
-  const weigh = (id: string, weight: number) =>
-    setMembers((all) => all.map((m) => (m.id === id ? { ...m, weight } : m)));
+  const setAuthoringWeight = (id: string, authoring_weight: number) =>
+    setMembers((all) => all.map((m) => (m.id === id ? { ...m, authoring_weight } : m)));
 
   // The form sends only references and seat weights, never the displayed persona data.
   const save = useMutation({
@@ -132,7 +138,7 @@ function CommitteeEditor({
       const body = {
         name: name.trim(),
         description: description.trim(),
-        members: members.map((m) => seatFor(m.id, m.weight)),
+        members: members.map((m) => seatFor(m.id, m.authoring_weight)),
       };
       return committee ? api.updateCommittee(projectId, committee.id, body) : api.createCommittee(projectId, body);
     },
@@ -194,7 +200,7 @@ function CommitteeEditor({
             <PersonaFinder
               projectId={projectId}
               label="Members"
-              description="Each member's weight is how much their score counts in this committee."
+              description="Authoring weight sets the priority of each member’s needs when drafting a scorecard."
               selection="multiple"
               personas={members.map((m) => m.id)}
               onChange={(choice) => choose(choice.personas)}
@@ -206,11 +212,11 @@ function CommitteeEditor({
               // A member's weight sits beside its name, so who is seated and at what weight read as one list.
               renderChosenControl={(id) => (
                 <Select
-                  label={`Weight of ${byId.get(id)?.label ?? id}`}
+                  label={`Authoring weight of ${byId.get(id)?.label ?? id}`}
                   labelHidden
-                  options={WEIGHT_OPTIONS}
-                  value={members.find((m) => m.id === id)?.weight ?? 2}
-                  onChange={(key) => weigh(id, Number(key))}
+                  options={AUTHORING_WEIGHT_OPTIONS}
+                  value={members.find((m) => m.id === id)?.authoring_weight ?? 2}
+                  onChange={(key) => setAuthoringWeight(id, Number(key))}
                 />
               )}
               empty={

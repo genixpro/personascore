@@ -2,7 +2,7 @@
 """Reading a product's website to propose how the project should describe the product.
 
 One model request opens the site with the provider's own page and search tools (nothing of ours opens it) and
-proposes a brief, a category and the alternatives a buyer would compare. The proposal is stored for the user to
+proposes a description, a category and the alternatives a buyer would compare. The proposal is stored for the user to
 accept or edit (store/suggestions.py); it never changes the project by itself. The model answers in labelled
 lines that code reads, trims and bounds, and a reading that could not open the site fails rather than describing a
 product from its address.
@@ -33,8 +33,8 @@ from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, JobRefusedError, run_job, start_job
 from personascore.ontology.backend.enums import JobKind
 from personascore.ontology.backend.ids import new_id
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
-from personascore.workspace.backend.schemas import ALTERNATIVE_MAX, BRIEF_MAX, CATEGORY_MAX, MOST_ALTERNATIVES
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
+from personascore.workspace.backend.schemas import ALTERNATIVE_MAX, CATEGORY_MAX, MOST_ALTERNATIVES, PRODUCT_DESCRIPTION_MAX
 
 TASK = "workspace.product_analysis"
 REQUEST_LIMIT = 4
@@ -68,7 +68,7 @@ class ProductReading(BaseModel):
     """What the model says the website shows, as read from its answer."""
 
     could_read: bool = Field(description="Whether the website could be opened and read.")
-    brief: str = Field(default="", description="What the product is, who it is for and what it does for them.")
+    description: str = Field(default="", description="What the product is, who it is for and what it does for them.")
     category: str = Field(default="", description="The kind of product in a few words.")
     alternatives: list[str] = Field(default_factory=list[str], description="Named products a buyer would compare it with.")
 
@@ -81,7 +81,7 @@ def read_answer(text: str) -> ProductReading:
             said.setdefault(match[1].upper(), match[2])
     return ProductReading(
         could_read=said.get("READ", "").lower().startswith("yes"),
-        brief=said.get("BRIEF", ""),
+        description=said.get("BRIEF", ""),
         category=said.get("CATEGORY", ""),
         alternatives=re.split(r"[,;]", said.get("ALTERNATIVES", "")),
     )
@@ -95,9 +95,9 @@ agent: Agent[CallInfo, str] = Agent(
 )
 
 
-def prompt_for(url: str, brief: str) -> str:
+def prompt_for(url: str, description: str) -> str:
     """The website to read and what the user has already said about the product, as data."""
-    return "What to read:\n" + json.dumps({"website": url, "what_the_user_said": brief or "nothing yet"}, indent=1)
+    return "What to read:\n" + json.dumps({"website": url, "what_the_user_said": description or "nothing yet"}, indent=1)
 
 
 def _cut(text: str, most: int) -> str:
@@ -110,8 +110,8 @@ def checked(reading: ProductReading) -> ProductReading | None:
 
     Alternatives are listed once each (whatever their capitals) and only the first few kept.
     """
-    brief = _cut(reading.brief, BRIEF_MAX)
-    if not reading.could_read or not brief:
+    description = _cut(reading.description, PRODUCT_DESCRIPTION_MAX)
+    if not reading.could_read or not description:
         return None
     names: dict[str, str] = {}
     for name in reading.alternatives:
@@ -119,14 +119,14 @@ def checked(reading: ProductReading) -> ProductReading | None:
             names.setdefault(kept.casefold(), kept)
     alternatives = list(names.values())[:MOST_ALTERNATIVES]
     category = _cut(reading.category, CATEGORY_MAX)
-    return ProductReading(could_read=True, brief=brief, category=category, alternatives=alternatives)
+    return ProductReading(could_read=True, description=description, category=category, alternatives=alternatives)
 
 
-async def start_analysis(store: Store, settings: Settings, project: Project, uid: str, url: str | None) -> Job:
+async def start_analysis(store: Store, settings: Settings, project: Project, user_id: str, url: str | None) -> Job:
     """Record a reading of `url` (or of the project's own website) and queue its job.
 
     Raises JobRefusedError when there is no public address to read, one is already being read, or the
-    organization has used the day's readings.
+    workspace has used the day's readings.
     """
     address = public_page(url or project.product.url)
     if address is None:
@@ -136,23 +136,23 @@ async def start_analysis(store: Store, settings: Settings, project: Project, uid
         project.scope,
         JobKind.product_analysis,
         project.id,
-        uid,
+        user_id,
         task=TASK,
         # Reading the site, then checking what came back.
         total=2,
-        daily_cap=settings.max_suggestion_runs_per_day,
+        daily_cap=settings.max_product_analyses_per_day,
         given={"url": address},
     )
 
 
-async def read_product(llm: LlmRun, settings: Settings, url: str, brief: str) -> ProductReading | None:
+async def read_product(llm: LlmRun, settings: Settings, url: str, description: str) -> ProductReading | None:
     """Read a public product page with the provider and validate its proposed brief."""
     address = public_page(url)
     if address is None:
         raise ValueError(NO_ADDRESS)
     answer = await llm.run(
         agent,
-        prompt_for(address, brief),
+        prompt_for(address, description),
         purpose="product_analysis",
         model=settings.model_analysis,
         call=CallSettings(max_tokens=4000, effort="low"),
@@ -167,24 +167,24 @@ async def execute_analysis(
     """Do a queued reading of `url` and store the proposal."""
 
     async def work(job: Job, progress: JobProgress) -> None:
-        project = await store.projects.get(OrgScope(org_id=scope.org_id), scope.project_id)
+        project = await store.projects.get(WorkspaceScope(workspace_id=scope.workspace_id), scope.project_id)
         if project is None:
             await progress.fail(PROJECT_GONE)
             return
         await progress.start("Reading the website")
-        reading = await read_product(llm, settings, url, project.product.brief)
+        reading = await read_product(llm, settings, url, project.product.description)
         await progress.set(done=1, stage="Checking what it says")
         if reading is None:
             await progress.fail(UNREADABLE)
             return
         analysis = ProductAnalysis(
             id=new_id("pan"),
-            org_id=scope.org_id,
+            workspace_id=scope.workspace_id,
             project_id=scope.project_id,
             job_id=job.id,
             model=settings.model_analysis,
             url=url,
-            brief=reading.brief,
+            description=reading.description,
             category=reading.category,
             alternatives=reading.alternatives,
             created_by=job.created_by,
@@ -197,16 +197,16 @@ async def execute_analysis(
 
 
 @task(TASK)
-async def analysis_task(org_id: str, project_id: str, job_id: str, url: str) -> None:
+async def analysis_task(workspace_id: str, project_id: str, job_id: str, url: str) -> None:
     """The queued task: run `execute_analysis` with the real model, under a lease on the job."""
     store, settings = Store(), get_settings()
     async with store.leases.hold(f"product_analysis:{job_id}") as held:
         # Someone else is already working on this job: a duplicate delivery.
         if held is None:
             return
-        llm = LlmRun(store, org_id=org_id, project_id=project_id, job_id=job_id)
+        llm = LlmRun(store, workspace_id=workspace_id, project_id=project_id, job_id=job_id)
         try:
-            scope = ProjectScope(org_id=org_id, project_id=project_id)
+            scope = ProjectScope(workspace_id=workspace_id, project_id=project_id)
             await execute_analysis(store, llm, settings, scope, job_id, url=url)
         finally:
             await llm.aclose()

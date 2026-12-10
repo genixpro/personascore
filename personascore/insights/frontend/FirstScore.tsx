@@ -18,7 +18,7 @@ import type { Overview, StepId } from "./overview";
 
 /** Each step in a founder's words: what to do, and what it gives them. */
 const WORDS: Record<StepId, { title: string; detail: string }> = {
-  // The first two build the panel; the last two turn it into a grade.
+  // The first two establish who the scorecard serves.
   persona: {
     title: "Add a persona",
     detail: "Describe someone your product is for: their role, where they work and what they care about.",
@@ -34,7 +34,7 @@ const WORDS: Record<StepId, { title: string; detail: string }> = {
   },
   score: {
     title: "Score a page",
-    detail: "Your panel reads the page a visitor lands on and grades it, with what to improve.",
+    detail: "The Judge grades the page against your scorecard and explains what to improve.",
   },
 };
 
@@ -42,12 +42,12 @@ export function FirstScore({
   project,
   overview,
   personas,
-  cards,
+  scorecards,
 }: {
   project: string;
   overview: Overview;
   personas: PersonaOut[];
-  cards: CardListing[];
+  scorecards: CardListing[];
 }) {
   // The count is of the project's own records, so it moves when a teammate or an agent does a step elsewhere.
   const done = overview.steps.filter((step) => step.done).length;
@@ -69,7 +69,7 @@ export function FirstScore({
           label: "Score a page",
           href: firstScoreHref(
             project,
-            cards.filter((card) => !card.archived),
+            scorecards.filter((card) => !card.archived),
           ),
         },
   };

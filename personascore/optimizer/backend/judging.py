@@ -26,9 +26,9 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior
 from personascore.general.backend.config import ModelEffort
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
-from personascore.general.backend.store.formats import FormatContent
-from personascore.general.backend.store.optimizations import Grading, QuestionNote
-from personascore.general.backend.store.scorecards import Scorecard
+from personascore.general.backend.store.formats import ContentFormatDefinition
+from personascore.general.backend.store.optimizations import CandidateEvaluation, OptimizationCriterionResult
+from personascore.general.backend.store.scorecards import ScorecardRevision
 from personascore.optimizer.backend.content import Content, labelled
 from personascore.optimizer.backend.scoring import total_of
 from personascore.scorecards.backend.grading import prompt_for as rubric_of
@@ -59,7 +59,7 @@ class Answer(BaseModel):
     criterion: str = Field(description="The question's id, exactly as given on the scorecard.")
     # A whole number: Gemini can write a decimal's digits until the answer runs out of tokens, and code takes the means.
     score: Annotated[int, Field(ge=0, le=100)] = Field(description="Best-fit whole-number score from 0 to 100.")
-    noticed: str = Field(min_length=1, description="What in the content the score rests on, or what is missing.")
+    evidence: str = Field(min_length=1, description="What in the content the score rests on, or what is missing.")
     improvement: str = Field(min_length=1, description="One change to the content that would raise this score.")
 
 
@@ -83,12 +83,12 @@ class VerdictRejectedError(ValueError):
 class Subject:
     """What is being judged, the same for every scorecard: the format, what it is for, and one candidate's content."""
 
-    format: FormatContent
+    format: ContentFormatDefinition
     goal: str
     content: Content
 
 
-def check_verdict(card: Scorecard, verdict: Verdict) -> None:
+def check_verdict(card: ScorecardRevision, verdict: Verdict) -> None:
     """Raise VerdictRejectedError unless the verdict answers each of the card's questions exactly once."""
     wanted = sorted(c.id for c in card.criteria)
     got = sorted(a.criterion for a in verdict.answers)
@@ -96,7 +96,7 @@ def check_verdict(card: Scorecard, verdict: Verdict) -> None:
         raise VerdictRejectedError(f"expected one answer for each of {wanted}, got {got}")
 
 
-def prompt_for(subject: Subject, card: Scorecard) -> str:
+def prompt_for(subject: Subject, card: ScorecardRevision) -> str:
     """What the judge is told: the scorecard as a page's grader is given it, what the content is, and the content.
 
     The product's own brief is left out, as it is when a page is graded: a reader arrives knowing only what the
@@ -120,12 +120,12 @@ def prompt_for(subject: Subject, card: Scorecard) -> str:
 async def judge(
     llm: LlmRun,
     subject: Subject,
-    card: Scorecard,
+    card: ScorecardRevision,
     *,
     check: int,
     model: str,
     effort: ModelEffort,
-) -> Grading | None:
+) -> CandidateEvaluation | None:
     """One grading of the content with the card, or None when no usable answer came back.
 
     An outage (ModelUnavailable) propagates: re-asking a model that is down only delays saying so.
@@ -147,17 +147,17 @@ async def judge(
             log.warning("verdict on %s rejected: %s", card.id, e)
             continue
         answers = {a.criterion: a for a in result.output.answers}
-        return Grading(
-            card_id=card.id,
+        return CandidateEvaluation(
+            scorecard_revision_id=card.id,
             check=check,
-            total=total_of(card, {cid: a.score for cid, a in answers.items()}),
+            score=total_of(card, {cid: a.score for cid, a in answers.items()}),
             # In the card's own order, whatever order the model answered in.
-            questions=[
-                QuestionNote(
+            criterion_results=[
+                OptimizationCriterionResult(
                     criterion_id=c.id,
-                    question=c.question,
+                    criterion_title=c.title,
                     score=answers[c.id].score,
-                    noticed=answers[c.id].noticed,
+                    evidence=answers[c.id].evidence,
                     improvement=answers[c.id].improvement,
                 )
                 for c in card.criteria

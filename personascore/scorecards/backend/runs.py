@@ -22,14 +22,14 @@ from personascore.general.backend.config import STANDARD_MODELS, STANDARD_PANEL,
 from personascore.general.backend.llm.errors import BatchPendingError, ModelUnavailable
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import FileStore, Store, get_files
-from personascore.general.backend.store.captures import Capture
-from personascore.general.backend.store.evaluations import CriterionResult, Evaluation
+from personascore.general.backend.store.evaluations import CriterionResult, ScorecardEvaluation
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import reference
 from personascore.general.backend.store.score_runs import NativeSource, RunCard, RunPatch, ScoreRun
 from personascore.general.backend.store.score_selection import ScoreSelectionError, select_scorecards
-from personascore.general.backend.store.scorecards import Scorecard
+from personascore.general.backend.store.scorecards import ScorecardRevision
+from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 from personascore.general.backend.store.wallet import Tier
 from personascore.general.backend.web.guard import UrlRefusedError, check_url
 from personascore.general.backend.work import enqueue, sweeper, task
@@ -41,6 +41,7 @@ from personascore.ontology.backend.sids import SidKind
 from personascore.ontology.backend.stored import now
 from personascore.scorecards.backend.grading import GradingFailedError, grade
 from personascore.sites.backend.capture import Capturer, take_capture
+from personascore.sites.backend.document_intake import evidence_id_for_document
 from personascore.sites.backend.remote import RemoteCapturer
 
 if TYPE_CHECKING:
@@ -74,17 +75,17 @@ async def start_run(
     store: Store,
     settings: Settings,
     project: Project,
-    uid: str,
+    user_id: str,
     url: str | None,
     *,
     document_id: str | None = None,
     tier: Tier = "standard",
     judge_id: str | None = None,
     quote_id: str | None = None,
-    scorecard_ids: list[str],
-    capture: Capture | None = None,
+    scorecard_revision_ids: list[str],
+    capture: ScoringEvidence | None = None,
     viewport: Viewport | None = None,
-    subject: str | None = None,
+    comparison_label: str | None = None,
 ) -> tuple[ScoreRun, Job]:
     """Keep preparation alive until the new run owns its immutable evidence."""
     if document_id is None:
@@ -92,15 +93,15 @@ async def start_run(
             store,
             settings,
             project,
-            uid,
+            user_id,
             url,
             tier=tier,
             judge_id=judge_id,
             quote_id=quote_id,
-            scorecard_ids=scorecard_ids,
+            scorecard_revision_ids=scorecard_revision_ids,
             capture=capture,
             viewport=viewport,
-            subject=subject,
+            comparison_label=comparison_label,
         )
     async with store.leases.hold(f"document:{document_id}") as held:
         if held is None:
@@ -108,22 +109,28 @@ async def start_run(
         if url or capture:
             raise RunRefusedError("Choose either a document or a web page.")
         # Only a released native capture may satisfy the submitted document ID.
-        prepared = await store.captures.get(project.scope, document_id)
-        if prepared is None or prepared.original_path is None:
+        row = await store.documents.get(project.scope, document_id)
+        prepared = (
+            await store.scoring_evidence.get(project.scope, evidence_id_for_document(document_id))
+            if row and row.state == "ready"
+            else None
+        )
+        if row is None or prepared is None or prepared.document_id != document_id:
             raise RunRefusedError("Prepare the document in this project before scoring it.")
         return await _start_run(
             store,
             settings,
             project,
-            uid,
+            user_id,
             url,
             capture=prepared,
+            document=NativeSource(kind="document", document_id=document_id, filename=row.filename),
             viewport=viewport,
-            subject=subject,
+            comparison_label=comparison_label,
             tier=tier,
             judge_id=judge_id,
             quote_id=quote_id,
-            scorecard_ids=scorecard_ids,
+            scorecard_revision_ids=scorecard_revision_ids,
         )
 
 
@@ -131,40 +138,41 @@ async def _start_run(
     store: Store,
     settings: Settings,
     project: Project,
-    uid: str,
+    user_id: str,
     url: str | None,
     *,
     tier: Tier = "standard",
     judge_id: str | None = None,
     quote_id: str | None = None,
-    scorecard_ids: list[str],
-    capture: Capture | None = None,
+    scorecard_revision_ids: list[str],
+    capture: ScoringEvidence | None = None,
+    document: NativeSource | None = None,
     viewport: Viewport | None = None,
-    subject: str | None = None,
+    comparison_label: str | None = None,
 ) -> tuple[ScoreRun, Job]:
-    """Validate and pin the selected revisions, reserve the quote, then enqueue one capture job."""
+    """Validate and pin the selected revisions, reserve the quote, then enqueue a scoring job."""
     scope = project.scope
-    page = capture.url if capture is not None else url or project.product.url
-    if not page:
+    page = None if document else (capture.url if capture is not None else url or project.product.url)
+    if page is None and document is None:
         raise RunRefusedError("Give the address of the page to score.")
     # Local CLI evidence is already captured. Only a new browser fetch needs URL validation here.
     if capture is not None:
         if capture.scope != scope or capture.outcome != CaptureOutcome.ok:
             raise RunRefusedError("Choose a completed capture from this project.")
-    else:
+    elif page is not None:
         try:
             check_url(page)
         except UrlRefusedError as e:
             raise RunRefusedError(str(e)) from e
     try:
-        cards = await select_scorecards(store, scope, scorecard_ids)
+        cards = await select_scorecards(store, scope, scorecard_revision_ids)
     except ScoreSelectionError as e:
         raise RunRefusedError(str(e)) from e
     # A run left unfinished by a restart must not block the project for ever.
     await expire_lost_jobs(store, scope)
     if await store.jobs.count_active(scope, JobKind.score_run):
         raise RunRefusedError("A scoring run is already under way for this project.")
-    if await store.score_runs.count_since(scope.org, now() - timedelta(hours=24)) >= settings.max_score_runs_per_day:
+    if await store.score_runs.count_since(scope.workspace, now() - timedelta(hours=24)) >= settings.max_score_runs_per_day:
         raise RunRefusedError(
             f"This workspace has started {settings.max_score_runs_per_day} scoring runs in the last 24 hours, "
             "the most it can. Try again later."
@@ -175,25 +183,26 @@ async def _start_run(
         settings,
         scope,
         "score",
-        capture.id if capture and capture.original_path else page,
+        document.document_id if document else (page or ""),
         tier=tier,
         judge_id=judge_id,
         quote_id=quote_id,
-        scorecard_ids=[card.id for card in cards],
+        scorecard_revision_ids=[card.id for card in cards],
     )
-    # The quote id doubles as the job id (billing/usage.py), so the hold and the job settle together.
-    job_id = quote.id
+    job_id = quote.job_id
     job = Job(
         id=job_id,
-        org_id=scope.org_id,
+        quote_id=quote.id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         kind=JobKind.score_run,
-        subject_id=run_id,
+        target_id=run_id,
         # One capture serves all selected scorecards.
         total=1 + len(cards),
         # Only a large Standard run waits for the cheaper provider batches; a smaller one is graded on demand.
         batch_deadline=now() + timedelta(days=7)
         if settings.deployment_preset not in ("local", "self-hosted")
+        and tier == "standard"
         and len(cards) >= settings.grading_batch_min_cards
         and (
             all(entry.model in STANDARD_MODELS for entry in quote.judge.models)
@@ -201,18 +210,18 @@ async def _start_run(
             else quote.model == STANDARD_PANEL
         )
         else None,
-        created_by=uid,
+        created_by=user_id,
     )
     run = ScoreRun(
         id=run_id,
-        org_id=scope.org_id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         job_id=job_id,
         url=page,
-        capture_id=capture.id if capture else None,
-        viewport=viewport or (Viewport(capture.viewport) if capture else Viewport.desktop),
-        subject=subject,
-        document=NativeSource(document_id=capture.id, filename=capture.url) if capture and capture.original_path else None,
+        evidence_id=capture.id if capture else None,
+        viewport=None if document else (viewport or (capture.viewport if capture else Viewport.desktop)),
+        comparison_label=comparison_label,
+        document=document,
         has_cover=bool(capture and capture.cover_path),
         tier=tier,
         model=quote.model,
@@ -225,14 +234,19 @@ async def _start_run(
         price_version=quote.price_version,
         grading_criteria_per_call=quote.judge.criteria_per_call if quote.judge else settings.grading_criteria_per_call,
         passing_score=50 if all(card.calibration is not None for card in cards) else 60,
-        scorecard_ids=[card.id for card in cards],
-        cards=[RunCard(card_id=card.id, lineage=card.lineage, name=card.name, version=card.version) for card in cards],
-        created_by=uid,
+        scorecard_revision_ids=[card.id for card in cards],
+        cards=[
+            RunCard(
+                scorecard_revision_id=card.id, scorecard_id=card.scorecard_id, name=card.name, version=card.revision_number
+            )
+            for card in cards
+        ],
+        created_by=user_id,
     )
     await store.jobs.insert(scope, job)
     await store.score_runs.insert(scope, run)
-    await store.events.append(scope.project_id, ["scores", "jobs"])
-    payload = {"org_id": scope.org_id, "project_id": scope.project_id, "run_id": run_id}
+    await store.events.append(scope.project_id, ["score_runs", "jobs"])
+    payload = {"workspace_id": scope.workspace_id, "project_id": scope.project_id, "run_id": run_id}
     await enqueue(TASK, payload, dedupe=run_id)
     return run, job
 
@@ -251,7 +265,7 @@ async def execute_run(bench: Workbench, scope: ProjectScope, run_id: str) -> Non
         return
     # Older persona-based jobs cannot resume as card-based jobs.
     progress = JobProgress(store, job, bench.llm)
-    if not run.scorecard_ids:
+    if not run.scorecard_revision_ids:
         await progress.fail("Start a new run with saved scorecards.")
         return
     try:
@@ -279,17 +293,20 @@ async def _execute(bench: Workbench, scope: ProjectScope, run: ScoreRun, progres
     store, files = bench.store, bench.files
     if bench.batch and not await bench.batch.ready():
         return
-    if not run.capture_id:
+    if not run.evidence_id:
         await progress.start("Capturing the page")
-    capture = await store.captures.get(scope, run.capture_id) if run.capture_id else None
+    capture = await store.scoring_evidence.get(scope, run.evidence_id) if run.evidence_id else None
     # Replaying a job must grade its original PDF, including when the CLI supplied the evidence.
-    if run.capture_id and capture is None:
+    if run.evidence_id and capture is None:
         await progress.fail("The capture pinned to this run was removed.")
         return
     if capture is None:
-        capture = await take_capture(store, files, scope, bench.capturer, url=run.url, viewport=Viewport(run.viewport))
+        if run.url is None or run.viewport is None:
+            await progress.fail("The scoring evidence is unavailable.")
+            return
+        capture = await take_capture(store, files, scope, bench.capturer, url=run.url, viewport=run.viewport)
         await store.score_runs.update(
-            scope, run.id, RunPatch(capture_id=capture.id, has_cover=capture.cover_path is not None)
+            scope, run.id, RunPatch(evidence_id=capture.id, has_cover=capture.cover_path is not None)
         )
     # Retain the original capture for every stage, including after a worker restart.
     if capture.outcome != CaptureOutcome.ok or capture.pdf_path is None:
@@ -300,7 +317,7 @@ async def _execute(bench: Workbench, scope: ProjectScope, run: ScoreRun, progres
 
 
 async def _grade_cards(
-    bench: Workbench, scope: ProjectScope, run: ScoreRun, progress: JobProgress, capture: Capture, *, pdf_path: str
+    bench: Workbench, scope: ProjectScope, run: ScoreRun, progress: JobProgress, capture: ScoringEvidence, *, pdf_path: str
 ) -> None:
     """Replay completed rows, collect outstanding rows across the panel, and persist each finished card."""
     store, files = bench.store, bench.files
@@ -308,7 +325,10 @@ async def _grade_cards(
     pdf = await files.get_bytes(pdf_path)
     if bench.batch:
         await bench.batch.bind(bench.llm, pdf)
-    saved = {evaluation.card_id: evaluation for evaluation in await store.evaluations.for_run(scope, run.id)}
+    saved = {
+        evaluation.scorecard_revision_id: evaluation
+        for evaluation in await store.scorecard_evaluations.for_run(scope, run.id)
+    }
     summaries = list(run.cards)
 
     # Completed card summaries survive restarts, including a card that permanently failed.
@@ -318,8 +338,8 @@ async def _grade_cards(
     await progress.set(done=completed())
     for index, summary in enumerate(summaries):
         await progress.set(stage=f"Scoring with {summary.name}")
-        card = await store.scorecards.get(scope, summary.card_id)
-        evaluation = saved.get(summary.card_id)
+        card = await store.scorecards.get(scope, summary.scorecard_revision_id)
+        evaluation = saved.get(summary.scorecard_revision_id)
         # The same slot ID replays independently even when another card finishes first.
         if evaluation is None and card is not None:
             try:
@@ -331,12 +351,12 @@ async def _grade_cards(
             summaries[index] = summary.model_copy(update={"error": CARD_GONE})
         else:
             summaries[index] = RunCard(
-                card_id=summary.card_id,
-                lineage=summary.lineage,
+                scorecard_revision_id=summary.scorecard_revision_id,
+                scorecard_id=summary.scorecard_id,
                 name=summary.name,
                 version=summary.version,
                 evaluation_id=evaluation.id,
-                score=evaluation.total,
+                score=evaluation.score,
                 low=evaluation.low,
                 high=evaluation.high,
                 error=evaluation.error,
@@ -359,11 +379,11 @@ async def _evaluate(
     bench: Workbench,
     scope: ProjectScope,
     run: ScoreRun,
-    card: Scorecard,
+    card: ScorecardRevision,
     *,
-    capture: Capture,
+    capture: ScoringEvidence,
     pdf: bytes,
-) -> Evaluation:
+) -> ScorecardEvaluation:
     """Grade one pinned card against the shared capture and record success or failure."""
     store, settings = bench.store, bench.settings
     settings = settings.model_copy(update={"grading_criteria_per_call": run.grading_criteria_per_call or len(card.criteria)})
@@ -378,35 +398,35 @@ async def _evaluate(
     try:
         card_ref = await reference(store, scope, SidKind.scorecard, card.id)
         criteria, totals = await grade(
-            bench.llm, settings, card, pdf=pdf, pages=capture.frames, reference=card_ref, judge=run.judge
+            bench.llm, settings, card, pdf=pdf, pages=capture.page_count, reference=card_ref, judge=run.judge
         )
     except GradingFailedError as exc:
         error = str(exc)
     except ModelUnavailable:
         error = OUTAGE
     # One deterministic id per card and run makes insertion safe on a repeated delivery.
-    evaluation = Evaluation(
+    evaluation = ScorecardEvaluation(
         id=f"eval_{uuid5(NAMESPACE_URL, f'{run.id}/{card.id}').hex}",
-        org_id=scope.org_id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         run_id=run.id,
-        card_id=card.id,
-        capture_id=capture.id,
-        viewport=Viewport(capture.viewport),
+        scorecard_revision_id=card.id,
+        evidence_id=capture.id,
+        viewport=capture.viewport,
         model=settings.model_analysis,
-        repeat_totals=totals,
-        total=round(sum(totals) / len(totals), 1) if totals else None,
-        criteria=criteria,
+        sample_scores=totals,
+        score=round(sum(totals) / len(totals), 1) if totals else None,
+        criterion_results=criteria,
         error=error,
     )
-    return await store.evaluations.insert_once(scope, evaluation)
+    return await store.scorecard_evaluations.insert_once(scope, evaluation)
 
 
 @task(TASK)
-async def score_run_task(org_id: str, project_id: str, run_id: str) -> None:
+async def score_run_task(workspace_id: str, project_id: str, run_id: str) -> None:
     """The queued task: run `execute_run` with the real file store, model and browser, under a lease on the run."""
     store, settings = Store(), get_settings()
-    scope = ProjectScope(org_id=org_id, project_id=project_id)
+    scope = ProjectScope(workspace_id=workspace_id, project_id=project_id)
     run = await store.score_runs.get(scope, run_id)
     if run is None:
         return
@@ -414,7 +434,7 @@ async def score_run_task(org_id: str, project_id: str, run_id: str) -> None:
         # Someone else is already working on this run: a duplicate delivery.
         if held is None:
             return
-        llm = LlmRun(store, org_id=org_id, project_id=project_id, job_id=run.job_id)
+        llm = LlmRun(store, workspace_id=workspace_id, project_id=project_id, job_id=run.job_id)
         batch = None
         try:
             # A cloud worker has credentials and private network access. Only the isolated service opens pages.
@@ -422,7 +442,7 @@ async def score_run_task(org_id: str, project_id: str, run_id: str) -> None:
                 capturer = RemoteCapturer(settings.capture_origin)
             elif settings.capture_private_origin:
                 capturer = RemoteCapturer(settings.capture_private_origin, shared_secret=settings.capture_shared_secret)
-            elif settings.env == "cloud" or settings.deployment_preset == "self-hosted":
+            elif settings.runtime_environment == "cloud" or settings.deployment_preset == "self-hosted":
                 raise RuntimeError("Cloud workers require an isolated capture service.")
             else:
                 from personascore.sites.backend.browser import BrowserCapturer  # noqa: PLC0415  # Local capture only.
@@ -447,6 +467,6 @@ async def resume_grading_batches() -> None:
     for job in await Store().jobs.waiting_batches():
         await enqueue(
             TASK,
-            {"org_id": job.org_id, "project_id": job.project_id, "run_id": job.subject_id},
-            dedupe=f"{job.subject_id}-batch-{slot}",
+            {"workspace_id": job.workspace_id, "project_id": job.project_id, "run_id": job.target_id},
+            dedupe=f"{job.target_id}-batch-{slot}",
         )

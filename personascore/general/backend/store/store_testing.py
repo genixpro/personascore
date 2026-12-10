@@ -4,18 +4,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
-from personascore.general.backend.store.captures import Capture
+from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend.store.committees import Committee, CommitteeMember
-from personascore.general.backend.store.evaluations import CriterionResult, Evaluation
+from personascore.general.backend.store.evaluations import CriterionResult, ScorecardEvaluation
 from personascore.general.backend.store.formats import ContentFormat, FormatField
 from personascore.general.backend.store.jobs import Job
-from personascore.general.backend.store.optimizations import Candidate, Grading, Optimization, PinnedCard, QuestionNote
+from personascore.general.backend.store.optimizations import (
+    Candidate,
+    CandidateEvaluation,
+    ContentOptimization,
+    OptimizationCriterionResult,
+    PinnedScorecardRevision,
+)
 from personascore.general.backend.store.personas import Persona
-from personascore.general.backend.store.research import PersonaResearch
+from personascore.general.backend.store.research import PersonaResearchReport
 from personascore.general.backend.store.score_runs import RunCard, ScoreRun
 from personascore.general.backend.store.scorecard_avatars import ScorecardAvatar, ScorecardAvatarRepository
-from personascore.general.backend.store.scorecards import Anchor, Criterion, Scorecard, ScorecardSource
+from personascore.general.backend.store.scorecards import Anchor, Criterion, ScorecardAuthoringSource, ScorecardRevision
+from personascore.general.backend.store.scoring_evidence import ScoringEvidence
 from personascore.ontology.backend.enums import (
     CandidateOrigin,
     CaptureOutcome,
@@ -32,10 +38,10 @@ from personascore.ontology.backend.enums import (
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.scope import ProjectScope
 
-SCOPE = ProjectScope(org_id=ORG_ID, project_id=PROJECT_ID)
+SCOPE = ProjectScope(workspace_id=WORKSPACE_ID, project_id=PROJECT_ID)
 """The scope of the `project` fixture (conftest.py)."""
 
-_TENANT: dict[str, Any] = {"org_id": ORG_ID, "project_id": PROJECT_ID}
+_TENANT: dict[str, Any] = {"workspace_id": WORKSPACE_ID, "project_id": PROJECT_ID}
 
 
 def persona(persona_id: str = "per_1", /, **fields: Any) -> Persona:
@@ -46,78 +52,81 @@ def persona(persona_id: str = "per_1", /, **fields: Any) -> Persona:
 
 def committee(committee_id: str = "com_1", /, **fields: Any) -> Committee:
     """A two-member committee in the test project, weighting `per_1` above `per_2`."""
-    members = [CommitteeMember(persona_id="per_1", weight=3), CommitteeMember(persona_id="per_2", weight=1)]
+    members = [
+        CommitteeMember(persona_id="per_1", authoring_weight=3),
+        CommitteeMember(persona_id="per_2", authoring_weight=1),
+    ]
     base: dict[str, Any] = {"name": "Procurement", "members": members, "created_by": USER_ID}
     return Committee(id=committee_id, **(_TENANT | base | fields))
 
 
 def job(job_id: str = "job_1", /, **fields: Any) -> Job:
     """A queued scoring job in the test project."""
-    base: dict[str, Any] = {"kind": JobKind.score_run, "subject_id": "run_1", "created_by": USER_ID}
+    base: dict[str, Any] = {"kind": JobKind.score_run, "target_id": "run_1", "created_by": USER_ID}
     return Job(id=job_id, **(_TENANT | base | fields))
 
 
-def capture(capture_id: str = "cap_1", /, **fields: Any) -> Capture:
+def capture(evidence_id: str = "evd_1", /, **fields: Any) -> ScoringEvidence:
     """A successful three-frame desktop capture in the test project."""
     base: dict[str, Any] = {
         "url": "https://acme.example",
         "final_url": "https://acme.example/",
         "viewport": Viewport.desktop,
         "outcome": CaptureOutcome.ok,
-        "pdf_path": f"orgs/{ORG_ID}/projects/{PROJECT_ID}/captures/{capture_id}/desktop.pdf",
-        "text_path": f"orgs/{ORG_ID}/projects/{PROJECT_ID}/captures/{capture_id}/desktop.txt",
-        "frames": 3,
+        "pdf_path": f"workspaces/{WORKSPACE_ID}/projects/{PROJECT_ID}/scoring-evidence/{evidence_id}/desktop.pdf",
+        "text_path": f"workspaces/{WORKSPACE_ID}/projects/{PROJECT_ID}/scoring-evidence/{evidence_id}/desktop.txt",
+        "page_count": 3,
     }
-    return Capture(id=capture_id, **(_TENANT | base | fields))
+    return ScoringEvidence(id=evidence_id, **(_TENANT | base | fields))
 
 
 def criterion(criterion_id: str = "proof", weight: float = 1, /, **fields: Any) -> Criterion:
     """A criterion with a low and a high anchor."""
     base: dict[str, Any] = {
         "weight": weight,
-        "question": f"Is there {criterion_id}?",
+        "title": f"Is there {criterion_id}?",
         "anchors": [Anchor(score=0, text="None at all."), Anchor(score=100, text="Plenty, and specific.")],
     }
     return Criterion(id=criterion_id, **(base | fields))
 
 
-def scorecard(card_id: str = "card_1", /, **fields: Any) -> Scorecard:
+def scorecard(scorecard_revision_id: str = "card_1", /, **fields: Any) -> ScorecardRevision:
     """A two-criterion first-impression card that `per_1` judges with."""
     base: dict[str, Any] = {
-        "lineage": "scl_1",
+        "scorecard_id": "scl_1",
         "name": "First impression",
-        "source": ScorecardSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"]),
+        "authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"]),
         "origin": CardOrigin.template,
         "template": CardTemplate.first_impression,
         "criteria": [criterion("relevance", 3), criterion("proof", 1)],
     }
-    return Scorecard(id=card_id, **(_TENANT | base | fields))
+    return ScorecardRevision(id=scorecard_revision_id, **(_TENANT | base | fields))
 
 
 TINY_WEBP = "data:image/webp;base64,V0VCUA=="
 """A stand-in for stored artwork: the shape of a thumbnail address, with four bytes where the picture would be."""
 
 
-def scorecard_avatar(*, scope: ProjectScope = SCOPE, lineage: str = "scl_1", **fields: Any) -> ScorecardAvatar:
-    """The avatar of the sample scorecard: a door, under the id its lineage gives it. Pass `scope` for another project."""
+def scorecard_avatar(*, scope: ProjectScope = SCOPE, scorecard_id: str = "scl_1", **fields: Any) -> ScorecardAvatar:
+    """The avatar of the sample scorecard: a door, under the id its scorecard_id gives it. Pass `scope` for another project."""
     base: dict[str, Any] = {
-        "org_id": scope.org_id,
+        "workspace_id": scope.workspace_id,
         "project_id": scope.project_id,
-        "lineage": lineage,
+        "scorecard_id": scorecard_id,
         "subject": "A door standing slightly open in its frame.",
         "image": TINY_WEBP,
         "job_id": "job_1",
         "model": "gemini-3.1-flash-image",
         "created_by": USER_ID,
     }
-    return ScorecardAvatar(id=ScorecardAvatarRepository.avatar_id(scope, lineage), **(base | fields))
+    return ScorecardAvatar(id=ScorecardAvatarRepository.avatar_id(scope, scorecard_id), **(base | fields))
 
 
 def criterion_result(criterion_id: str = "proof", score: float = 50, /, **fields: Any) -> CriterionResult:
     """One criterion's result with no spread between repeats."""
     base: dict[str, Any] = {
         "score": score,
-        "question": f"Is there {criterion_id}?",
+        "criterion_title": f"Is there {criterion_id}?",
         "weight": 1,
         "low": score,
         "high": score,
@@ -128,24 +137,29 @@ def criterion_result(criterion_id: str = "proof", score: float = 50, /, **fields
     return CriterionResult(criterion_id=criterion_id, **(base | fields))
 
 
-def evaluation(evaluation_id: str = "eval_1", /, **fields: Any) -> Evaluation:
-    """A scored evaluation of `cap_1` against `card_1` in `run_1`."""
+def evaluation(evaluation_id: str = "eval_1", /, **fields: Any) -> ScorecardEvaluation:
+    """A scored evaluation of `evd_1` against `card_1` in `run_1`."""
     base: dict[str, Any] = {
         "run_id": "run_1",
-        "card_id": "card_1",
-        "capture_id": "cap_1",
+        "scorecard_revision_id": "card_1",
+        "evidence_id": "evd_1",
         "viewport": Viewport.desktop,
         "model": "test-model",
-        "repeat_totals": [48.0, 52.0],
-        "total": 50.0,
-        "criteria": [criterion_result()],
+        "sample_scores": [48.0, 52.0],
+        "score": 50.0,
+        "criterion_results": [criterion_result()],
     }
-    return Evaluation(id=evaluation_id, **(_TENANT | base | fields))
+    return ScorecardEvaluation(id=evaluation_id, **(_TENANT | base | fields))
 
 
-def run_card(card_id: str, /, **fields: Any) -> RunCard:
+def run_card(scorecard_revision_id: str, /, **fields: Any) -> RunCard:
     """A selected revision for a run fixture."""
-    return RunCard(**({"card_id": card_id, "lineage": "scl_1", "name": "Pricing", "version": 1} | fields))
+    return RunCard(
+        **(
+            {"scorecard_revision_id": scorecard_revision_id, "scorecard_id": "scl_1", "name": "Pricing", "version": 1}
+            | fields
+        )
+    )
 
 
 def score_run(run_id: str = "run_1", /, **fields: Any) -> ScoreRun:
@@ -153,7 +167,7 @@ def score_run(run_id: str = "run_1", /, **fields: Any) -> ScoreRun:
     base: dict[str, Any] = {
         "job_id": "job_1",
         "url": "https://acme.example",
-        "scorecard_ids": ["card_1"],
+        "scorecard_revision_ids": ["card_1"],
         "cards": [run_card("card_1")],
         "created_by": USER_ID,
     }
@@ -180,7 +194,7 @@ def claim(claim_id: str = "claim_1", /, **fields: Any) -> Claim:
     return Claim(id=claim_id, **(base | fields))
 
 
-def research(research_id: str = "res_1", /, **fields: Any) -> PersonaResearch:
+def research(research_id: str = "res_1", /, **fields: Any) -> PersonaResearchReport:
     """Research on the sample persona: one sourced pain and one hypothesis."""
     base: dict[str, Any] = {
         "persona_id": "per_1",
@@ -191,7 +205,7 @@ def research(research_id: str = "res_1", /, **fields: Any) -> PersonaResearch:
         "sources": [source()],
         "created_by": USER_ID,
     }
-    return PersonaResearch(id=research_id, **(_TENANT | base | fields))
+    return PersonaResearchReport(id=research_id, **(_TENANT | base | fields))
 
 
 def text_field(key: str = "headline", /, **fields: Any) -> FormatField:
@@ -211,7 +225,7 @@ def content_format(format_id: str = "fmt_1", /, **fields: Any) -> ContentFormat:
     return ContentFormat(id=format_id, **(_TENANT | base | fields))
 
 
-def optimization(optimization_id: str = "opt_1", /, **fields: Any) -> Optimization:
+def optimization(optimization_id: str = "opt_1", /, **fields: Any) -> ContentOptimization:
     """A quick optimization of the hero format, judged with `card_1`, just asked for."""
     base: dict[str, Any] = {
         "job_id": "job_1",
@@ -219,7 +233,7 @@ def optimization(optimization_id: str = "opt_1", /, **fields: Any) -> Optimizati
         "name": "Home page hero",
         "goal": "Make a head of product want to read on.",
         "format": content_format().model_dump(include={"name", "description", "fields"}),
-        "cards": [PinnedCard(card_id="card_1", name="First impression")],
+        "cards": [PinnedScorecardRevision(scorecard_revision_id="card_1", name="First impression")],
         "size": OptimizationSize.quick,
         "rounds": 2,
         "per_round": 2,
@@ -228,25 +242,25 @@ def optimization(optimization_id: str = "opt_1", /, **fields: Any) -> Optimizati
         "effort": "medium",
         "created_by": USER_ID,
     }
-    return Optimization(id=optimization_id, **(_TENANT | base | fields))
+    return ContentOptimization(id=optimization_id, **(_TENANT | base | fields))
 
 
-def grading(total: float = 50, /, **fields: Any) -> Grading:
+def grading(total: float = 50, /, **fields: Any) -> CandidateEvaluation:
     """One grading with `card_1`, in a candidate's first check."""
-    note = QuestionNote(
+    note = OptimizationCriterionResult(
         criterion_id="proof",
-        question="Is there proof?",
+        criterion_title="Is there proof?",
         score=round(total),
-        noticed="Says what it does.",
+        evidence="Says what it does.",
         improvement="Name a result.",
     )
     base: dict[str, Any] = {
-        "card_id": "card_1",
+        "scorecard_revision_id": "card_1",
         "check": 1,
-        "total": total,
-        "questions": [note],
+        "score": total,
+        "criterion_results": [note],
     }
-    return Grading(**(base | fields))
+    return CandidateEvaluation(**(base | fields))
 
 
 def candidate(candidate_id: str = "cand_1", /, **fields: Any) -> Candidate:

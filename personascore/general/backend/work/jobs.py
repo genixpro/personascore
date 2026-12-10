@@ -24,7 +24,7 @@ from personascore.general.backend.store.jobs import Job, JobPatch
 from personascore.general.backend.work.queue import enqueue, sweeper
 from personascore.ontology.backend.enums import JobKind, JobState
 from personascore.ontology.backend.ids import new_id
-from personascore.ontology.backend.scope import OrgScope, ProjectScope
+from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.stored import now
 
 log = logging.getLogger(__name__)
@@ -40,14 +40,14 @@ UNEXPECTED = "Something went wrong. Try again."
 # What a browser is told has changed when a job of each kind moves (events/log.py): the kind's own screens, and
 # anything that lists jobs.
 _TOPICS: dict[JobKind, list[str]] = {
-    JobKind.score_run: ["scores", "jobs"],
+    JobKind.score_run: ["score_runs", "jobs"],
     JobKind.research: ["personas", "jobs"],
     JobKind.product_analysis: ["project", "jobs"],
     JobKind.persona_character: ["personas", "jobs"],
     JobKind.persona_suggestions: ["personas", "jobs"],
     JobKind.scorecard_draft: ["scorecards", "jobs"],
     JobKind.scorecard_avatar: ["scorecards", "jobs"],
-    JobKind.optimization: ["optimizations", "jobs"],
+    JobKind.content_optimization: ["content_optimizations", "jobs"],
 }
 
 
@@ -72,7 +72,7 @@ async def expire_lost_jobs(store: Store, scope: ProjectScope | None = None) -> l
             await store.events.append(job.project_id, topics_of(job.kind))
     for hold in await store.wallet.outstanding(now() - JOB_LIMIT, scope):
         if hold.project_id:
-            await settle(store, ProjectScope(hold.org_id, hold.project_id), hold.key)
+            await settle(store, ProjectScope(hold.workspace_id, hold.project_id), hold.key)
     return expired
 
 
@@ -123,42 +123,44 @@ async def start_job(
     store: Store,
     scope: ProjectScope,
     kind: JobKind,
-    subject_id: str,
-    uid: str,
+    target_id: str,
+    user_id: str,
     *,
     task: str,
     total: int,
     daily_cap: int,
     given: dict[str, str] | None = None,
 ) -> Job:
-    """Record a job of `kind` on `subject_id` and queue `task` to do it.
+    """Record a job of `kind` on `target_id` and queue `task` to do it.
 
-    The task is given `org_id`, `project_id` and `job_id`, and whatever else is in `given`. Raises JobRefusedError
-    when a job of this kind is already at work on the subject, or the organization has started `daily_cap` of this
+    The task is given `workspace_id`, `project_id` and `job_id`, and whatever else is in `given`. Raises JobRefusedError
+    when a job of this kind is already at work on the subject, or the workspace has started `daily_cap` of this
     kind in the last 24 hours: the cap is the brake on model spend. For work with rules of its own (a scoring run,
     research), see its module.
     """
     # A job left unfinished by a restart must not block the next one for ever.
     await expire_lost_jobs(store, scope)
-    if await store.jobs.count_active(scope, kind, subject_id):
+    if await store.jobs.count_active(scope, kind, target_id):
         raise JobRefusedError("This is already running. Wait for it to finish.")
-    started = await store.jobs.count_since(OrgScope(org_id=scope.org_id), kind, now() - timedelta(hours=24))
+    started = await store.jobs.count_since(
+        WorkspaceScope(workspace_id=scope.workspace_id), kind, now() - timedelta(hours=24)
+    )
     if started >= daily_cap:
         raise JobRefusedError(
             f"This workspace has started this {daily_cap} times in the last 24 hours, the most it can. Try again later."
         )
     job = Job(
         id=new_id("job"),
-        org_id=scope.org_id,
+        workspace_id=scope.workspace_id,
         project_id=scope.project_id,
         kind=kind,
-        subject_id=subject_id,
+        target_id=target_id,
         total=total,
-        created_by=uid,
+        created_by=user_id,
     )
     await store.jobs.insert(scope, job)
     await store.events.append(scope.project_id, topics_of(kind))
-    payload = {**(given or {}), "org_id": scope.org_id, "project_id": scope.project_id, "job_id": job.id}
+    payload = {**(given or {}), "workspace_id": scope.workspace_id, "project_id": scope.project_id, "job_id": job.id}
     await enqueue(task, payload, dedupe=job.id)
     return job
 

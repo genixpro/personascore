@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
-import type { OptimizationOut } from "@/general/frontend/backend_api/types";
+import type { ContentOptimizationOut } from "@/general/frontend/backend_api/types";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "@/general/frontend/ui/collections/Table";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
@@ -23,10 +23,12 @@ import { improveSections } from "@/scorecards/frontend/links";
 import { optimizationHref, optimizeWizardHref } from "./links";
 
 /** How far an optimization has got, in words: the round it is on, the final check, or how it ended. */
-export function progressOf(o: Pick<OptimizationOut, "rounds" | "rounds_done" | "checked" | "job">): string {
+export function progressOf(
+  o: Pick<ContentOptimizationOut, "rounds" | "rounds_done" | "final_check_completed" | "job">,
+): string {
   if (o.job.state === "queued") return "Waiting to start";
   if (o.job.state === "failed") return o.rounds_done ? `Stopped after round ${o.rounds_done}` : "Stopped";
-  if (o.job.state === "done") return o.checked ? "Best confirmed" : "Finished";
+  if (o.job.state === "done") return o.final_check_completed ? "Best confirmed" : "Finished";
   return o.rounds_done >= o.rounds ? "Final check" : `Round ${o.rounds_done + 1} of ${o.rounds}`;
 }
 

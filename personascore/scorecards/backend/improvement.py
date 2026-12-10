@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
     from personascore.general.backend.store.score_runs import ScoreRun
     from personascore.ontology.backend.enums import Viewport
-    from personascore.scorecards.backend.terminal import SavedGrade
+    from personascore.scorecards.backend.terminal import SavedScoringReport
 
 
 @dataclass(frozen=True)
@@ -27,22 +27,31 @@ class ReviewKey:
 
 def review_web_run(run: ScoreRun) -> ReviewKey:
     """Use the same comparison fields that existing web improvements expect."""
+    source = run.document.filename if run.document else (run.url or "")
     if judge := run.effective_judge:
         return ReviewKey(
-            run.subject or run.url, tuple(run.scorecard_ids), run.viewport, None, (run.tier, judge.model_dump_json())
+            run.comparison_label or source,
+            tuple(run.scorecard_revision_ids),
+            run.viewport,
+            None,
+            (run.tier, judge.model_dump_json()),
         )
-    return ReviewKey(run.subject or run.url, tuple(run.scorecard_ids), run.viewport, run.model, (run.tier,))
+    return ReviewKey(run.comparison_label or source, tuple(run.scorecard_revision_ids), run.viewport, run.model, (run.tier,))
 
 
-def review_terminal_run(run: SavedGrade) -> ReviewKey | None:
+def review_terminal_run(run: SavedScoringReport) -> ReviewKey | None:
     """Use a page label and the exact rubric and model settings from a saved terminal score."""
     report = run.report
-    if len(report.cards) != 1 or report.cards[0].score is None:
+    if len(report.evaluations) != 1 or report.evaluations[0].score is None:
         return None
-    card = report.cards[0]
-    rubric = card.revision or card.card.model_dump_json()
+    evaluation = report.evaluations[0]
+    rubric = evaluation.scorecard_revision_id or evaluation.scorecard.model_dump_json()
     return ReviewKey(
-        report.subject or report.source, (rubric,), report.viewport, report.model, (report.effort, str(report.repeats))
+        report.comparison_label or report.source,
+        (rubric,),
+        report.viewport,
+        report.model,
+        (report.effort, str(report.repeats)),
     )
 
 

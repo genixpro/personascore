@@ -5,7 +5,7 @@ that code can check? Specifically: which pages the provider says it used, whethe
 tied to its sources by the provider (not by the model's say-so), whether the addresses are real or redirect
 links, and what a run costs. Two shapes are tried: a plain-text answer of numbered findings, and a structured one.
 
-Every model request goes through LlmRun, so it is in the `llm_calls` ledger under org `org_spike`, project
+Every model request goes through LlmRun, so it is in the `llm_calls` ledger under workspace `workspace_spike`, project
 `proj_phase2`. Usage: uv run python spikes/phase2/native_research.py [text|structured ...]
 """
 
@@ -97,7 +97,7 @@ def _plain(value: Any) -> Any:
 async def run(shape: str, store: Store) -> dict[str, object]:
     """One run in the given shape; returns every response part and what it cost."""
     job_id = new_id("job")
-    llm = LlmRun(store, org_id="org_spike", project_id="proj_phase2", job_id=job_id)
+    llm = LlmRun(store, workspace_id="workspace_spike", project_id="proj_phase2", job_id=job_id)
     agent = text_agent if shape == "text" else structured_agent
     started = time.monotonic()
     row: dict[str, object] = {"shape": shape, "model": MODEL, "job_id": job_id}

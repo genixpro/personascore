@@ -1,12 +1,12 @@
 # pyright: strict
 """The base of every model stored in MongoDB.
 
-A stored model keeps its identifier in `id` and MongoDB keeps it in `_id`; `to_mongo()` and `model_validate()`
+A stored model keeps its identifier in `id` and MongoDB keeps it in `_id`; `to_record()` and `model_validate()`
 translate between the two. Fields a document has but the model does not are ignored when it is read, so documents
 written by an older version of the code still load (AGENTS.md, "Data access and models").
 
-Every stored model (organizations, projects, users, and later personas and scores) subclasses this base. Tenant
-scoping is not part of it: a tenant's model declares `org_id` (and `project_id`) itself, and its repository
+Every stored model (workspaces, projects, users, and later personas and scores) subclasses this base. Tenant
+scoping is not part of it: a tenant's model declares `workspace_id` (and `project_id`) itself, and its repository
 filters by a scope (scope.py).
 """
 
@@ -53,7 +53,7 @@ class StoredDocument(BaseModel):
 
     id: StoredId = Field(description="The document's identifier, stored as MongoDB's `_id`.")
 
-    def to_mongo(self) -> dict[str, Any]:
+    def to_record(self) -> dict[str, Any]:
         """The document as pymongo writes it: `_id` instead of `id`, Python values (datetimes stay datetimes)."""
         # by_alias writes `_id` (the serialization alias); mode="python" keeps datetimes native so MongoDB stores
         # them as dates, not strings.

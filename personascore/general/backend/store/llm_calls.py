@@ -13,7 +13,7 @@ from datetime import datetime
 from pymongo import ASCENDING
 
 from personascore.general.backend.llm.calls import COLLECTION, LlmCall
-from personascore.general.backend.store.mongo import Db
+from personascore.general.backend.store.database_types import Db
 from personascore.ontology.backend.scope import ProjectScope
 
 
@@ -25,12 +25,12 @@ class LlmCallLog:
 
     async def record(self, call: LlmCall) -> None:
         """Log one model call."""
-        await self._coll.update_one({"_id": call.id}, {"$setOnInsert": call.to_mongo()}, upsert=True)
+        await self._coll.update_one({"_id": call.id}, {"$setOnInsert": call.to_record()}, upsert=True)
 
     async def ensure_indexes(self) -> None:
-        """`for_job` reads one job's calls in order; spend per organization is summed over a period."""
+        """`for_job` reads one job's calls in order; spend per workspace is summed over a period."""
         await self._coll.create_index([("job_id", ASCENDING), ("created_at", ASCENDING)])
-        await self._coll.create_index([("org_id", ASCENDING), ("created_at", ASCENDING)])
+        await self._coll.create_index([("workspace_id", ASCENDING), ("created_at", ASCENDING)])
         await self._coll.create_index([("delivery", ASCENDING), ("created_at", ASCENDING)])
 
     async def for_job(self, job_id: str) -> list[LlmCall]:

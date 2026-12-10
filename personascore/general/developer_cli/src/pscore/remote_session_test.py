@@ -114,11 +114,11 @@ def test_login_retries_after_an_unusable_credential(tmp_path, monkeypatch):
                 200, json={"access_token": "pscli.sid.secret", "refresh_token": "private", "expires_in": 60}
             )
         assert url.endswith("/me")
-        return httpx.Response(200, json={"uid": "me", "email": None, "orgs": []})
+        return httpx.Response(200, json={"user_id": "me", "email": None, "workspaces": []})
 
     monkeypatch.setattr(session.httpx, "request", send)
     runner = CliRunner()
-    reconnect = runner.invoke(app, ["context", "use", host, "--org", "workspace"])
+    reconnect = runner.invoke(app, ["context", "use", host, "--workspace", "workspace"])
     assert reconnect.exit_code == 2, reconnect.output
     assert f"pscore login --host {host}" in " ".join(reconnect.stderr.replace("│", " ").split())
     result = runner.invoke(app, ["login", "--host", host])
@@ -142,7 +142,7 @@ def test_login_reports_unavailable_credential_store_even_if_revoke_fails(tmp_pat
                 200, json={"access_token": "pscli.sid.secret", "refresh_token": "private", "expires_in": 60}
             )
         if url.endswith("/me"):
-            return httpx.Response(200, json={"uid": "me", "email": None, "orgs": []})
+            return httpx.Response(200, json={"user_id": "me", "email": None, "workspaces": []})
         assert url.endswith("/disconnect")
         return httpx.Response(503)
 
@@ -206,8 +206,8 @@ def test_context_can_select_workspace_without_repeating_the_active_host(tmp_path
     monkeypatch.setattr(
         session,
         "request",
-        lambda *_a, **_k: httpx.Response(200, json={"orgs": [{"id": "workspace", "url_segment": "workspace"}]}),
+        lambda *_a, **_k: httpx.Response(200, json={"workspaces": [{"id": "workspace", "url_segment": "workspace"}]}),
     )
-    result = CliRunner().invoke(app, ["context", "use", "--org", "workspace"])
+    result = CliRunner().invoke(app, ["context", "use", "--workspace", "workspace"])
     assert result.exit_code == 0, result.output
-    assert session.config()["hosts"][host]["org"] == "workspace"
+    assert session.config()["hosts"][host]["workspace"] == "workspace"

@@ -24,10 +24,13 @@ const WIZARD = "/p/proj_1/improve/optimize/new";
 /** The answers every step reads; a test adds the ones it is about. */
 function routes(extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
-    [`GET ${ROOT}/formats/templates`]: () => json(templates()),
-    [`GET ${ROOT}/formats`]: () => json([]),
+    [`GET ${ROOT}/content-formats/templates`]: () => json(templates()),
+    [`GET ${ROOT}/content-formats`]: () => json([]),
     [`GET ${ROOT}/scorecards`]: () =>
-      json([cardListing({ id: "card_1", name: "First impression" }), cardListing({ id: "card_old", archived: true })]),
+      json([
+        cardListing({ scorecard_revision_id: "card_1", name: "First impression" }),
+        cardListing({ scorecard_revision_id: "card_old", archived: true }),
+      ]),
     ...extra,
   });
 }
@@ -52,9 +55,9 @@ afterEach(() => sessionStorage.clear());
 describe("OptimizeWizard", () => {
   it("takes a ready-made format as it is, scores the founder's version too, and starts at the price shown", async () => {
     const api = routes({
-      [`POST ${ROOT}/optimizations/quote`]: () => json(quote({ maximum: 20, gradings: 20 })),
-      [`POST ${ROOT}/optimizations`]: () => json(optimization({ id: "opt_new" }), 201),
-      [`GET ${ROOT}/optimizations/opt_new`]: () => json(finished({ id: "opt_new" })),
+      [`POST ${ROOT}/content-optimizations/quote`]: () => json(quote({ maximum_credits: "20", gradings: 20 })),
+      [`POST ${ROOT}/content-optimizations`]: () => json(optimization({ id: "opt_new" }), 201),
+      [`GET ${ROOT}/content-optimizations/opt_new`]: () => json(finished({ id: "opt_new" })),
     });
     const { user, address } = await open();
     expect(disabled(next())).toBe(true);
@@ -69,7 +72,7 @@ describe("OptimizeWizard", () => {
     expect(screen.getByText(/These lengths are our suggestion\./)).toBeTruthy();
     await user.click(next());
     expect(address()).toBe(`${WIZARD}/goal`);
-    expect(api.sent("POST", `${ROOT}/formats/check`), "fields not edited need no check").toHaveLength(0);
+    expect(api.sent("POST", `${ROOT}/content-formats/check`), "fields not edited need no check").toHaveLength(0);
 
     // The optimization is named after what it optimizes until the founder says otherwise.
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name this optimization/ }).value).toBe("Hero");
@@ -87,22 +90,22 @@ describe("OptimizeWizard", () => {
     await user.click(screen.getByRole("button", { name: "See the price" }));
     expect(
       await screen.findByText(
-        /Up to 20 scores: 15 candidates and your version over 3 rounds, each judged with 1 scorecard, then the best judged once more/,
+        /Up to 20 credits: 15 candidates and your version over 3 rounds, each judged with 1 scorecard, then the best judged once more/,
       ),
     ).toBeTruthy();
-    expect(api.sent("POST", `${ROOT}/optimizations/quote`)[0]?.body).toEqual({
-      scorecard_ids: ["card_1"],
+    expect(api.sent("POST", `${ROOT}/content-optimizations/quote`)[0]?.body).toEqual({
+      scorecard_revision_ids: ["card_1"],
       size: "standard",
       has_starting: true,
     });
-    await user.click(screen.getByRole("button", { name: "Start · up to 20 scores" }));
+    await user.click(screen.getByRole("button", { name: "Start · up to 20 credits" }));
     await waitFor(() => expect(address()).toBe("/p/proj_1/improve/optimize/opt_new"));
-    const [sent] = api.sent("POST", `${ROOT}/optimizations`);
+    const [sent] = api.sent("POST", `${ROOT}/content-optimizations`);
     expect(sent?.body).toMatchObject({
       name: "Hero",
       goal: "Make a head of product read on.",
       format: { name: "Hero", fields: HERO_FIELDS },
-      scorecard_ids: ["card_1"],
+      scorecard_revision_ids: ["card_1"],
       size: "standard",
       starting: { headline: "Analytics for shops", subheadline: "See your numbers." },
       quote_id: "quote_1",
@@ -112,7 +115,7 @@ describe("OptimizeWizard", () => {
 
   it("builds a format from nothing, and has the server key its fields before the founder's version is typed", async () => {
     const keyed = [{ key: "tagline", label: "Tagline", kind: "text", max_length: 40 }];
-    const api = routes({ [`POST ${ROOT}/formats/check`]: () => json({ fields: keyed }) });
+    const api = routes({ [`POST ${ROOT}/content-formats/check`]: () => json({ fields: keyed }) });
     const { user, address } = await open();
     await user.click(await screen.findByRole("radio", { name: "Something else" }));
     await user.click(next());
@@ -128,7 +131,7 @@ describe("OptimizeWizard", () => {
     await fill(user, "Longest it can be", "40");
     await user.click(next());
     await waitFor(() => expect(address()).toBe(`${WIZARD}/goal`));
-    expect(api.sent("POST", `${ROOT}/formats/check`)[0]?.body).toMatchObject({
+    expect(api.sent("POST", `${ROOT}/content-formats/check`)[0]?.body).toMatchObject({
       name: "Tagline",
       fields: [{ key: "", label: "Tagline", kind: "text", max_length: 40 }],
     });
@@ -148,7 +151,9 @@ describe("OptimizeWizard", () => {
   });
 
   it("says why the fields were refused and stays on the step", async () => {
-    routes({ [`POST ${ROOT}/formats/check`]: () => failure(422, "Tagline: a choice needs at least two choices") });
+    routes({
+      [`POST ${ROOT}/content-formats/check`]: () => failure(422, "Tagline: a choice needs at least two choices"),
+    });
     const { user, address } = await open();
     await user.click(await screen.findByRole("radio", { name: "Something else" }));
     await user.click(next());
@@ -191,7 +196,10 @@ describe("OptimizeWizard", () => {
   });
 
   it("says how many more scores are needed instead of offering to start", async () => {
-    routes({ [`POST ${ROOT}/optimizations/quote`]: () => json(quote({ maximum: 18, shortfall: 10 })) });
+    routes({
+      [`POST ${ROOT}/content-optimizations/quote`]: () =>
+        json(quote({ maximum_credits: "18", shortfall_credits: "10" })),
+    });
     const { user } = await open();
     await user.click(await screen.findByRole("radio", { name: "Hero" }));
     await user.click(next());
@@ -200,15 +208,18 @@ describe("OptimizeWizard", () => {
     await user.click(await screen.findByRole("checkbox", { name: "First impression" }));
     await user.click(screen.getByRole("radio", { name: /^Quick/ }));
     await user.click(screen.getByRole("button", { name: "See the price" }));
-    expect(await screen.findByText("10 more scores needed.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "View workspace balance" }).getAttribute("href")).toBe("/o/org_1/billing");
+    expect(await screen.findByText("10 more credits needed.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View workspace balance" }).getAttribute("href")).toBe(
+      "/w/workspace_1/billing",
+    );
     expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
   });
 
   it("reports a refused start and asks for the price again", async () => {
     routes({
-      [`POST ${ROOT}/optimizations/quote`]: () => json(quote()),
-      [`POST ${ROOT}/optimizations`]: () => failure(409, "An optimization is already under way for this project."),
+      [`POST ${ROOT}/content-optimizations/quote`]: () => json(quote()),
+      [`POST ${ROOT}/content-optimizations`]: () =>
+        failure(409, "An optimization is already under way for this project."),
     });
     const { user, address } = await open();
     await user.click(await screen.findByRole("radio", { name: "Hero" }));
@@ -217,7 +228,7 @@ describe("OptimizeWizard", () => {
     await user.click(next());
     await user.click(await screen.findByRole("checkbox", { name: "First impression" }));
     await user.click(screen.getByRole("button", { name: "See the price" }));
-    await user.click(await screen.findByRole("button", { name: "Start · up to 18 scores" }));
+    await user.click(await screen.findByRole("button", { name: "Start · up to 18 credits" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "An optimization is already under way for this project.",
     );
@@ -242,12 +253,12 @@ describe("OptimizeWizard", () => {
   it("saves a format to use again, offers it next time, and removes it", async () => {
     let saved: Record<string, unknown>[] = [];
     const api = routes({
-      [`GET ${ROOT}/formats`]: () => json(saved),
-      [`POST ${ROOT}/formats`]: ({ body }) => {
+      [`GET ${ROOT}/content-formats`]: () => json(saved),
+      [`POST ${ROOT}/content-formats`]: ({ body }) => {
         saved = [{ id: "fmt_1", updated_at: "2026-03-07T09:00:00Z", description: "", ...(body as object) }];
         return json(saved[0], 201);
       },
-      [`DELETE ${ROOT}/formats/fmt_1`]: () => {
+      [`DELETE ${ROOT}/content-formats/fmt_1`]: () => {
         saved = [];
         return new Response(null, { status: 204 });
       },
@@ -258,7 +269,7 @@ describe("OptimizeWizard", () => {
     await fill(user, /^What is this content called/, " for the pricing page");
     await user.click(screen.getByRole("button", { name: "Save this format to use again" }));
     expect(await screen.findByText("Saved. It will be offered in step 1 next time.")).toBeTruthy();
-    expect(api.sent("POST", `${ROOT}/formats`)[0]?.body).toMatchObject({ name: "Hero for the pricing page" });
+    expect(api.sent("POST", `${ROOT}/content-formats`)[0]?.body).toMatchObject({ name: "Hero for the pricing page" });
     await user.click(screen.getByRole("link", { name: "Back" }));
     await user.click(await screen.findByRole("radio", { name: "Hero for the pricing page" }));
     expect(screen.getByText("Saved by your team · 2 fields")).toBeTruthy();

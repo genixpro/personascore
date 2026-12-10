@@ -17,7 +17,7 @@ import { optimizationHref } from "@/optimizer/frontend/links";
 import { personaHref } from "@/personas/frontend/links";
 import { loopHref, scoreRunHref, scorecardWizardHref, scoringHref } from "@/scorecards/frontend/links";
 import { scoreAgainHref } from "./addresses";
-import { pageLabel, type CardScore, type NextItem } from "./overview";
+import { pageLabel, type ScorecardScore, type NextItem } from "./overview";
 import { ChangeNote } from "./ScoreMarks";
 
 /** How many items follow the featured one. Anything further is left to its own screen. */
@@ -39,7 +39,7 @@ function tell(project: string, item: NextItem): Told {
       return {
         key: `scoring ${item.run.id}`,
         title: `Scoring ${pageLabel(item.run)} now`,
-        detail: "The panel is reading the page. Its scores appear here when it finishes.",
+        detail: "The Judge is scoring this input. Results appear here when the run finishes.",
         action: "Watch progress",
         href: scoreRunHref(project, item.run.url_segment ?? item.run.id),
       };
@@ -70,10 +70,10 @@ function tell(project: string, item: NextItem): Told {
       };
     // Scores: the lowest one to work on, then a page whose last run gave no score at all.
     case "weakest": {
-      const { latest, card } = item.tile;
+      const { latest, scorecard } = item.tile;
       return {
-        key: `weakest ${card.id}`,
-        title: `${card.name} scored ${wholeScore(latest.score)} on ${pageLabel(latest.run)}`,
+        key: `weakest ${scorecard.scorecard_id}`,
+        title: `${scorecard.name} scored ${wholeScore(latest.score)} on ${pageLabel(latest.run)}`,
         detail: "It is your lowest latest score. The scorecard says which questions cost the most and what to change.",
         action: "See what to fix",
         href: scoreRunHref(project, latest.run.url_segment ?? latest.run.id),
@@ -83,11 +83,11 @@ function tell(project: string, item: NextItem): Told {
       return {
         key: `failed ${item.run.id}`,
         title: `${pageLabel(item.run)} could not be scored`,
-        detail: item.run.job.error ?? "Its last run failed before the panel could grade it.",
+        detail: item.run.job.error ?? "Its last run failed before the Judge could grade it.",
         action: "Score it again",
         href: scoreAgainHref(project, item.run),
       };
-    // The panel: a persona to research, then a researched one that grades nothing yet.
+    // A persona to research, then a researched persona without a scorecard.
     case "research":
       return {
         key: `research ${item.persona.id}`,
@@ -109,7 +109,7 @@ function tell(project: string, item: NextItem): Told {
 }
 
 /** One side of a loop's decision: the score as it was, or as it is now, with its range and the day it was scored. */
-function Side({ label, entry }: { label: string; entry: CardScore }) {
+function Side({ label, entry }: { label: string; entry: ScorecardScore }) {
   // The headline mark stands alone on its line, so two sides fit a phone; the range joins the date beneath it.
   const range = entry.low !== null && entry.high !== null ? `${scoreRange(entry.low, entry.high)} · ` : "";
   return (
@@ -117,7 +117,7 @@ function Side({ label, entry }: { label: string; entry: CardScore }) {
       <Text size="sm" weight="semibold" tone="muted">
         {label}
       </Text>
-      <ScoreMark score={entry.score} size="xl" confidence={entry.card.agreement?.level} />
+      <ScoreMark score={entry.score} size="xl" confidence={entry.summary.agreement?.level} />
       <Text size="sm" tone="muted">
         {`${range}${formatDate(entry.run.created_at)}`}
       </Text>
@@ -125,11 +125,11 @@ function Side({ label, entry }: { label: string; entry: CardScore }) {
   );
 }
 
-function single(run: CardScore["run"]): CardScore | null {
-  const card = run.cards[0];
-  return card?.score === null || card === undefined
+function single(run: ScorecardScore["run"]): ScorecardScore | null {
+  const summary = run.evaluation_summaries[0];
+  return summary?.score === null || summary === undefined
     ? null
-    : { run, card, score: card.score, low: card.low, high: card.high };
+    : { run, summary, score: summary.score, low: summary.low, high: summary.high };
 }
 
 /** A loop's two scores side by side and on one ruler, with the change between them. */

@@ -9,13 +9,13 @@ import pytest
 from pydantic_ai.messages import UserPromptPart
 
 from personascore.general.backend.llm.llm_testing import replying
-from personascore.general.backend.store.formats import FormatContent
+from personascore.general.backend.store.formats import ContentFormatDefinition
 from personascore.general.backend.store.store_testing import content_format
 from personascore.optimizer.backend.generating import Earlier, candidates_schema, kept, prompt_for, same, write
 
 pytestmark = pytest.mark.unit
 
-FORMAT = FormatContent.model_validate(content_format().model_dump())
+FORMAT = ContentFormatDefinition.model_validate(content_format().model_dump())
 
 
 def _candidate(headline: str, idea: str = "Leads with speed") -> dict[str, Any]:

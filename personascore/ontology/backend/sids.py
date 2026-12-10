@@ -22,7 +22,7 @@ class SidKind(StrEnum):
     draft = "draft"
     loop = "loop"
     run = "run"
-    capture = "capture"
+    evidence = "evidence"
     evaluation = "evaluation"
     job = "job"
     research = "research"

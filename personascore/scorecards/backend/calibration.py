@@ -14,18 +14,18 @@ from pydantic_ai import Agent, NativeOutput
 
 from personascore.general.backend.llm.ledger import CallInfo
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
-from personascore.general.backend.store.scorecards import CalibrationAttempt, Criterion, Scorecard
+from personascore.general.backend.store.scorecards import CalibrationAttempt, Criterion, ScorecardRevision
 from personascore.ontology.backend.enums import CardOrigin
 from personascore.scorecards.backend.rubrics import META_CRITERIA
 
 POLICY_VERSION = 2
 PASS_SCORE = 80
 MAX_ROUNDS = 10
-META_SCORECARD = Scorecard(
+META_SCORECARD = ScorecardRevision(
     id="card_quality",
-    org_id="org_internal",
+    workspace_id="workspace_internal",
     project_id="proj_internal",
-    lineage="scl_quality",
+    scorecard_id="scl_quality",
     name="Scorecard Quality",
     description="A rubric for evaluating scorecards.",
     origin=CardOrigin.template,

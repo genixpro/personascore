@@ -5,7 +5,7 @@ import { useId } from "react";
 import { useSearchParams } from "react-router";
 import { api, errorMessage, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
-import type { CaptureOut, ScorecardRunDetailOut, Viewport } from "@/general/frontend/backend_api/types";
+import type { ScoringEvidenceOut, ScoreRunDetailOut, Viewport } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
@@ -19,9 +19,9 @@ import { Sheet, SheetFoot, SheetHeader } from "@/general/frontend/ui/paper/Sheet
 import { RefreshNotice, ErrorState, Loading } from "@/general/frontend/ui/layout/States";
 import { Fact, Facts, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
-import { formatCost, jobStateMark, pageName } from "./format";
+import { formatCost, jobStateMark, pageName, scoringInputLabel } from "./format";
 import { improveHref, loopHref, scorecardTabHref, scoringHref } from "./links";
-import { OpenCaptureButton, useCapturePdf, type CapturePdf } from "./capturePdf";
+import { OpenEvidenceButton, useEvidencePdf, type EvidencePdf } from "./evidencePdf";
 import { RunCover } from "./RunCover";
 import { CardScoreBox, RunResults, ScorecardUsed } from "./RunResults";
 
@@ -66,25 +66,30 @@ export function ScoreRunScreen() {
 }
 
 /** The run's page for whatever state it is in. Each part below appears once the run has what it shows. */
-function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetailOut }) {
+function RunView({ projectId, run }: { projectId: string; run: ScoreRunDetailOut }) {
   const [params] = useSearchParams();
   const loop = useAddressSelection("loop", params.get("loop"));
-  const { job, cards, capture, evaluations } = run;
+  const { job, evaluation_summaries: summaries, evidence: capture, evaluations, scoring_input: input } = run;
+  const sourceLabel = pageName(scoringInputLabel(input));
+  const medium = input.kind === "document" ? "Document" : VIEWPORTS[input.viewport];
   // Run results can display a persisted evaluation before the matching card summary catches up.
-  const scored = cards.filter(
-    (card) => card.score !== null || evaluations.some((item) => item.card_id === card.card_id && item.total !== null),
+  const scored = summaries.filter(
+    (card) =>
+      card.score !== null ||
+      evaluations.some((item) => item.scorecard_revision_id === card.scorecard_revision_id && item.score !== null),
   ).length;
-  const single = cards.length === 1 ? cards[0] : undefined;
+  const single = summaries.length === 1 ? summaries[0] : undefined;
   const canImprove = Boolean(single && single.score !== null && job.state === "done");
   // Only a capture that worked has a PDF; the opener is given no capture otherwise, and no button is drawn.
-  const pdf = useCapturePdf(projectId, capture?.outcome === "ok" ? capture.id : null);
+  const pdf = useEvidencePdf(projectId, capture?.outcome === "ok" ? capture.id : null);
   // A shared result URL also leads back to goals that use its evidence.
   const goals = useQuery({
-    queryKey: keys.loops(projectId),
-    queryFn: () => api.loops(projectId),
+    queryKey: keys.improvementLoops(projectId),
+    queryFn: () => api.improvementLoops(projectId),
     enabled: canImprove && !loop,
   });
-  const related = goals.data?.filter((goal) => goal.baseline === run.id || goal.outcome?.revision === run.id) ?? [];
+  const related =
+    goals.data?.filter((goal) => goal.baseline_run_id === run.id || goal.decision?.comparison_run_id === run.id) ?? [];
   const state = jobStateMark(job.state);
   const cost = formatCost(job.cost_usd);
   // Only for the browser tab's title; the same query the overview uses, so it is usually cached, and its failure
@@ -96,7 +101,7 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
     <Page print="sheet">
       <ScreenHeader
         label="Scoring run"
-        title={pageName(run.url)}
+        title={sourceLabel}
         context={project.data?.name}
         // Up to the history this run belongs to; a panel run, scored with several cards, belongs to Scoring itself.
         trail={[
@@ -105,7 +110,7 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
             ? [
                 {
                   label: single.name,
-                  href: scorecardTabHref(projectId, single.url_segment ?? single.card_id, "history"),
+                  href: scorecardTabHref(projectId, single.url_segment ?? single.scorecard_revision_id, "history"),
                 },
               ]
             : []),
@@ -132,9 +137,8 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
         <Inline gap="sm">
           <StatusMark tone={state.tone}>{state.label}</StatusMark>
           <Text tone="muted" size="sm">
-            Asked {formatDateTime(run.created_at)} · {capture?.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
-            {plural(cards.length, "scorecard")}{" "}
-            {run.judge_name ? `· ${run.judge_name}` : run.tier === "premium" && "· Premium"}
+            Asked {formatDateTime(run.created_at)} · {medium} · {plural(summaries.length, "scorecard")}{" "}
+            {run.judge_name && `· ${run.judge_name}`}
           </Text>
         </Inline>
       </ScreenHeader>
@@ -178,8 +182,7 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
               // Printed, the sheet is alone on the paper, so it carries the particulars itself.
               meta={
                 <>
-                  {pageName(run.url)} · {capture.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
-                  {formatDateTime(run.created_at)}
+                  {sourceLabel} · {medium} · {formatDateTime(run.created_at)}
                 </>
               }
               metaOn="paper"
@@ -191,13 +194,13 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
                 <ScorecardUsed project={projectId} card={single} />
               ) : (
                 <Text as="p" tone="muted">
-                  {scored} of {plural(cards.length, "scorecard")} scored
+                  {scored} of {plural(summaries.length, "scorecard")} scored
                 </Text>
               )}
             </SheetHeader>
             <RunResults
               project={projectId}
-              cards={cards}
+              evaluationSummaries={summaries}
               evaluations={evaluations}
               passingScore={run.passing_score}
               pdf={pdf}
@@ -209,10 +212,10 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
               </SheetFoot>
             )}
           </Sheet>
-          <CaptureSection run={run} capture={capture} pdf={pdf} cost={cost} />
+          <EvidenceSection run={run} capture={capture} pdf={pdf} cost={cost} />
         </Columns>
       ) : capture ? (
-        <CaptureSection run={run} capture={capture} pdf={pdf} cost={cost} />
+        <EvidenceSection run={run} capture={capture} pdf={pdf} cost={cost} />
       ) : (
         // A run that failed before its capture still says what it cost, in a card of its own.
         cost && (
@@ -231,28 +234,32 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
  * evidence can only come from what was captured. The run's cost is the card's faint last line: worth knowing, never
  * the point of the page.
  */
-function CaptureSection({
+function EvidenceSection({
   run,
   capture,
   pdf,
   cost,
 }: {
-  run: ScorecardRunDetailOut;
-  capture: CaptureOut;
-  pdf: CapturePdf;
+  run: ScoreRunDetailOut;
+  capture: ScoringEvidenceOut;
+  pdf: EvidencePdf;
   cost: string | null;
 }) {
   const project = run.project_id;
   // Only a capture that worked has a PDF to open.
   const canOpen = capture.outcome === "ok";
+  const input = run.scoring_input;
+  const original = input.kind === "document" ? input : null;
+  const web = capture.web_capture;
   // Fetch the original with project credentials before handing it to the browser.
   const download = useMutation({
     mutationFn: async () => {
-      const blob = await api.originalDocument(project, capture.id);
+      if (!original) return;
+      const blob = await api.originalDocument(project, original.document_id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = capture.url;
+      link.download = original.filename;
       // Revoke after the browser has started consuming the private attachment.
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -265,31 +272,31 @@ function CaptureSection({
       <Stack gap="md">
         <Inline justify="between" gap="sm">
           <Heading level={2} id={heading}>
-            {capture.native ? "Document" : "Capture"}
+            {original ? "Document" : "Web capture"}
           </Heading>
           {/* Opens at the first page; the buttons beside each judgment open at the page it rests on. */}
-          {canOpen && <OpenCaptureButton pdf={pdf} page={1} />}
+          {canOpen && <OpenEvidenceButton pdf={pdf} page={1} />}
         </Inline>
         {canOpen && run.has_cover && <RunCover project={project} run={run.id} size="lg" />}
         <Facts>
           {/* After redirects; the address asked for is the page's heading. */}
-          <Fact label={capture.native ? "Original file" : "Address that answered"}>
-            {capture.final_url ?? capture.url}
+          <Fact label={original ? "Original file" : "Address that answered"}>
+            {original?.filename ?? web?.final_url ?? web?.url}
           </Fact>
           <Fact label="Taken">{formatDateTime(capture.created_at)}</Fact>
-          <Fact label={capture.native ? "Pages" : "Frames"}>{capture.frames}</Fact>
+          <Fact label={original ? "Pages" : "Frames"}>{capture.page_count}</Fact>
         </Facts>
-        {capture.native && (
+        {original && (
           <Button isPending={download.isPending} onPress={() => download.mutate()}>
             Download original
           </Button>
         )}
         {download.error && <Text role="alert">{errorMessage(download.error)}</Text>}
-        {capture.frames_skipped > 0 && (
+        {web && web.frames_skipped > 0 && (
           <Text as="p" tone="muted" size="sm">
             This page is longer than one capture holds, so it was sampled along its length:{" "}
-            {plural(capture.frames_skipped, "scroll position")} between the frames{" "}
-            {capture.frames_skipped === 1 ? "was" : "were"} left out.
+            {plural(web.frames_skipped, "scroll position")} between the frames{" "}
+            {web.frames_skipped === 1 ? "was" : "were"} left out.
           </Text>
         )}
         {/* A capture that did not work has no PDF; the reason is the run's failure above, repeated here in place. */}

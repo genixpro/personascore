@@ -16,14 +16,19 @@ from personascore.general.backend.api.schemas import JobOut
 from personascore.general.backend.billing.routes import QuoteOut
 from personascore.general.backend.store.api_keys import AgentGrant
 from personascore.general.backend.store.score_runs import MAX_RUN_CARDS
-from personascore.general.backend.store.wallet import Tier
 from personascore.ontology.backend.sids import ScorecardRevisionSid
 from personascore.personas.backend.public_schemas import PersonaDetailOut, PersonaOut
-from personascore.personas.backend.schemas import PersonaCreate, PersonaSuggestionsOut
+from personascore.personas.backend.schemas import PersonaCreate, PersonaSuggestionSetOut
 from personascore.scorecards.backend.public import ScorecardChoice
-from personascore.scorecards.backend.schemas import ScorecardRunDetailOut, ScorecardRunOut
+from personascore.scorecards.backend.schemas import ScoreRunDetailOut, ScoreRunOut
 from personascore.sites.backend.document_intake import DocumentHandoff, DocumentStatus, UploadSpec
-from personascore.workspace.backend.schemas import AnalysisCreate, ProductSetupOut, ProductUpdate, ProjectCreate, ProjectOut
+from personascore.workspace.backend.schemas import (
+    AnalysisCreate,
+    ProductSetupOut,
+    ProductUpdate,
+    ProjectCreate,
+    PublicProjectOut,
+)
 
 
 class Inputs(BaseModel):
@@ -44,7 +49,9 @@ class ProjectInput(Inputs):
 class WorkspaceInput(Inputs):
     """Select the workspace approved for this connection."""
 
-    org_id: str = Field(description="Workspace slug returned as org_id by get_connection.", examples=["acme"])
+    workspace_slug: str = Field(
+        description="Workspace slug returned as workspace_slug by get_connection.", examples=["acme"]
+    )
 
 
 class Pagination(Inputs):
@@ -65,7 +72,9 @@ class ProjectPage(ProjectInput, Pagination):
 class NewOperation(Inputs):
     """Make repeat submissions safe across transient failures."""
 
-    request_id: UUID = Field(description="Generate a fresh UUID for a new operation. Reuse it on retries within 24 hours.")
+    idempotency_key: UUID = Field(
+        description="Generate a fresh UUID for a new operation. Reuse it on retries within 24 hours."
+    )
 
 
 class NewProject(WorkspaceInput, NewOperation, ProjectCreate):
@@ -110,19 +119,19 @@ class RunInput(ProjectInput):
     run_id: str = Field(description="Run ID from start_website_score or list_score_runs.", examples=["run:acme-homepage"])
 
 
-class CaptureInput(ProjectInput):
+class EvidenceInput(ProjectInput):
     """Select a PDF capture attached to a score run."""
 
-    capture_id: str = Field(description="Capture ID from get_score_run.", examples=["capture:acme-homepage"])
+    evidence_id: str = Field(description="Scoring evidence ID from get_score_run.", examples=["evidence:acme-homepage"])
 
 
 _EXAMPLE_RETRY = "123e4567-e89b-42d3-a456-426614174000"
 _EXAMPLE_SUBMISSION = "573e4567-e89b-42d3-a456-426614174001"
-_EXAMPLE_PROJECT = {"project_id": "acme-onboarding", "request_id": _EXAMPLE_RETRY}
+_EXAMPLE_PROJECT = {"project_id": "acme-onboarding", "idempotency_key": _EXAMPLE_RETRY}
 _EXAMPLE_SCORE: dict[str, JsonValue] = {
     **_EXAMPLE_PROJECT,
     "url": "https://example.com/pricing",
-    "scorecard_ids": ["scorecard:first-impression@2"],
+    "scorecard_revision_ids": ["scorecard:first-impression@2"],
 }
 _EXAMPLE_RESEARCH: dict[str, JsonValue] = {**_EXAMPLE_PROJECT, "persona_id": "persona:head-of-product"}
 
@@ -135,11 +144,10 @@ class QuoteWebsiteScore(NewJob):
         None, max_length=2000, description="HTTP(S) page URL. Omit to use the project's configured website."
     )
     judge_id: str | None = Field(default=None, description="Saved workspace Judge ID.")
-    tier: Tier = Field("standard", description="Select standard or premium website grading.")
-    scorecard_ids: list[ScorecardRevisionSid] = Field(
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
         max_length=MAX_RUN_CARDS,
-        description="Distinct current revision IDs from list_scorecards in evaluation order. Retain each @revision suffix.",
+        description="Distinct current revision IDs from list_runnable_scorecard_revisions in evaluation order.",
         examples=[["scorecard:first-impression@2"]],
     )
 
@@ -151,18 +159,17 @@ class DocumentUploadInput(NewJob, UploadSpec):
 class DocumentInput(ProjectInput):
     """Select a document version inside the project."""
 
-    upload_id: str = Field(pattern="^cap_[a-f0-9]{16}$", description="Document version returned by begin_document_upload.")
+    document_id: str = Field(pattern="^doc_[a-f0-9]{16}$", description="Document version returned by begin_document_upload.")
 
 
 class DocumentScore(NewJob):
     """Price a prepared immutable document against exact scorecard revisions."""
 
-    document_id: str = Field(pattern="^cap_[a-f0-9]{16}$", description="Ready document version.")
-    scorecard_ids: list[ScorecardRevisionSid] = Field(
+    document_id: str = Field(pattern="^doc_[a-f0-9]{16}$", description="Ready document version.")
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(
         min_length=1, max_length=MAX_RUN_CARDS, description="Current scorecard revisions."
     )
     judge_id: str | None = Field(default=None, description="Saved workspace Judge ID.")
-    tier: Tier = Field(default="standard", description="Grading tier.")
 
 
 class StartDocumentScore(DocumentScore):
@@ -174,7 +181,7 @@ class StartDocumentScore(DocumentScore):
 class StartWebsiteScore(QuoteWebsiteScore):
     """Start paid website scoring, optionally applying a quote the caller already has."""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [{**_EXAMPLE_SCORE, "request_id": _EXAMPLE_SUBMISSION}]})
+    model_config = ConfigDict(json_schema_extra={"examples": [{**_EXAMPLE_SCORE, "idempotency_key": _EXAMPLE_SUBMISSION}]})
     quote_id: str | None = Field(
         None,
         min_length=1,
@@ -191,7 +198,9 @@ class QuotePersonaResearch(PersonaInput, NewJob):
 class StartPersonaResearch(QuotePersonaResearch):
     """Start paid research for the persona, optionally applying a quote the caller already has."""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [{**_EXAMPLE_RESEARCH, "request_id": _EXAMPLE_SUBMISSION}]})
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{**_EXAMPLE_RESEARCH, "idempotency_key": _EXAMPLE_SUBMISSION}]}
+    )
     quote_id: str | None = Field(
         None,
         min_length=1,
@@ -202,7 +211,7 @@ class StartPersonaResearch(QuotePersonaResearch):
 class ConnectionOut(BaseModel):
     """Scope and permissions the agent can use in subsequent tools."""
 
-    org_id: str = Field(description="Connected workspace slug.")
+    workspace_slug: str = Field(description="Connected workspace slug.")
     project_id: str | None = Field(description="Project slug, or null for a workspace-wide connection.")
     grants: list[AgentGrant] = Field(description="Permissions explicitly approved for this connection.")
 
@@ -212,8 +221,7 @@ class WebsiteQuoteOut(QuoteOut):
 
     judge_id: str | None = Field(default=None, description="Selected workspace Judge, if any.")
     url: str | None = Field(description="Quoted page URL, or null to use the project's configured website.")
-    tier: Tier = Field(description="Quoted grading tier.")
-    scorecard_ids: list[ScorecardRevisionSid] = Field(description="Quoted scorecard revision IDs in order.")
+    scorecard_revision_ids: list[ScorecardRevisionSid] = Field(description="Quoted scorecard revision IDs in order.")
 
 
 class PersonaResearchQuoteOut(QuoteOut):
@@ -225,7 +233,7 @@ class PersonaResearchQuoteOut(QuoteOut):
 class ScorecardChoices(BaseModel):
     """The selectable scorecard revisions returned to the agent."""
 
-    scorecards: list[ScorecardChoice] = Field(description="Current published revisions with their names and IDs.")
+    scorecard_revisions: list[ScorecardChoice] = Field(description="Current published revisions with names and IDs.")
 
 
 class Success(BaseModel):
@@ -276,7 +284,7 @@ class Operation:
                 annotations=types.ToolAnnotations(
                     read_only_hint=self.method == "GET" or self.read_only,
                     idempotent_hint=self.method == "GET"
-                    or (not self.uses_app_route and "request_id" in self.inputs.model_fields),
+                    or (not self.uses_app_route and "idempotency_key" in self.inputs.model_fields),
                     destructive_hint=self.destructive,
                     open_world_hint=self.open_world,
                 ),
@@ -294,7 +302,7 @@ def output_schema(model: type[BaseModel], *, semantic_ids: bool = True) -> dict[
 
 
 _PROJECT = "/api/v1/projects/{project_id}"
-_WORKSPACE = "/api/v1/orgs/{org_id}"
+_WORKSPACE = "/api/v1/workspaces/{workspace_slug}"
 
 
 @cache
@@ -307,8 +315,8 @@ def operations() -> dict[str, Operation]:
             "Find a project the connected workspace grants you access to.",
             WorkspacePage,
             "GET",
-            "/agent/projects/{org_id}",
-            Page[ProjectOut],
+            "/agent/projects/{workspace_slug}",
+            Page[PublicProjectOut],
         ),
         Operation(
             "get_project",
@@ -317,7 +325,7 @@ def operations() -> dict[str, Operation]:
             ProjectInput,
             "GET",
             _PROJECT,
-            ProjectOut,
+            PublicProjectOut,
         ),
         Operation(
             "create_project",
@@ -326,7 +334,7 @@ def operations() -> dict[str, Operation]:
             NewProject,
             "POST",
             _WORKSPACE + "/projects",
-            ProjectOut,
+            PublicProjectOut,
             frozenset(ProjectCreate.model_fields),
         ),
         Operation(
@@ -339,13 +347,13 @@ def operations() -> dict[str, Operation]:
             ProductSetupOut,
         ),
         Operation(
-            "replace_product_brief",
-            "Replace product brief",
-            "Replace the entire brief. Omitted fields are cleared.",
+            "replace_product",
+            "Replace product definition",
+            "Replace the entire product definition. Omitted fields are cleared.",
             EditProduct,
             "PUT",
             _PROJECT + "/product",
-            ProjectOut,
+            PublicProjectOut,
             frozenset(ProductUpdate.model_fields),
             destructive=True,
         ),
@@ -405,7 +413,7 @@ def operations() -> dict[str, Operation]:
             ProjectInput,
             "GET",
             _PROJECT + "/personas/suggestions",
-            PersonaSuggestionsOut,
+            PersonaSuggestionSetOut,
         ),
         Operation(
             "start_persona_suggestions",
@@ -431,7 +439,7 @@ def operations() -> dict[str, Operation]:
         Operation(
             "start_persona_research",
             "Research persona",
-            "Start paid research. Poll get_job_status, then read get_persona for the findings.",
+            "Start paid research. Poll get_job, then read get_persona for the findings.",
             StartPersonaResearch,
             "POST",
             _PROJECT + "/personas/{persona_id}/research",
@@ -440,17 +448,17 @@ def operations() -> dict[str, Operation]:
             open_world=True,
         ),
         Operation(
-            "list_scorecards",
-            "List runnable scorecards",
+            "list_runnable_scorecard_revisions",
+            "List runnable scorecard revisions",
             "Get current published revision IDs for scoring or estimating its cost.",
             ProjectInput,
             "GET",
-            _PROJECT + "/scorecards",
+            _PROJECT + "/runnable-scorecard-revisions",
             ScorecardChoices,
-            response_list="scorecards",
+            response_list="scorecard_revisions",
         ),
         Operation(
-            "request_document_upload",
+            "request_document_handoff",
             "Request a document",
             "Get a signed-in browser link when the host cannot access the file. Poll get_document_status afterwards.",
             NewJob,
@@ -474,7 +482,7 @@ def operations() -> dict[str, Operation]:
             "Check preparation before quoting.",
             DocumentInput,
             "GET",
-            _PROJECT + "/documents/{upload_id}",
+            _PROJECT + "/documents/{document_id}",
             DocumentStatus,
         ),
         Operation(
@@ -483,7 +491,7 @@ def operations() -> dict[str, Operation]:
             "Submit transferred bytes for scanning and preparation.",
             DocumentInput,
             "POST",
-            _PROJECT + "/documents/{upload_id}/complete",
+            _PROJECT + "/documents/{document_id}/complete",
             DocumentStatus,
         ),
         Operation(
@@ -494,7 +502,7 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/quotes",
             QuoteOut,
-            frozenset({"document_id", "tier", "judge_id", "scorecard_ids"}),
+            frozenset({"document_id", "judge_id", "scorecard_revision_ids"}),
             quote_action="score",
         ),
         Operation(
@@ -504,8 +512,8 @@ def operations() -> dict[str, Operation]:
             StartDocumentScore,
             "POST",
             _PROJECT + "/score-runs",
-            ScorecardRunOut,
-            frozenset({"document_id", "tier", "judge_id", "scorecard_ids", "quote_id"}),
+            ScoreRunOut,
+            frozenset({"document_id", "judge_id", "scorecard_revision_ids", "quote_id"}),
             destructive=True,
         ),
         Operation(
@@ -516,51 +524,51 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/quotes",
             WebsiteQuoteOut,
-            frozenset({"url", "tier", "judge_id", "scorecard_ids"}),
+            frozenset({"url", "judge_id", "scorecard_revision_ids"}),
             quote_action="score",
-            echoed_fields=frozenset({"url", "tier", "judge_id", "scorecard_ids"}),
+            echoed_fields=frozenset({"url", "judge_id", "scorecard_revision_ids"}),
         ),
         Operation(
             "start_website_score",
             "Score website",
-            "Start paid website scoring. Poll get_job_status using job.id, then read get_score_run.",
+            "Start paid website scoring. Poll get_job using job.id, then read get_score_run.",
             StartWebsiteScore,
             "POST",
             _PROJECT + "/score-runs",
-            ScorecardRunOut,
-            frozenset({"url", "tier", "judge_id", "scorecard_ids", "quote_id"}),
+            ScoreRunOut,
+            frozenset({"url", "judge_id", "scorecard_revision_ids", "quote_id"}),
             destructive=True,
             open_world=True,
         ),
         Operation(
             "list_score_runs",
-            "List website score runs",
-            "Find previous website evaluations and their run IDs.",
+            "List score runs",
+            "Find previous scoring runs and their run IDs.",
             ProjectPage,
             "GET",
             _PROJECT + "/score-runs",
-            Page[ScorecardRunOut],
+            Page[ScoreRunOut],
         ),
         Operation(
             "get_score_run",
-            "Read website score run",
+            "Read score run",
             "Retrieve scores, evaluation evidence, and capture information for a run.",
             RunInput,
             "GET",
             _PROJECT + "/score-runs/{run_id}",
-            ScorecardRunDetailOut,
+            ScoreRunDetailOut,
         ),
         Operation(
-            "get_capture_pdf",
+            "download_scoring_evidence",
             "Download capture PDF",
             "Download the PDF evidence attached to a scoring run.",
-            CaptureInput,
+            EvidenceInput,
             "GET",
-            _PROJECT + "/captures/{capture_id}/pdf",
+            _PROJECT + "/scoring-evidence/{evidence_id}/pdf",
             None,
         ),
         Operation(
-            "get_job_status",
+            "get_job",
             "Check job progress",
             "Get job progress, completion, or failure. Use the same job ID until it is done or failed.",
             JobInput,

@@ -116,7 +116,7 @@ export function PersonaProfile({
         >
           <Stack gap="xs" className="persona-hero-text">
             {/* Each said once: where they work here; their part in the purchase, with what it means, and their
-                weight among the Overview's facts. */}
+                default committee weight among the Overview's facts. */}
             {subject.segment && <Text tone="muted">{subject.segment}</Text>}
             {showDescription && (
               <Text as="p" className="persona-about">

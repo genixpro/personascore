@@ -12,8 +12,8 @@ from personascore.general.backend.tenancy.installation_auth import set_password
 
 async def change_password(email: str, password: str, *, reset: bool) -> None:
     """Write a password in the configured installation and close its database connections."""
-    if get_settings().selected_auth_mode != "local":
-        raise ValueError("Set AUTH_MODE=local before managing password accounts.")
+    if get_settings().selected_auth_mode != "password":
+        raise ValueError("Set AUTH_MODE=password before managing password accounts.")
     try:
         await set_password(Store(), email, password, reset=reset)
     finally:

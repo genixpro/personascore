@@ -19,14 +19,15 @@ it.each([true, false])(
       value: () => Promise.resolve(new TextEncoder().encode("draft").buffer),
     });
     configureAuth(() => Promise.resolve("private"));
-    const session = { id: "cap_123", upload_url: local ? null : "https://storage.example/reservation" };
+    const session = { document_id: "doc_123", upload_url: local ? null : "https://storage.example/reservation" };
     const begin = vi.spyOn(api, "beginDocument").mockResolvedValue(session);
     const resume = vi.spyOn(api, "resumeDocument").mockResolvedValue(session);
     vi.spyOn(api, "completeDocument").mockResolvedValue({
-      id: session.id,
+      document_id: session.document_id,
+      evidence_id: null,
       filename: file.name,
       state: "preparing",
-      pages: 0,
+      page_count: 0,
       detail: null,
     });
     const headers = new Map<string, string>();
@@ -36,7 +37,7 @@ it.each([true, false])(
       status = 200;
       open(method: string, url: string) {
         expect(method).toBe("PUT");
-        expect(url).toBe(local ? "/api/projects/p/documents/cap_123/content" : session.upload_url);
+        expect(url).toBe(local ? "/api/projects/p/documents/doc_123/content" : session.upload_url);
       }
       setRequestHeader(name: string, value: string) {
         headers.set(name, value);
@@ -49,7 +50,7 @@ it.each([true, false])(
       }
     }
     vi.stubGlobal("XMLHttpRequest", Transfer);
-    await uploadDocument("p", file, new AbortController().signal, progress, local ? session.id : null);
+    await uploadDocument("p", file, new AbortController().signal, progress, local ? session.document_id : null);
     expect(progress).toHaveBeenCalledWith(100);
     expect(headers.get("Authorization")).toBe(local ? "Bearer private" : undefined);
     expect(local ? resume : begin).toHaveBeenCalled();
@@ -62,10 +63,15 @@ it("resumes an interrupted storage PUT from the committed offset", async () => {
     value: () => Promise.resolve(new TextEncoder().encode("draft").buffer),
   });
   const url = "https://storage.example/session";
-  vi.spyOn(api, "beginDocument").mockResolvedValue({ id: "cap_draft", upload_url: url });
-  const done = vi
-    .spyOn(api, "completeDocument")
-    .mockResolvedValue({ id: "cap_draft", filename: file.name, state: "preparing", pages: 0, detail: null });
+  vi.spyOn(api, "beginDocument").mockResolvedValue({ document_id: "doc_draft", upload_url: url });
+  const done = vi.spyOn(api, "completeDocument").mockResolvedValue({
+    document_id: "doc_draft",
+    evidence_id: null,
+    filename: file.name,
+    state: "preparing",
+    page_count: 0,
+    detail: null,
+  });
   const probe = vi
     .fn<typeof fetch>()
     .mockResolvedValue(new Response(null, { status: 308, headers: { Range: "bytes=0-1" } }));

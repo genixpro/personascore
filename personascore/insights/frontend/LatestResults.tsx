@@ -1,5 +1,5 @@
 /**
- * Latest results: the same latest scores seen three ways, by scorecard (Scores), by persona (Panel) and by page
+ * Latest results: the same latest scores seen three ways, by scorecard (Scores), by persona (Personas) and by page
  * or document (Pages). The switch sits on the section's heading, beside what it changes, and the browser
  * remembers the choice as it does Grid and List.
  */
@@ -26,14 +26,21 @@ import { scoreRunHref, scorecardHref, scorecardWizardHref } from "@/scorecards/f
 import { RunCover } from "@/scorecards/frontend/RunCover";
 import { ScorecardAvatar } from "@/scorecards/frontend/ScorecardAvatar";
 import { scoreAgainHref, scoreWithHref } from "./addresses";
-import { pageLabel, type CardScore, type Overview, type PageTile, type PanelTile, type ScoreTile } from "./overview";
+import {
+  pageLabel,
+  type ScorecardScore,
+  type Overview,
+  type PageTile,
+  type PersonaTile,
+  type ScoreTile,
+} from "./overview";
 import { ChangeNote, ScoreFigure } from "./ScoreMarks";
 
-const LENSES = ["scores", "panel", "pages"] as const;
+const LENSES = ["scores", "personas", "pages"] as const;
 type Lens = (typeof LENSES)[number];
 
 /** Where and when a score was given: "acme.example/pricing · 9 Mar 2026". */
-function Where({ entry }: { entry: CardScore }) {
+function Where({ entry }: { entry: ScorecardScore }) {
   return (
     <Text size="sm" tone="muted" className="overview-where">
       {`${pageLabel(entry.run)} · ${formatDate(entry.run.created_at)}`}
@@ -42,7 +49,7 @@ function Where({ entry }: { entry: CardScore }) {
 }
 
 /** A score on its ruler against the run's passing line, with the previous score of the same page behind it. */
-function Ruler({ latest, previous }: { latest: CardScore; previous: CardScore | null }) {
+function Ruler({ latest, previous }: { latest: ScorecardScore; previous: ScorecardScore | null }) {
   return (
     <ScoreRuler
       score={latest.score}
@@ -71,13 +78,15 @@ function ScoresLens({ project, tiles }: { project: string; tiles: ScoreTile[] })
   }
   return (
     <Grid as="ul" min="md" className="overview-tiles">
-      {tiles.map(({ card, latest, previous }) => (
-        <Panel as="li" key={card.id} padding="md" lift className="overview-tile">
+      {tiles.map(({ scorecard, latest, previous }) => (
+        <Panel as="li" key={scorecard.scorecard_id} padding="md" lift className="overview-tile">
           <Stack gap="sm">
             <Inline gap="sm" wrap={false}>
-              <ScorecardAvatar card={card} size="thumb" />
+              <ScorecardAvatar card={scorecard} size="thumb" />
               <Heading level={3} size="md">
-                <Link href={scorecardHref(project, card.url_segment ?? card.id)}>{card.name}</Link>
+                <Link href={scorecardHref(project, scorecard.url_segment ?? scorecard.scorecard_revision_id)}>
+                  {scorecard.name}
+                </Link>
               </Heading>
             </Inline>
             {latest ? (
@@ -96,9 +105,9 @@ function ScoresLens({ project, tiles }: { project: string; tiles: ScoreTile[] })
                 </Text>
                 <Inline>
                   <Link
-                    href={scoreWithHref(project, card)}
+                    href={scoreWithHref(project, scorecard)}
                     iconEnd="forward"
-                    aria-label={`Score a page with ${card.name}`}
+                    aria-label={`Score a page with ${scorecard.name}`}
                   >
                     Score a page
                   </Link>
@@ -113,7 +122,7 @@ function ScoresLens({ project, tiles }: { project: string; tiles: ScoreTile[] })
 }
 
 /** What a persona's tile says when it has no score to show, and the one link that would change that. */
-function PanelGap({ project, tile }: { project: string; tile: PanelTile }) {
+function PersonaGap({ project, tile }: { project: string; tile: PersonaTile }) {
   const { persona, scores } = tile;
   const href = personaHref(project, persona.url_segment ?? persona.id);
   if (!persona.researched_at) {
@@ -151,7 +160,7 @@ function PanelGap({ project, tile }: { project: string; tile: PanelTile }) {
   return null;
 }
 
-function PanelLens({ project, tiles }: { project: string; tiles: PanelTile[] }) {
+function PersonasLens({ project, tiles }: { project: string; tiles: PersonaTile[] }) {
   // Each persona's finding is the weakest question of their lowest score, which only the run's own page carries.
   // One read per persona with a score; the reads share the run screen's cache.
   const runs = [...new Set(tiles.flatMap((tile) => (tile.weakest?.latest ? [tile.weakest.latest.run.id] : [])))];
@@ -171,8 +180,10 @@ function PanelLens({ project, tiles }: { project: string; tiles: PanelTile[] }) 
         const { persona, scores, weakest } = tile;
         // The lowest-scoring question of that run, once its page has been read; until then the tile shows scores only.
         const detail = weakest?.latest ? details[runs.indexOf(weakest.latest.run.id)]?.data : undefined;
-        const evaluation = detail?.evaluations.find((found) => found.card_id === weakest?.latest?.card.card_id);
-        const finding = evaluation?.criteria.reduce<(typeof evaluation.criteria)[number] | null>(
+        const evaluation = detail?.evaluations.find(
+          (found) => found.scorecard_revision_id === weakest?.latest?.summary.scorecard_revision_id,
+        );
+        const finding = evaluation?.criterion_results.reduce<(typeof evaluation.criterion_results)[number] | null>(
           (low, criterion) => (low && low.score <= criterion.score ? low : criterion),
           null,
         );
@@ -192,16 +203,16 @@ function PanelLens({ project, tiles }: { project: string; tiles: PanelTile[] }) 
                   )}
                 </Stack>
               </Inline>
-              {scores.map(({ card, latest }) => (
-                <Inline key={card.id} gap="sm" justify="between" className="overview-row">
-                  <Text size="sm">{card.name}</Text>
+              {scores.map(({ scorecard, latest }) => (
+                <Inline key={scorecard.scorecard_id} gap="sm" justify="between" className="overview-row">
+                  <Text size="sm">{scorecard.name}</Text>
                   {latest ? (
                     <ScoreFigure entry={latest} />
                   ) : (
                     <Link
-                      href={scoreWithHref(project, card)}
+                      href={scoreWithHref(project, scorecard)}
                       iconEnd="forward"
-                      aria-label={`Score a page with ${card.name}`}
+                      aria-label={`Score a page with ${scorecard.name}`}
                     >
                       Score a page
                     </Link>
@@ -209,11 +220,11 @@ function PanelLens({ project, tiles }: { project: string; tiles: PanelTile[] }) 
                 </Inline>
               ))}
               {finding && (
-                <MarginNote label={finding.question} tone="pen">
+                <MarginNote label={finding.criterion_title} tone="pen">
                   {finding.improvement}
                 </MarginNote>
               )}
-              <PanelGap project={project} tile={tile} />
+              <PersonaGap project={project} tile={tile} />
             </Stack>
           </Panel>
         );
@@ -250,8 +261,8 @@ function PagesLens({ project, tiles }: { project: string; tiles: PageTile[] }) {
                 </Stack>
               </Inline>
               {page.scores.map(({ latest, previous }) => (
-                <Inline key={latest.card.lineage} gap="sm" justify="between" className="overview-row">
-                  <Text size="sm">{latest.card.name}</Text>
+                <Inline key={latest.summary.scorecard_id} gap="sm" justify="between" className="overview-row">
+                  <Text size="sm">{latest.summary.name}</Text>
                   <Inline gap="sm">
                     {previous && <ChangeNote before={previous} after={latest} />}
                     <ScoreFigure entry={latest} />
@@ -290,13 +301,13 @@ export function LatestResults({ project, overview }: { project: string; overview
           onChange={(key: Key | null) => setLens(LENSES.find((choice) => choice === key) ?? "scores")}
         >
           <ToggleButton id="scores">Scores</ToggleButton>
-          <ToggleButton id="panel">Panel</ToggleButton>
+          <ToggleButton id="personas">Personas</ToggleButton>
           <ToggleButton id="pages">Pages</ToggleButton>
         </Segmented>
       }
     >
       {lens === "scores" && <ScoresLens project={project} tiles={overview.scores} />}
-      {lens === "panel" && <PanelLens project={project} tiles={overview.panel} />}
+      {lens === "personas" && <PersonasLens project={project} tiles={overview.personas} />}
       {lens === "pages" && <PagesLens project={project} tiles={overview.pages} />}
     </Section>
   );

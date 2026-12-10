@@ -10,11 +10,11 @@ from personascore.general.backend.work import consumer
 from personascore.general.backend.work.tasks import Task
 from personascore.ontology.backend.stored import now
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_interrupted_handler_can_be_replayed_by_a_new_consumer(store, monkeypatch):
-    queue = store.deliveries
+    queue = store.task_deliveries
     await queue.put(Task("offline", {"job": "one"}))
     claimed = await queue.claim(now())
     entered = asyncio.Event()
@@ -50,8 +50,8 @@ async def test_consumer_continues_after_a_handler_failure(store, monkeypatch):
             raise ValueError("test failure")
 
     monkeypatch.setattr(consumer, "dispatch", dispatch)
-    await store.deliveries.put(Task("check", {"job": "failed"}))
-    await store.deliveries.put(Task("check", {"job": "next"}))
+    await store.task_deliveries.put(Task("check", {"job": "failed"}))
+    await store.task_deliveries.put(Task("check", {"job": "next"}))
     worker = asyncio.create_task(consumer.consume(store))
     try:
         await asyncio.wait_for(completed.wait(), timeout=5)

@@ -10,7 +10,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
-import type { LoopOut, ProjectOut } from "@/general/frontend/backend_api/types";
+import type { ImprovementLoopOut, ProjectOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
 import { optimization } from "@/optimizer/frontend/optimizer_testing";
 import { persona } from "@/personas/frontend/personas_testing";
@@ -36,21 +36,21 @@ function fakeProject(records: Partial<Records> = {}, product?: ProjectOut["produ
   return fakeApi({
     [BASE]: () => json(project(product ? { product } : {})),
     [`${BASE}/personas`]: () => json(records.personas ?? []),
-    [`${BASE}/scorecards`]: () => json(records.cards ?? []),
+    [`${BASE}/scorecards`]: () => json(records.scorecards ?? []),
     [`${BASE}/score-runs`]: () => json(records.runs ?? []),
-    [`${BASE}/loops`]: () => json(records.loops ?? []),
-    [`${BASE}/optimizations`]: () => json(records.optimizations ?? []),
+    [`${BASE}/improvement-loops`]: () => json(records.loops ?? []),
+    [`${BASE}/content-optimizations`]: () => json(records.optimizations ?? []),
     [`${BASE}/score-runs/run_2`]: () =>
       json(
         scoreRunDetail({
           id: "run_2",
           evaluations: [
             evaluation({
-              criteria: [
+              criterion_results: [
                 criterion(),
                 criterion({
                   criterion_id: "next_step",
-                  question: "Is the next step proportionate to a first visit?",
+                  criterion_title: "Is the next step proportionate to a first visit?",
                   score: 40,
                   improvement: "Offer a way to see the product working without a call.",
                 }),
@@ -65,26 +65,42 @@ function fakeProject(records: Partial<Records> = {}, product?: ProjectOut["produ
 const renderOverview = () => renderScreens(insightsScreens, "/p/proj_1");
 
 const PRICING = "https://acme.example/pricing";
-const baseline = scoreRun({ id: "run_1", url: PRICING, created_at: "2026-03-07T09:00:00Z" });
+const baseline = scoreRun({
+  id: "run_1",
+  scoring_input: { kind: "web", url: PRICING, viewport: "desktop" },
+  created_at: "2026-03-07T09:00:00Z",
+});
 const revision = scoreRun({
   id: "run_2",
-  url: PRICING,
+  scoring_input: { kind: "web", url: PRICING, viewport: "desktop" },
   created_at: "2026-03-09T09:00:00Z",
-  cards: [runCard({ score: 84, low: 81, high: 87 })],
+  evaluation_summaries: [runCard({ score: 84, low: 81, high: 87 })],
 });
-const head = persona({ researched_at: "2026-03-06T11:00:00Z" });
+const head = persona({ id: "per_1", researched_at: "2026-03-06T11:00:00Z" });
 const pricingCard = cardListing({
-  source: { kind: "personas", persona_ids: ["pers_1"] } as never,
-  source_personas: [{ persona_id: "pers_1", persona_ref: null, name: "Head of Product", color: "coral" }] as never,
+  authoring_source: { kind: "personas", persona_ids: ["per_1"] },
+  source_personas: [
+    { persona_id: "per_1", persona_ref: null, name: "Head of Product", color: "coral", character: null },
+  ],
 });
-const loop: LoopOut = { id: "loop_1", goal: "Make pricing clearer", baseline: "run_1", outcome: null };
+const loop: ImprovementLoopOut = {
+  id: "loop_1",
+  goal: "Make pricing clearer",
+  baseline_run_id: "run_1",
+  decision: null,
+};
 
 /** A project that has been scored twice on one page, with a loop open on the first score. */
-const SCORED: Partial<Records> = { personas: [head], cards: [pricingCard], runs: [revision, baseline], loops: [loop] };
+const SCORED: Partial<Records> = {
+  personas: [head],
+  scorecards: [pricingCard],
+  runs: [revision, baseline],
+  loops: [loop],
+};
 
 describe("ProjectOverviewScreen", () => {
   describe("the header", () => {
-    it("names the project, links its website in a new tab and shows its brief", async () => {
+    it("names the project, links its website in a new tab and shows its product description", async () => {
       fakeProject();
       await renderOverview();
       expect(await screen.findByRole("heading", { name: "Acme Analytics", level: 1 })).toBeTruthy();
@@ -93,19 +109,19 @@ describe("ProjectOverviewScreen", () => {
       expect(link.getAttribute("target"), "in a new tab, so the app stays open").toBe("_blank");
       expect(link.getAttribute("rel"), "without telling that site where the visitor came from").toBe("noreferrer");
       const product = await screen.findByRole("region", { name: "Product" });
-      expect(within(product).getByText("Dashboards for small shops."), "the brief is shown in full").toBeTruthy();
+      expect(within(product).getByText("Dashboards for small shops."), "the description is shown in full").toBeTruthy();
       expect(document.title, "the browser tab names the project").toContain("Acme Analytics");
     });
 
     it("shows an address that is not a web address as text, never as a link", async () => {
-      fakeProject({}, { url: "javascript:alert(1)", brief: "", category: "", alternatives: [] });
+      fakeProject({}, { url: "javascript:alert(1)", description: "", category: "", alternatives: [] });
       await renderOverview();
       expect(await screen.findByText("javascript:alert(1)"), "the stored value is still shown").toBeTruthy();
       expect(screen.queryByRole("link", { name: /javascript/ }), "but it cannot be followed").toBeNull();
     });
 
-    it("leaves out a website and a brief the project does not have", async () => {
-      fakeProject({}, { url: null, brief: "", category: "", alternatives: [] });
+    it("leaves out a website and description the project does not have", async () => {
+      fakeProject({}, { url: null, description: "", category: "", alternatives: [] });
       await renderOverview();
       await screen.findByRole("region", { name: "Get your first score" });
       expect(screen.queryByRole("region", { name: "Product" }), "nothing to say about the product").toBeNull();
@@ -148,7 +164,7 @@ describe("ProjectOverviewScreen", () => {
     });
 
     it("marks steps done by what the project holds and moves the action on", async () => {
-      fakeProject({ personas: [persona()] });
+      fakeProject({ personas: [persona({ id: "per_1" })] });
       await renderOverview();
       expect(await steps()).toEqual([
         ["Add a persona", "Done", false],
@@ -159,13 +175,11 @@ describe("ProjectOverviewScreen", () => {
       const path = screen.getByRole("region", { name: "Get your first score" });
       expect(within(path).getByText("1 of 4 done")).toBeTruthy();
       const action = within(path).getByRole("link", { name: "Research Head of Product" });
-      expect(action.getAttribute("href"), "research starts on the persona's own page").toBe(
-        "/p/proj_1/personas/pers_1",
-      );
+      expect(action.getAttribute("href"), "research starts on the persona's own page").toBe("/p/proj_1/personas/per_1");
     });
 
     it("asks a project with a scorecard to score a page", async () => {
-      fakeProject({ cards: [cardListing()] });
+      fakeProject({ scorecards: [cardListing()] });
       await renderOverview();
       expect((await steps()).map(([name, , current]) => current && name).filter(Boolean)).toEqual(["Score a page"]);
       const path = screen.getByRole("region", { name: "Get your first score" });
@@ -175,8 +189,8 @@ describe("ProjectOverviewScreen", () => {
     });
 
     it("offers to watch a first score that is being worked out", async () => {
-      const running = scoreRun({ job: job({ state: "running" }), cards: [runCard({ score: null })] });
-      fakeProject({ cards: [cardListing()], runs: [running] });
+      const running = scoreRun({ job: job({ state: "running" }), evaluation_summaries: [runCard({ score: null })] });
+      fakeProject({ scorecards: [cardListing()], runs: [running] });
       await renderOverview();
       const path = await screen.findByRole("region", { name: "Get your first score" });
       const watch = await within(path).findByRole("link", { name: "Watch it score" });
@@ -218,7 +232,7 @@ describe("ProjectOverviewScreen", () => {
     });
 
     it("shows one primary action and at most three more under After that", async () => {
-      const personas = [head, ...["a", "b", "c", "d"].map((n) => persona({ id: `pers_${n}`, name: `Buyer ${n}` }))];
+      const personas = [head, ...["a", "b", "c", "d"].map((n) => persona({ id: `per_${n}`, name: `Buyer ${n}` }))];
       fakeProject({ ...SCORED, personas, optimizations: [optimization()] });
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
@@ -233,13 +247,13 @@ describe("ProjectOverviewScreen", () => {
           .getAllByRole("listitem")
           .map((li) => within(li).getByRole("link").getAttribute("href")),
         "the decision, then two of the four personas waiting for research",
-      ).toEqual(["/p/proj_1/improve?loop=loop_1", "/p/proj_1/personas/pers_a", "/p/proj_1/personas/pers_b"]);
+      ).toEqual(["/p/proj_1/improve?loop=loop_1", "/p/proj_1/personas/per_a", "/p/proj_1/personas/per_b"]);
       expect(document.querySelectorAll(".btn-pri"), "one primary action on the page").toHaveLength(1);
     });
 
     it("says the project is up to date when nothing is pending, and offers to score a page", async () => {
-      const strong = scoreRun({ cards: [runCard({ score: 93, low: 91, high: 95 })] });
-      fakeProject({ personas: [head], cards: [pricingCard], runs: [strong] });
+      const strong = scoreRun({ evaluation_summaries: [runCard({ score: 93, low: 91, high: 95 })] });
+      fakeProject({ personas: [head], scorecards: [pricingCard], runs: [strong] });
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
       expect(within(next).getByRole("heading", { name: "You're up to date" })).toBeTruthy();
@@ -250,7 +264,7 @@ describe("ProjectOverviewScreen", () => {
     });
 
     it("names the weakest score and links to what the scorecard said", async () => {
-      fakeProject({ personas: [head], cards: [pricingCard], runs: [baseline] });
+      fakeProject({ personas: [head], scorecards: [pricingCard], runs: [baseline] });
       await renderOverview();
       const next = await screen.findByRole("region", { name: "Next up" });
       expect(
@@ -268,7 +282,10 @@ describe("ProjectOverviewScreen", () => {
     it("opens on Scores: each scorecard with its score, range and change", async () => {
       fakeProject({
         ...SCORED,
-        cards: [pricingCard, cardListing({ id: "card_2", lineage: "scl_2", name: "Home page" })],
+        scorecards: [
+          pricingCard,
+          cardListing({ scorecard_revision_id: "card_2", scorecard_id: "scl_2", name: "Home page" }),
+        ],
       });
       await renderOverview();
       const region = await results();
@@ -287,13 +304,13 @@ describe("ProjectOverviewScreen", () => {
     });
 
     it("shows the same scores by persona, with the weakest question from the scorecard", async () => {
-      fakeProject({ ...SCORED, personas: [head, persona({ id: "pers_2", name: "Buyer" })] });
+      fakeProject({ ...SCORED, personas: [head, persona({ id: "per_2", name: "Buyer" })] });
       const { user } = await renderOverview();
       const region = await results();
-      await user.click(within(region).getByRole("radio", { name: "Panel" }));
+      await user.click(within(region).getByRole("radio", { name: "Personas" }));
       const [first, second] = within(region).getAllByRole("listitem");
       expect(within(first).getByRole("link", { name: "Head of Product" }).getAttribute("href")).toBe(
-        "/p/proj_1/personas/pers_1",
+        "/p/proj_1/personas/per_1",
       );
       expect(first.textContent).toMatch(/Pricing page.*Score 84/);
       expect(
@@ -303,17 +320,17 @@ describe("ProjectOverviewScreen", () => {
       expect(within(first).getByText("Is the next step proportionate to a first visit?")).toBeTruthy();
       expect(within(second).getByText("Not researched yet"), "a persona with nothing to show says why").toBeTruthy();
       expect(within(second).getByRole("link", { name: "Research Buyer" }).getAttribute("href")).toBe(
-        "/p/proj_1/personas/pers_2",
+        "/p/proj_1/personas/per_2",
       );
     });
 
     it("shows the same scores by page, with the way to score each again", async () => {
       const failed = scoreRun({
         id: "run_bad",
-        url: "https://acme.example/broken",
+        scoring_input: { kind: "web", url: "https://acme.example/broken", viewport: "desktop" },
         created_at: "2026-03-01T09:00:00Z",
         job: job({ state: "failed" }),
-        cards: [runCard({ score: null })],
+        evaluation_summaries: [runCard({ score: null })],
       });
       fakeProject({ ...SCORED, runs: [revision, baseline, failed] });
       const { user } = await renderOverview();
@@ -367,8 +384,8 @@ describe("ProjectOverviewScreen", () => {
         [`${BASE}/personas`]: () => json([head]),
         [`${BASE}/scorecards`]: () => (fail ? failure(500, "The server is busy.") : json([pricingCard])),
         [`${BASE}/score-runs`]: () => (fail ? failure(500, "The server is busy.") : json([baseline])),
-        [`${BASE}/loops`]: () => json([]),
-        [`${BASE}/optimizations`]: () => json([]),
+        [`${BASE}/improvement-loops`]: () => json([]),
+        [`${BASE}/content-optimizations`]: () => json([]),
       });
       const { user } = await renderOverview();
       const alert = await screen.findByRole("alert");
@@ -385,8 +402,8 @@ describe("ProjectOverviewScreen", () => {
         [`${BASE}/personas`]: () => json([head]),
         [`${BASE}/scorecards`]: () => json([pricingCard]),
         [`${BASE}/score-runs`]: () => json([baseline]),
-        [`${BASE}/loops`]: () => failure(500, "The server is busy."),
-        [`${BASE}/optimizations`]: () => failure(500, "The server is busy."),
+        [`${BASE}/improvement-loops`]: () => failure(500, "The server is busy."),
+        [`${BASE}/content-optimizations`]: () => failure(500, "The server is busy."),
       });
       await renderOverview();
       expect(await screen.findByRole("region", { name: "Latest results" })).toBeTruthy();

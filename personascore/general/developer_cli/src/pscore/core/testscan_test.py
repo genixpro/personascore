@@ -37,7 +37,7 @@ def test_python_tags_are_the_union_of_module_class_and_function_marks() -> None:
     """Pytest merges pytestmark, class marks and function marks; the scan does the same."""
     text = """
 import pytest
-pytestmark = [pytest.mark.component, pytest.mark.mongo, pytest.mark.asyncio(loop_scope="module")]
+pytestmark = [pytest.mark.component, pytest.mark.record_store, pytest.mark.asyncio(loop_scope="module")]
 
 @pytest.mark.slow
 @pytest.mark.parametrize("x", [1])
@@ -51,8 +51,8 @@ class TestB:
     file = testscan.scan_python(BACKEND, text)
     got = {t.name: set(t.tags) for t in file.tests}
     assert got == {
-        "test_a": {"component", "mongo", "slow"},
-        "TestB::test_c": {"component", "mongo", "sample_data", "snapshot"},
+        "test_a": {"component", "record_store", "slow"},
+        "TestB::test_c": {"component", "record_store", "sample_data", "snapshot"},
     }, f"builtin marks (asyncio, parametrize) are not tags; got {got}"
 
 
@@ -71,11 +71,11 @@ def test_unknown_tags_and_two_kinds_are_reported() -> None:
     assert sorted(rules(BACKEND, text)) == ["kind", "unknown-tag"], "fast is unknown; snapshot and sync are two kinds"
 
 
-def test_a_test_taking_the_store_must_declare_mongo() -> None:
+def test_a_test_taking_the_store_must_declare_record_store() -> None:
     """Taking the store or deal fixture means a real MongoDB, so the test says so."""
     text = "import pytest\npytestmark = pytest.mark.component\nasync def test_a(store): ...\n"
-    assert rules(BACKEND, text) == ["needs"], "store without mongo"
-    tagged = "import pytest\npytestmark = [pytest.mark.component, pytest.mark.mongo]\nasync def test_a(store): ...\n"
+    assert rules(BACKEND, text) == ["needs"], "store without record_store"
+    tagged = "import pytest\npytestmark = [pytest.mark.component, pytest.mark.record_store]\nasync def test_a(store): ...\n"
     assert rules(BACKEND, tagged) == [], "declared, so clean"
 
 

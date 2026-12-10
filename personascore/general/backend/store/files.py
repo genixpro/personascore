@@ -2,7 +2,7 @@
 """File storage: page captures, source snapshots and anything else too large for the database.
 
 Local directory in development and tests, Cloud Storage in the cloud. Paths are
-always relative, under `project_folder(org_id, project_id)`.
+always relative, under `project_folder(workspace_id, project_id)`.
 
 The methods are async: aiofiles for the local directory, gcloud-aio-storage for Cloud Storage.
 
@@ -129,7 +129,7 @@ async def _rechunk(chunks: AsyncIterable[bytes], size: int) -> AsyncIterator[tup
 
 
 class LocalFileStore:
-    """Files in a folder on this machine. The folder is FILES_ROOT."""
+    """Files in a folder on this machine. The folder is ARTIFACT_STORE_ROOT."""
 
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
@@ -402,7 +402,7 @@ class GcsFileStore:
 
 
 async def _write(p: Path, data: bytes) -> None:
-    """Write `data` to `p`, creating its folders first (paths nest by organization and project)."""
+    """Write `data` to `p`, creating its folders first (paths nest by workspace and project)."""
     await aiofiles.os.makedirs(p.parent, exist_ok=True)
     async with aiofiles.open(p, "wb") as f:
         await f.write(data)
@@ -420,15 +420,15 @@ def get_files() -> FileStore:
     """The process-wide store for the validated local or GCS file backend."""
     # Cached so every caller shares one store, and so the GCS client's HTTP session and download cache are shared.
     s = get_settings()
-    if s.files_backend == "gcs":
+    if s.artifact_store_backend == "gcs":
         return GcsFileStore(s.gcs_bucket)
-    return LocalFileStore(str(REPO_ROOT / s.files_root))
+    return LocalFileStore(str(REPO_ROOT / s.artifact_store_root))
 
 
-def project_folder(org_id: str, project_id: str) -> str:
+def project_folder(workspace_id: str, project_id: str) -> str:
     """The prefix of every file a project stores, whatever its kind: what deleting the project removes.
 
-    Nested under the organization, so one tenant's files sit under one prefix. It ends with "/" so it is never the
+    Nested under the workspace, so one tenant's files sit under one prefix. It ends with "/" so it is never the
     start of another project's paths (project `p1` is not a prefix of `p10`).
     """
-    return f"orgs/{org_id}/projects/{project_id}/"
+    return f"workspaces/{workspace_id}/projects/{project_id}/"

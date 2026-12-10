@@ -11,11 +11,11 @@ import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { failure, fakeApi } from "@/general/frontend/backend_api/api_testing";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
-import { OpenCaptureButton, POPUP_BLOCKED, useCapturePdf } from "./capturePdf";
+import { OpenEvidenceButton, POPUP_BLOCKED, useEvidencePdf } from "./evidencePdf";
 import { stubCaptureTab } from "./scorecards_testing";
 
-const PDF = "GET /api/projects/proj_1/captures/cap_1/pdf";
-const PDF_PATH = "/api/projects/proj_1/captures/cap_1/pdf";
+const PDF = "GET /api/projects/proj_1/scoring-evidence/evd_1/pdf";
+const PDF_PATH = "/api/projects/proj_1/scoring-evidence/evd_1/pdf";
 const pdfAnswer = () => new Response(new Blob(["%PDF-1.7"]), { headers: { "Content-Type": "application/pdf" } });
 
 let browser: ReturnType<typeof stubCaptureTab>;
@@ -23,10 +23,10 @@ beforeEach(() => {
   browser = stubCaptureTab();
 });
 
-describe("useCapturePdf", () => {
+describe("useEvidencePdf", () => {
   it("opens a tab during the click, then points it at the downloaded PDF at the page asked for", async () => {
     const api = fakeApi({ [PDF]: pdfAnswer });
-    const { result } = renderHook(() => useCapturePdf("proj_1", "cap_1"));
+    const { result } = renderHook(() => useEvidencePdf("proj_1", "evd_1"));
     act(() => result.current.open(3));
     expect(
       browser.open,
@@ -44,7 +44,7 @@ describe("useCapturePdf", () => {
 
   it("downloads the PDF once however many pages are opened", async () => {
     const api = fakeApi({ [PDF]: pdfAnswer });
-    const { result } = renderHook(() => useCapturePdf("proj_1", "cap_1"));
+    const { result } = renderHook(() => useEvidencePdf("proj_1", "evd_1"));
     act(() => result.current.open(1));
     await waitFor(() => expect(browser.tab.location.replace, "the first page opened").toHaveBeenCalledTimes(1));
     act(() => result.current.open(2));
@@ -57,7 +57,7 @@ describe("useCapturePdf", () => {
 
   it("releases its copy of the PDF when the screen is left", async () => {
     fakeApi({ [PDF]: pdfAnswer });
-    const { result, unmount } = renderHook(() => useCapturePdf("proj_1", "cap_1"));
+    const { result, unmount } = renderHook(() => useEvidencePdf("proj_1", "evd_1"));
     act(() => result.current.open(1));
     await waitFor(() => expect(browser.tab.location.replace, "the PDF opened").toHaveBeenCalledOnce());
     expect(browser.revoke, "the copy is kept while the screen is open").not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("useCapturePdf", () => {
     const api = fakeApi({
       [PDF]: () => (++attempts === 1 ? failure(404, "That capture was not found.") : pdfAnswer()),
     });
-    const { result } = renderHook(() => useCapturePdf("proj_1", "cap_1"));
+    const { result } = renderHook(() => useEvidencePdf("proj_1", "evd_1"));
     act(() => result.current.open(2));
     await waitFor(() =>
       expect(result.current.error, "the server's reason is reported").toBe("That capture was not found."),
@@ -89,7 +89,7 @@ describe("useCapturePdf", () => {
   it("says the browser blocked the tab, without downloading a file it could not show", () => {
     const api = fakeApi({ [PDF]: pdfAnswer });
     browser.open.mockReturnValue(null);
-    const { result } = renderHook(() => useCapturePdf("proj_1", "cap_1"));
+    const { result } = renderHook(() => useEvidencePdf("proj_1", "evd_1"));
     act(() => result.current.open(1));
     expect(result.current.error, "the person is told what to allow").toBe(POPUP_BLOCKED);
     expect(api.calls, "nothing was downloaded").toHaveLength(0);
@@ -97,7 +97,7 @@ describe("useCapturePdf", () => {
 
   it("does nothing when there is no capture to open", () => {
     fakeApi({});
-    const { result } = renderHook(() => useCapturePdf("proj_1", null));
+    const { result } = renderHook(() => useEvidencePdf("proj_1", null));
     act(() => result.current.open(1));
     expect(browser.open, "no tab is opened for a capture that does not exist").not.toHaveBeenCalled();
   });
@@ -105,28 +105,28 @@ describe("useCapturePdf", () => {
 
 /** Two buttons sharing one opener, as a run's screen has: one for the whole capture, one for page 3. */
 function TwoButtons() {
-  const pdf = useCapturePdf("proj_1", "cap_1");
+  const pdf = useEvidencePdf("proj_1", "evd_1");
   return (
     <>
       <div data-testid="whole">
-        <OpenCaptureButton pdf={pdf} page={1} />
+        <OpenEvidenceButton pdf={pdf} page={1} />
       </div>
       <div data-testid="page-3">
-        <OpenCaptureButton pdf={pdf} page={3} variant="link" />
+        <OpenEvidenceButton pdf={pdf} page={3} variant="link" />
       </div>
     </>
   );
 }
 
-describe("OpenCaptureButton", () => {
+describe("OpenEvidenceButton", () => {
   it("opens the capture at its own page, and names that page when it sits beside a judgment", async () => {
     fakeApi({ [PDF]: pdfAnswer });
     const { user } = renderWithProviders(<TwoButtons />);
     expect(
-      screen.getByRole("button", { name: "Open capture" }),
+      screen.getByRole("button", { name: "Open evidence PDF" }),
       "the capture's own button is plainly named",
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open capture at page 3" }));
+    await user.click(screen.getByRole("button", { name: "Open evidence PDF at page 3" }));
     await waitFor(() =>
       expect(browser.tab.location.replace, "the button's page is the one opened").toHaveBeenCalledExactlyOnceWith(
         "blob:capture-1#page=3",
@@ -137,7 +137,7 @@ describe("OpenCaptureButton", () => {
   it("reports a failure beside the button that was pressed, and not beside the others", async () => {
     fakeApi({ [PDF]: () => failure(404, "That capture was not found.") });
     const { user } = renderWithProviders(<TwoButtons />);
-    await user.click(screen.getByRole("button", { name: "Open capture at page 3" }));
+    await user.click(screen.getByRole("button", { name: "Open evidence PDF at page 3" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent, "the server's reason is shown").toBe("That capture was not found.");
     expect(screen.getByTestId("page-3").contains(alert), "where the person pressed").toBe(true);

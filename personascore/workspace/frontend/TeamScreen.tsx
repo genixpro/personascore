@@ -18,10 +18,10 @@ import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 
 /** Refresh permissions on focus so an owner returning after a handoff sees their current role. */
 export function TeamScreen() {
-  const { org = "" } = useAddressParams();
+  const { workspace = "" } = useAddressParams();
   const query = useQuery({
-    queryKey: ["team", org],
-    queryFn: () => api.team(org),
+    queryKey: ["team", workspace],
+    queryFn: () => api.team(workspace),
     refetchOnWindowFocus: "always",
     refetchInterval: 30000,
   });
@@ -42,7 +42,7 @@ export function TeamScreen() {
     );
   return (
     <>
-      <Team key={org} org={org} team={query.data} />
+      <Team key={workspace} workspace={workspace} team={query.data} />
       <RefreshNotice query={query} />
     </>
   );
@@ -55,7 +55,7 @@ interface Action {
 }
 
 /** Keep editable fields local and derive privileges and membership from the current server response. */
-function Team({ org, team }: { org: string; team: TeamView }) {
+function Team({ workspace, team }: { workspace: string; team: TeamView }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState(team.name);
   const [confirmation, setConfirmation] = useState<Action | null>(null);
@@ -69,14 +69,14 @@ function Team({ org, team }: { org: string; team: TeamView }) {
     onSettled: async () => {
       setConfirmation(null);
       await Promise.all([
-        cache.invalidateQueries({ queryKey: ["team", org] }),
+        cache.invalidateQueries({ queryKey: ["team", workspace] }),
         cache.invalidateQueries({ queryKey: keys.me }),
       ]);
     },
   });
   // Transport failure leaves the invitation usable via its link.
   const send = async (address: string) => {
-    const invite = await api.inviteTeammate(org, address);
+    const invite = await api.inviteTeammate(workspace, address);
     setEmail("");
     setNotice(
       invite.delivery === "sent"
@@ -120,7 +120,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
         <ItemList aria-label="Members">
           {team.members.map((person) => {
             // Everyone can leave. Only owners may change another member’s access.
-            const self = person.uid === team.uid;
+            const self = person.user_id === team.user_id;
             const owner = person.role === "owner";
             const locked = owner && owners === 1;
             const remove = self ? "Leave workspace" : "Remove member";
@@ -128,7 +128,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
             // Role changes and removal both go through the confirmation dialog, which says what the person loses.
             return (
               <Item
-                key={person.uid}
+                key={person.user_id}
                 title={`${person.label}${self ? " (you)" : ""}`}
                 status={<StatusMark tone="neutral">{owner ? "Owner" : "Member"}</StatusMark>}
                 meta={
@@ -151,7 +151,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
                             detail: owner
                               ? `${person.label} will keep project access and lose owner permissions.`
                               : `${person.label} will be able to manage the team, purchases, API keys, and agent connections.`,
-                            run: () => api.changeRole(org, person.uid, owner ? "member" : "owner"),
+                            run: () => api.changeRole(workspace, person.user_id, owner ? "member" : "owner"),
                           })
                         }
                       >
@@ -168,7 +168,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
                             label: remove,
                             detail: `${person.label} will lose access to every project in ${team.name}.`,
                             run: async () => {
-                              await api.removeMember(org, person.uid);
+                              await api.removeMember(workspace, person.user_id);
                               if (self) {
                                 // Home redirects based on /me. Refresh it before redirecting a departing founder.
                                 await cache.query({ queryKey: keys.me, queryFn: api.me, staleTime: 0 });
@@ -235,7 +235,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
                         setConfirmation({
                           label: "Revoke invitation",
                           detail: `The invitation for ${invite.email} will stop working.`,
-                          run: () => api.revokeInvitation(org, invite.token),
+                          run: () => api.revokeInvitation(workspace, invite.token),
                         })
                       }
                     >
@@ -254,7 +254,7 @@ function Team({ org, team }: { org: string; team: TeamView }) {
             aria-label="Workspace name"
             onSubmit={(event) => {
               event.preventDefault();
-              change.mutate(() => api.renameWorkspace(org, name.trim()));
+              change.mutate(() => api.renameWorkspace(workspace, name.trim()));
             }}
             actions={
               <Button type="submit" isDisabled={!name.trim() || name.trim() === team.name || change.isPending}>

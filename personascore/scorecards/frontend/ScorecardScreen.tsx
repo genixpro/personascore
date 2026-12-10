@@ -57,7 +57,7 @@ export function ScorecardScreen() {
     );
   return (
     <>
-      <CardView key={query.data.id} project={project} card={query.data} />
+      <CardView key={query.data.scorecard_revision_id} project={project} card={query.data} />
       <RefreshNotice query={query} />
     </>
   );
@@ -65,14 +65,14 @@ export function ScorecardScreen() {
 
 /** The page's sections, in order; Questions opens first (user decision, 2026-12-09). */
 const CARD_TABS = [
-  { id: "questions", label: "Criteria" },
+  { id: "criteria", label: "Criteria" },
   { id: "score", label: "Score" },
   { id: "history", label: "History" },
 ] as const satisfies readonly { id: ScorecardTab; label: string }[];
 
 /** The tab the address names, or Questions when it names none of them. */
 function tabOf(value: string | null): ScorecardTab {
-  return CARD_TABS.find((tab) => tab.id === value)?.id ?? "questions";
+  return CARD_TABS.find((tab) => tab.id === value)?.id ?? "criteria";
 }
 
 /** Keep the edit form mounted when a live update marks its base revision historical. */
@@ -80,7 +80,7 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
   const [editing, setEditing] = useState(false);
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get("tab"));
-  const current = card.current_id === card.id;
+  const current = card.current_revision_id === card.scorecard_revision_id;
   const editable = current && !editing;
   /** Keep the chosen tab in the address, beside the page and loop a score was asked for with. */
   const choose = (next: string) =>
@@ -111,7 +111,7 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
                 card={card}
                 onRename={() => {
                   setEditing(true);
-                  choose("questions");
+                  choose("criteria");
                 }}
               />
             )
@@ -136,14 +136,14 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
             </Inline>
             <Inline gap="xs">
               <Text tone="muted">
-                Version {card.version}
-                {current ? "" : " · Historical version"}
+                Revision {card.revision_number}
+                {current ? "" : " · Historical revision"}
                 {card.archived ? " · Archived" : ""}
               </Text>
-              {/* A historical version is a fact about this page, so the way to the current one sits beside it. */}
+              {/* A historical revision is a fact about this page, so the way to the current one sits beside it. */}
               {!current && (
                 <Link
-                  href={scorecardHref(project, card.current_id)}
+                  href={scorecardHref(project, card.current_revision_id)}
                   target={editing ? "_blank" : undefined}
                   iconEnd={editing ? "external" : "forward"}
                 >
@@ -155,7 +155,7 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
         </ScreenHeader>
       </div>
       {!current && editing && (
-        <Text role="status">A newer version is available. Your draft is still here for comparison.</Text>
+        <Text role="status">A newer revision is available. Your draft is still here for comparison.</Text>
       )}
       <SectionTabs screen="Scorecard" sections={CARD_TABS} selected={tab} onChange={choose}>
         {tab === "score" ? (
@@ -177,33 +177,36 @@ function useSave(project: string, card: CardDetail) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   return useMutation({
-    mutationFn: (edit: CardEdit) => api.saveScorecard(project, card.id, edit),
+    mutationFn: (edit: Pick<CardEdit, "name">) =>
+      api.saveScorecard(project, card.scorecard_id, {
+        ...edit,
+        base_scorecard_revision_id: card.scorecard_revision_id,
+      }),
     onSuccess: (next) => {
       void cache.invalidateQueries({ queryKey: keys.scorecards(project) });
-      cache.setQueryData(keys.scorecard(project, next.id), next);
-      void navigate(scorecardHref(project, next.url_segment ?? next.id));
+      cache.setQueryData(keys.scorecard(project, next.scorecard_revision_id), next);
+      void navigate(scorecardHref(project, next.url_segment ?? next.scorecard_revision_id));
     },
     // Re-read the pinned revision after a conflict so the comparison link leads to the winner.
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409)
-        void cache.invalidateQueries({ queryKey: keys.scorecard(project, card.id) });
+        void cache.invalidateQueries({ queryKey: keys.scorecard(project, card.scorecard_revision_id) });
     },
   });
 }
 
 /**
  * The card's upkeep behind one button: rename it, regenerate its questions, or archive it (hidden from the library and
- * from scoring) or restore it. Renaming opens the form on the page; archiving saves a new revision and opens it.
+ * from scoring) or restore it. Renaming opens the form on the page, and archiving keeps the revision.
  */
 function CardMenu({ project, card, onRename }: { project: string; card: CardDetail; onRename: () => void }) {
-  const navigate = useNavigate();
+  const { card: routeScorecard = card.url_segment } = useAddressParams();
   const cache = useQueryClient();
   const change = useMutation({
-    mutationFn: () => api.archiveScorecard(project, card.id, { archived: !card.archived }),
+    mutationFn: () => api.archiveScorecard(project, card.scorecard_id, { archived: !card.archived }),
     onSuccess: (next) => {
-      void cache.invalidateQueries({ queryKey: keys.scorecards(project) });
-      cache.setQueryData(keys.scorecard(project, next.id), next);
-      void navigate(scorecardHref(project, next.url_segment ?? next.id));
+      void cache.invalidateQueries({ queryKey: keys.scorecards(project), exact: true });
+      cache.setQueryData(keys.scorecard(project, routeScorecard), { ...card, archived: next.archived });
     },
   });
   return (
@@ -217,7 +220,10 @@ function CardMenu({ project, card, onRename }: { project: string; card: CardDeta
         <MenuItem id="rename" onAction={onRename}>
           Rename
         </MenuItem>
-        <MenuItem id="regenerate" href={scorecardRegenerateHref(project, "judges", card.id)}>
+        <MenuItem
+          id="regenerate"
+          href={scorecardRegenerateHref(project, "authoring-source", card.scorecard_revision_id)}
+        >
           Regenerate
         </MenuItem>
         <MenuItem id="archive" onAction={() => change.mutate()} isDisabled={change.isPending}>
@@ -248,7 +254,7 @@ function Rename({ project, card, onCancel }: { project: string; card: CardDetail
           <Button
             variant="pri"
             type="submit"
-            isDisabled={!name.trim() || card.current_id !== card.id}
+            isDisabled={!name.trim() || card.current_revision_id !== card.scorecard_revision_id}
             isPending={save.isPending}
           >
             Save name

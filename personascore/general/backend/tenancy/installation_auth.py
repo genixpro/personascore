@@ -48,7 +48,7 @@ async def signed_in(
     response.set_cookie(
         HUMAN_COOKIE,
         token,
-        secure=request.url.scheme == "https" or (get_settings().mcp_origin or "").startswith("https://"),
+        secure=request.url.scheme == "https" or (get_settings().public_origin or "").startswith("https://"),
         httponly=True,
         samesite="strict",
         max_age=12 * 3600,
@@ -62,7 +62,7 @@ async def login(
     body: Login, request: Request, settings: Settings = Depends(get_settings), store: Store = Depends(get_store)
 ) -> Response:
     """Verify a password and establish a revocable browser session."""
-    if settings.selected_auth_mode != "local":
+    if settings.selected_auth_mode != "password":
         raise HTTPException(404)
     if not await store.human_accounts.allow_login(request.client.host if request.client else "unknown"):
         raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.")
@@ -73,7 +73,9 @@ async def login(
     derived = await asyncio.to_thread(_derive, body.password, bytes.fromhex(salt))
     if not hmac.compare_digest(derived, expected) or not row:
         raise HTTPException(401, "Email or password incorrect.")
-    return await signed_in(request, store, BrowserIdentity(uid=row[0], email=email, email_verified=True), "local", row[2])
+    return await signed_in(
+        request, store, BrowserIdentity(user_id=row[0], email=email, email_verified=True), "local", row[2]
+    )
 
 
 @router.post("/logout", status_code=204)

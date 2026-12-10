@@ -8,8 +8,8 @@ import sys
 
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store.connection import document_database
+from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.document_database import DocumentDatabase
-from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.sql_engine import PostgreSQLEngine
 from personascore.general.backend.store.store import Store, close_clients, get_db
 
@@ -22,11 +22,13 @@ class ResetRefusedError(Exception):
 
 def check_resettable(settings: Settings) -> None:
     """Raise ResetRefusedError unless the configured database is a local personascore one."""
-    if settings.env != "local":
-        raise ResetRefusedError(f"ENV is '{settings.env}': only a local database can be reset.")
-    if settings.selected_data_backend != "mongodb":
+    if settings.runtime_environment != "local":
+        raise ResetRefusedError(
+            f"RUNTIME_ENVIRONMENT is '{settings.runtime_environment}': only a local database can be reset."
+        )
+    if settings.selected_record_store_backend != "mongodb":
         target = document_database(settings)
-        if settings.selected_data_backend == "postgresql" and not target.name.startswith(LOCAL_DB_PREFIX):
+        if settings.selected_record_store_backend == "postgresql" and not target.name.startswith(LOCAL_DB_PREFIX):
             raise ResetRefusedError(f"Only PostgreSQL databases named {LOCAL_DB_PREFIX}* can be reset.")
         return
     if not settings.mongodb_db.startswith(LOCAL_DB_PREFIX):
@@ -46,7 +48,7 @@ async def reset(settings: Settings, db: Db) -> str:
         await db.clear()
         await Store(db).ensure_indexes()
         return db.name
-    if settings.selected_data_backend != "mongodb" or db.name != settings.mongodb_db:
+    if settings.selected_record_store_backend != "mongodb" or db.name != settings.mongodb_db:
         raise ResetRefusedError(f"Asked to drop '{db.name}', but MONGODB_DB is '{settings.mongodb_db}'.")
     await db.client.drop_database(db.name)
     await Store(db).ensure_indexes()
@@ -71,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         settings = get_settings()
         check_resettable(settings)
         if not args.yes:
-            backend = settings.selected_data_backend
+            backend = settings.selected_record_store_backend
             target = settings.mongodb_db if backend == "mongodb" else document_database(settings).name
             print(f"This deletes every project in the {backend} store {target}. Run again with --yes to do it.")  # noqa: T201
             return 1

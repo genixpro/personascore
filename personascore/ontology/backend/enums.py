@@ -46,7 +46,7 @@ class ClaimKind(StrEnum):
     """How they evaluate and buy: who they involve, where they look, what they need to see."""
 
 
-class ResearchSection(StrEnum):
+class ResearchModule(StrEnum):
     """A part of a persona its research covers. The user chooses them; the role is always one (sections.py)."""
 
     role = "role"
@@ -104,12 +104,12 @@ class BuyingRole(StrEnum):
 
 
 class MemberRole(StrEnum):
-    """What a member may do in an organization."""
+    """What a member may do in a workspace."""
 
     owner = "owner"
     """Manages members and settings as well as everything a member can do."""
     member = "member"
-    """Creates and works on the organization's projects."""
+    """Creates and works on the workspace's projects."""
 
 
 class Viewport(StrEnum):
@@ -138,7 +138,7 @@ class JobKind(StrEnum):
     """Propose a scorecard's questions, weights and anchors from a founder's description of it."""
     scorecard_avatar = "scorecard_avatar"
     """Choose and draw the icon one scorecard is recognised by."""
-    optimization = "optimization"
+    content_optimization = "content_optimization"
     """Write variants of a piece of content, have scorecards judge them, and refine the best over several rounds."""
 
 

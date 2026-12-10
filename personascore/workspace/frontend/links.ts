@@ -3,9 +3,9 @@
  * the routes in screens.ts.
  */
 
-/** An organisation's projects. The id is encoded, so an odd id cannot change which route is matched. */
-export function orgHref(orgId: string): string {
-  return `/o/${encodeURIComponent(orgId)}`;
+/** A workspace's projects. The id is encoded, so an odd id cannot change which route is matched. */
+export function workspaceHref(workspaceId: string): string {
+  return `/w/${encodeURIComponent(workspaceId)}`;
 }
 
 /** One project's overview. */

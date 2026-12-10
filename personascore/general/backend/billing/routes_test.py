@@ -8,38 +8,44 @@ from uuid import UUID
 
 import pytest
 
-from personascore.conftest import ORG_ID, PROJECT_ID
+from personascore.conftest import PROJECT_ID, WORKSPACE_ID
 from personascore.general.backend.api.client_testing import OTHER_USER, api_client
 from personascore.general.backend.config import Settings
 from personascore.general.backend.store.personas import draft_persona_id
 from personascore.general.backend.store.store_testing import SCOPE, scorecard
 from personascore.ontology.backend.scope import ProjectScope
 
-pytestmark = [pytest.mark.component, pytest.mark.mongo]
+pytestmark = [pytest.mark.component, pytest.mark.record_store]
 
 
 async def test_foreign_workspace_and_project_cannot_be_quoted_or_funded(store, project, monkeypatch):
     """All user-facing billing routes use the existing membership boundary."""
     async with api_client(store, monkeypatch, user=OTHER_USER) as client:
-        assert (await client.get(f"/api/orgs/{ORG_ID}/billing")).status_code == 404
-        assert (await client.post(f"/api/orgs/{ORG_ID}/billing/checkout", json={"pack": "small"})).status_code == 404
-        assert (await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json={"action": "score"})).status_code == 404
+        assert (await client.get(f"/api/workspaces/{WORKSPACE_ID}/billing")).status_code == 404
+        assert (
+            await client.post(f"/api/workspaces/{WORKSPACE_ID}/billing/checkout", json={"pack": "small"})
+        ).status_code == 404
+        assert (
+            await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json={"pricing_target": {"kind": "score_run"}})
+        ).status_code == 404
 
 
 async def test_without_stripe_keys_the_wallet_and_quotes_work_and_buying_is_refused_plainly(store, project, monkeypatch):
     """A local checkout has no Stripe keys: pricing and the starter grant must not depend on them."""
     await store.scorecards.insert(SCOPE, scorecard("card_quote"))
     async with api_client(store, monkeypatch) as client:
-        wallet = (await client.get(f"/api/orgs/{ORG_ID}/billing")).json()
-        assert (wallet["balance"], wallet["checkout_mode"]) == (8, "disabled")
+        wallet = (await client.get(f"/api/workspaces/{WORKSPACE_ID}/billing")).json()
+        assert (wallet["balance_credits"], wallet["checkout_mode"]) == ("8", "disabled")
+        assert wallet["packs"][0]["credits"] == "100"
         quoted = await client.post(
-            f"/api/projects/{PROJECT_ID}/billing/quote", json={"action": "score", "scorecard_ids": ["card_quote"]}
+            f"/api/projects/{PROJECT_ID}/billing/quote",
+            json={"pricing_target": {"kind": "score_run"}, "scorecard_revision_ids": ["card_quote"]},
         )
-        assert (quoted.status_code, quoted.json()["shortfall"]) == (200, 0), quoted.text
-        checkout = await client.post(f"/api/orgs/{ORG_ID}/billing/checkout", json={"pack": "small"})
+        assert (quoted.status_code, quoted.json()["shortfall_credits"]) == (200, "0"), quoted.text
+        checkout = await client.post(f"/api/workspaces/{WORKSPACE_ID}/billing/checkout", json={"pack": "small"})
         assert (checkout.status_code, checkout.json()["detail"]) == (
             503,
-            "Score purchases are unavailable.",
+            "Credit purchases are unavailable.",
         )
         assert (await client.post("/api/billing/stripe/webhook", content=b"{}")).status_code == 503
 
@@ -48,9 +54,9 @@ async def test_workspace_receives_its_trial_once(store, project, monkeypatch):
     """Returning to the billing screen never grants another trial."""
     async with api_client(store, monkeypatch) as client:
         for _ in range(2):
-            response = await client.get(f"/api/orgs/{ORG_ID}/billing")
+            response = await client.get(f"/api/workspaces/{WORKSPACE_ID}/billing")
             assert response.status_code == 200
-            assert response.json()["balance"] == 8
+            assert response.json()["balance_credits"] == "8"
             assert len(response.json()["history"]) == 1
 
 
@@ -59,9 +65,9 @@ async def test_the_history_shows_a_settled_job_once_with_its_project_name(store,
     from personascore.general.backend.billing.usage import reserve, settle
 
     quote = await reserve(store, Settings(), SCOPE, "research", "per_gone", tier="standard", quote_id=None)
-    await settle(store, SCOPE, quote.id)
+    await settle(store, SCOPE, quote.job_id)
     async with api_client(store, monkeypatch) as client:
-        history = (await client.get(f"/api/orgs/{ORG_ID}/billing")).json()["history"]
+        history = (await client.get(f"/api/workspaces/{WORKSPACE_ID}/billing")).json()["history"]
     assert [(row["kind"], row["project_name"], row["settled"]) for row in history] == [
         ("job", "Acme onboarding", True),
         ("grant", None, True),
@@ -84,7 +90,7 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
         stripe_mode=mode,
         stripe_secret_key=f"sk_{mode}_local",
         stripe_webhook_secret="whsec_fixture",
-        billing_origin="https://app.example",
+        checkout_return_origin="https://app.example",
     )
     session_id = f"cs_{mode}_fixture"
     created = {}
@@ -100,7 +106,7 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
         lambda key: SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=sessions))),
     )
     async with api_client(store, monkeypatch, settings=settings) as client:
-        root = f"/api/orgs/{ORG_ID}/billing"
+        root = f"/api/workspaces/{WORKSPACE_ID}/billing"
         selection = {"pack": "small", "request_id": "ff929ed5-ddc6-4094-925e-03cffeb10c6d"}
         checkout = await client.post(root + "/checkout", json=selection)
         assert checkout.status_code == 200
@@ -151,11 +157,11 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
         assert (await deliver(session_live=not live)).status_code == 409
         assert (await deliver(paid=False)).status_code == 204
         assert (await deliver(cents=1)).status_code == 409
-        assert (await client.get(root)).json()["balance"] == 8
+        assert (await client.get(root)).json()["balance_credits"] == "8"
         for _ in range(2):
             assert (await deliver()).status_code == 204
         result = (await client.get(root, params={"purchase": intent})).json()
-        assert result["confirmed"] and result["balance"] == 108
+        assert result["confirmed"] and result["balance_credits"] == "108"
 
 
 @pytest.mark.parametrize(
@@ -166,12 +172,12 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
         ("live", "sk_live_fixture", "http://app.example"),
     ],
 )
-async def test_mismatched_mode_or_insecure_live_origin_disables_checkout(store, org, monkeypatch, mode, key, origin):
+async def test_mismatched_mode_or_insecure_live_origin_disables_checkout(store, workspace, monkeypatch, mode, key, origin):
     settings = Settings(
-        stripe_mode=mode, stripe_secret_key=key, stripe_webhook_secret="whsec_fixture", billing_origin=origin
+        stripe_mode=mode, stripe_secret_key=key, stripe_webhook_secret="whsec_fixture", checkout_return_origin=origin
     )
     async with api_client(store, monkeypatch, settings=settings) as client:
-        root = f"/api/orgs/{ORG_ID}/billing"
+        root = f"/api/workspaces/{WORKSPACE_ID}/billing"
         assert (await client.get(root)).json()["checkout_mode"] == "disabled"
         assert (await client.post(root + "/checkout", json={"pack": "small"})).status_code == 503
         assert (await client.post("/api/billing/stripe/webhook", content=b"{}")).status_code == 503
@@ -181,9 +187,9 @@ async def test_workspace_member_can_read_the_wallet_but_cannot_buy_scores(store,
     """Only workspace owners can start a Stripe Checkout session."""
     from personascore.ontology.backend.enums import MemberRole
 
-    await store.memberships.add(ORG_ID, OTHER_USER.uid, MemberRole.member)
+    await store.memberships.add(WORKSPACE_ID, OTHER_USER.user_id, MemberRole.member)
     async with api_client(store, monkeypatch, user=OTHER_USER) as client:
-        root = f"/api/orgs/{ORG_ID}/billing"
+        root = f"/api/workspaces/{WORKSPACE_ID}/billing"
         assert (await client.get(root)).json()["owner"] is False
         assert (await client.post(root + "/checkout", json={"pack": "small"})).status_code == 403
 
@@ -192,16 +198,19 @@ async def test_research_on_a_persona_the_wizard_is_drafting_can_be_priced_before
     """The wizard shows the price on its last step, before the persona it will research has been created."""
     request = UUID("6f1c2b8e-0d5e-4b7a-9f3e-2a1d4c5b6e7f")
     async with api_client(store, monkeypatch) as client:
-        body = {"action": "research", "request_id": str(request)}
+        body = {"pricing_target": {"kind": "persona_research", "authoring_request_id": str(request)}}
         priced = await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json=body)
         assert priced.status_code == 200
+        assert priced.json()["maximum_credits"] == "0"
+        assert priced.json()["shortfall_credits"] == "0"
         missing = await client.post(
-            f"/api/projects/{PROJECT_ID}/billing/quote", json={"action": "research", "subject": "per_x"}
+            f"/api/projects/{PROJECT_ID}/billing/quote",
+            json={"pricing_target": {"kind": "persona_research", "persona_id": "per_x"}},
         )
         assert missing.status_code == 404, "an existing persona is still required without a request id"
-    quote = await store.quotes.get(ProjectScope(org_id=ORG_ID, project_id=PROJECT_ID), priced.json()["id"])
+    quote = await store.quotes.get(ProjectScope(workspace_id=WORKSPACE_ID, project_id=PROJECT_ID), priced.json()["id"])
     assert quote is not None
-    assert quote.subject == draft_persona_id(ProjectScope(org_id=ORG_ID, project_id=PROJECT_ID), request)
+    assert quote.subject == draft_persona_id(ProjectScope(workspace_id=WORKSPACE_ID, project_id=PROJECT_ID), request)
 
 
 async def test_standard_quotes_charge_one_credit_per_complete_card(store, project, monkeypatch):
@@ -213,17 +222,21 @@ async def test_standard_quotes_charge_one_credit_per_complete_card(store, projec
                 "request_id": "req-1",
                 "origin": "template",
                 "name": "Plain pricing",
-                "source": {"kind": "none"},
+                "authoring_source": {"kind": "none"},
                 "template": "first_impression",
             },
         )
         assert card.status_code == 201, card.text
-        body = {"action": "score", "scorecard_ids": [card.json()["id"]]}
+        revision_id = card.json()["scorecard_revision_id"]
+        body = {"pricing_target": {"kind": "score_run"}, "scorecard_revision_ids": [revision_id]}
         priced = await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json=body)
         assert priced.status_code == 200, priced.text
-        assert priced.json()["standard_scores"] == priced.json()["maximum"] == 1
-        assert priced.json()["premium_scores"] == 6
-        run = {"scorecard_ids": [card.json()["id"]], "quote_id": priced.json()["id"]}
+        assert priced.json()["standard_credits"] == priced.json()["maximum_credits"] == "1"
+        assert priced.json()["premium_credits"] == "6"
+        premium = await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json=body | {"judge_id": "premium"})
+        assert premium.status_code == 200, premium.text
+        assert premium.json()["maximum_credits"] == "6"
+        run = {"scorecard_revision_ids": [revision_id], "quote_id": priced.json()["id"]}
         assert (await client.post(f"/api/projects/{PROJECT_ID}/score-runs", json=run)).status_code == 201
-        missing = {"action": "score", "scorecard_ids": ["card_missing"]}
+        missing = {"pricing_target": {"kind": "score_run"}, "scorecard_revision_ids": ["card_missing"]}
         assert (await client.post(f"/api/projects/{PROJECT_ID}/billing/quote", json=missing)).status_code == 409
