@@ -267,6 +267,26 @@ it("waits for a prepared document before enabling a document score", async () =>
   expect(screen.queryByRole("textbox", { name: "Page address" })).toBeNull();
 });
 
+it.each(["source=document", "document=cap_1234567890abcdef"])(
+  "opens the web scoring form for %s when document scoring is unavailable",
+  async (documentQuery) => {
+    const server = fakeServer();
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(keys.config, { document_scoring: false });
+
+    await renderScreens(scorecardsScreens, `${path}&${documentQuery}`, { queryClient });
+
+    const field = await addressField();
+    await waitFor(() => expect(field.value).toBe("https://acme.example"));
+    expect(screen.queryByLabelText("Choose a document")).toBeNull();
+    await waitFor(() =>
+      expect(server.sent("POST", "/api/projects/proj_1/billing/quote").at(-1)?.body).toMatchObject({
+        subject: "https://acme.example",
+      }),
+    );
+  },
+);
+
 it("restores a ready document after checkout, previews its cover, and submits its immutable version", async () => {
   const id = "cap_1234567890abcdef";
   const server = fakeServer({

@@ -20,6 +20,18 @@ import { activityDetail, activityTitle, signedScores } from "./scoreHistory";
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+/** Accept only scoring routes, while keeping the selected cards and draft parameters in their original order. */
+function scoringReturn(candidate: string | null): string | null {
+  if (!candidate) return null;
+  const queryStart = candidate.indexOf("?");
+  if (queryStart < 0) return null;
+  const path = candidate.slice(0, queryStart);
+  const query = new URLSearchParams(candidate.slice(queryStart + 1));
+  const panel = /^\/p\/[\w-]+\/scorecards$/.test(path) && query.get("panel") === "1";
+  const scorecard = /^\/p\/[\w-]+\/scorecards\/[\w-]+(?:@[\w-]+)?$/.test(path) && query.get("tab") === "score";
+  return panel || scorecard ? candidate : null;
+}
+
 /** Only a credited purchase ends the pending state after a Checkout return. */
 export function BillingScreen() {
   const { org = "" } = useAddressParams();
@@ -28,8 +40,7 @@ export function BillingScreen() {
   const cart = params.get("cart") === "scores";
   // Stripe returns to workspace billing on success or cancellation. Keep this tab's scoring draft across that trip.
   const storageKey = `scoring-return:${org}`;
-  const candidate = cart ? params.get("return") : sessionStorage.getItem(storageKey);
-  const returnTo = candidate && /^\/p\/[\w-]+\/scorecards\/[\w-]+\?tab=score(?:&|$)/.test(candidate) ? candidate : null;
+  const returnTo = scoringReturn(cart ? params.get("return") : sessionStorage.getItem(storageKey));
   const [before, setBefore] = useState<number>();
   const query = useQuery({
     queryKey: ["org", org, "billing", purchase, before],

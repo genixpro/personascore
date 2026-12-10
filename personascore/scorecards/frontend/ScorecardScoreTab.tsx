@@ -105,9 +105,10 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
   const title = minimum === 1 ? "Score a page" : "Run a panel";
 
   // Quotes bind the page, card and tier. Wait for typing to settle before minting another single-use quote.
-  const [documentMode, setDocumentMode] = useState(
+  const [documentSelected, setDocumentSelected] = useState(
     Boolean(params.get("document")) || params.get("source") === "document",
   );
+  const documentMode = documentsAvailable && documentSelected;
   const [documentId, setDocumentId] = useState<string | null>(null);
   const subject = documentMode ? documentId : url.trim() || null;
   const [settled, setSettled] = useState(subject);
@@ -131,13 +132,18 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
     !price.isError
       ? price.data
       : undefined;
+  // The panel address can carry an earlier quote's choices. Replace them with the current form values.
   const checkoutReturn = new URL(returnTo, window.location.origin);
+  checkoutReturn.searchParams.delete("tier");
+  checkoutReturn.searchParams.delete("judge");
   if (judge === "standard") checkoutReturn.searchParams.set("tier", "standard");
   else checkoutReturn.searchParams.set("judge", judge);
+  // Carry only the active source, using the project-owned document ID when the capture is ready.
+  checkoutReturn.searchParams.delete("source");
+  checkoutReturn.searchParams.delete("document");
   if (documentMode && documentId) checkoutReturn.searchParams.set("document", documentId);
   if (!documentMode && subject) checkoutReturn.searchParams.set("url", subject);
   else checkoutReturn.searchParams.delete("url");
-  // The checkout return carries only the project-owned document ID.
   const cart = new URLSearchParams({ cart: "scores", return: checkoutReturn.pathname + checkoutReturn.search });
 
   const start = useMutation({
@@ -186,7 +192,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
             onChange={(key) => {
               start.reset();
               setDocumentId(null);
-              setDocumentMode(key === "document");
+              setDocumentSelected(key === "document");
             }}
           >
             <ToggleButton id="web">Web page</ToggleButton>

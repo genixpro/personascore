@@ -126,6 +126,11 @@
     "Choose a score pack"
   ],
   [
+    "billing--panel-cart",
+    "/o/org_demo/billing?cart=scores&return=%2Fp%2Fproj_demo%2Fscorecards%3Fpanel%3D1%26card%3Dcard_demo%26card%3Dcard_readiness",
+    "Choose a score pack"
+  ],
+  [
     "billing--error",
     "/o/org_demo/billing",
     "Billing could not be loaded",

@@ -304,6 +304,37 @@ it("quotes and starts one panel with both selected revisions", async () => {
   ]);
 });
 
+it("keeps the current source and Judge for panel checkout after changing a restored draft", async () => {
+  const id = "cap_1234567890abcdef";
+  const selection = "panel=1&card=card_2&card=card_1";
+  const pricing = "/api/projects/proj_1/billing/quote";
+  fakeServer({
+    [`GET /api/projects/proj_1/documents/${id}`]: () =>
+      json({ id, filename: "Pricing.docx", pages: 1, state: "ready" }),
+    "GET /api/projects/proj_1/judges": () =>
+      json({
+        judges: [
+          { id: "standard", name: "Standard", scores: 1 },
+          { id: "judge_quick", name: "Quick", scores: 0.375 },
+        ],
+      }),
+    [`POST ${pricing}`]: () =>
+      json({ id: "quote_1", maximum: 2, shortfall: 1, org_id: "org_1", standard_scores: 2, premium_scores: 6 }),
+  });
+  const { user } = await renderScreens(
+    scorecardsScreens,
+    `${path}?${selection}&source=document&document=${id}&judge=judge_quick`,
+  );
+  expect(await screen.findByText("1 page ready")).toBeTruthy();
+  await user.click(screen.getByRole("radio", { name: "Web page" }));
+  await user.click(await screen.findByRole("button", { name: /Quick · 0.375 scores per card/ }));
+  await user.click(await screen.findByRole("option", { name: /Standard · 1 score per card/ }));
+  const link = await screen.findByRole("link", { name: "Buy scores" });
+  const cart = new URL(link.getAttribute("href")!, "https://app.example");
+
+  expect(cart.searchParams.get("return")).toBe(`${path}?${selection}&tier=standard&url=https%3A%2F%2Facme.example`);
+});
+
 it("removes unselected cards and clears the draft selection when panel setup closes", async () => {
   fakeServer();
   const { user, address } = await renderScreens(scorecardsScreens, path);

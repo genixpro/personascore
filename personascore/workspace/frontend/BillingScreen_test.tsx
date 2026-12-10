@@ -2,7 +2,7 @@
 // @module-tag component
 // @module-tag dom
 /** The scoring cart offers catalog packs through the owner's existing checkout. */
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { fakeApi, failure, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
@@ -36,6 +36,48 @@ it("opens the pack cart and submits only the chosen pack for checkout", async ()
   expect((await screen.findByRole("alert")).textContent).toBe("Checkout unavailable.");
   expect(server.sent("POST", "/api/orgs/org_1/billing/checkout")[0]?.body).toMatchObject({ pack: "small" });
 });
+
+it.each([
+  "/p/sample/scorecards?panel=1&card=card_2&card=card_1&tier=premium&url=https%3A%2F%2Fexample.com",
+  "/p/sample/scorecards/buyer-readiness@v2?tab=score&source=document&document=cap_1",
+])("keeps the complete scoring destination from the cart and after checkout: %s", async (scoring) => {
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json(wallet) });
+  const billing = "/o/org_1/billing";
+  const { unmount } = await renderScreens(
+    workspaceScreens,
+    billing + "?" + new URLSearchParams({ cart: "scores", return: scoring }).toString(),
+  );
+  expect((await screen.findByRole("link", { name: "Scoring" })).getAttribute("href")).toBe(scoring);
+  unmount();
+
+  const storageKey = "scoring-return:org_1";
+  sessionStorage.setItem(storageKey, scoring);
+  try {
+    const { user, address } = await renderScreens(workspaceScreens, billing);
+    await screen.findByRole("heading", { name: "Balance" });
+    const link = screen.getByRole("link", { name: "Scoring" });
+    expect(link.getAttribute("href")).toBe(scoring);
+    await user.click(link);
+    await waitFor(() => expect(address()).toBe(scoring));
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  } finally {
+    sessionStorage.removeItem(storageKey);
+  }
+});
+
+it.each(["//example.com/p/sample/scorecards?panel=1", "/p/sample/scorecards?panel=0"])(
+  "falls back to projects when the cart return is outside scoring: %s",
+  async (invalidReturn) => {
+    fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json(wallet) });
+    await renderScreens(
+      workspaceScreens,
+      "/o/org_1/billing?" + new URLSearchParams({ cart: "scores", return: invalidReturn }).toString(),
+    );
+    const trail = within(await screen.findByRole("navigation", { name: "Breadcrumb" }));
+    expect(trail.getByRole("link", { name: "Projects" }).getAttribute("href")).toBe("/o/org_1");
+    expect(trail.queryByRole("link", { name: "Scoring" })).toBeNull();
+  },
+);
 
 it("explains who can purchase when a member reaches the cart", async () => {
   fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, owner: false }) });
