@@ -8,7 +8,7 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.parametrize(
-    ("sd", "level"), [(0, 5), (2, 5), (2.1, 4), (5, 4), (5.1, 3), (10, 3), (10.1, 2), (15, 2), (15.1, 1)]
+    ("sd", "level"), [(0, 5), (0.5, 5), (0.51, 4), (1.5, 4), (1.51, 3), (3, 3), (3.01, 2), (4.5, 2), (4.51, 1)]
 )
 def test_three_gradings_show_their_sample_deviation_and_band(sd: float, level: int):
     agreement = grading_agreement([50 - sd, 50, 50 + sd])

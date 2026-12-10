@@ -86,7 +86,7 @@ def test_repeats_become_a_mean_and_a_range_per_criterion_and_a_total_each():
     assert proof.agreement is not None
     assert proof.agreement.samples == 3
     assert proof.agreement.sd == pytest.approx(12**0.5)
-    assert proof.agreement.level == 4
+    assert proof.agreement.level == 2
     assert summarise(CARD, [_grade(60, 40)])[0][0].agreement is None
     assert totals == [55.0, 70.0, 65.5]
     # The words come from the repeat nearest the mean: 72 for relevance, and the earliest 40 for proof.

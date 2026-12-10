@@ -396,7 +396,7 @@ async def test_the_library_shows_each_card_s_latest_score_across_its_revisions(
         detail = (await client.get(f"{CARDS}/card_2")).json()
     assert listed == {
         "scl_a": {
-            "agreement": {"samples": 3, "sd": 2.0, "level": 5},
+            "agreement": {"samples": 3, "sd": 2.0, "level": 3},
             "source_label": "https://acme.example",
             "version": 1,
             "run_id": "run_new",

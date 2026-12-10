@@ -23,7 +23,8 @@ def grading_agreement(scores: Sequence[float]) -> Agreement | None:
     if len(scores) < 2:
         return None
     sd = stdev(scores)
-    bands: tuple[tuple[int, Level], ...] = ((2, 5), (5, 4), (10, 3), (15, 2))
+    # Empirical quintiles of repeated grading, rounded to half-points (docs/design/grading-agreement.md).
+    bands: tuple[tuple[float, Level], ...] = ((0.5, 5), (1.5, 4), (3, 3), (4.5, 2))
     level: Level = 1
     for ceiling, band in bands:
         if sd <= ceiling:
