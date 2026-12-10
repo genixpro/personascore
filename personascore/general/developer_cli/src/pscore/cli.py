@@ -36,6 +36,7 @@ app.add_typer(workflow.analyze, name="analyze")
 product.register(app)
 
 APP_PATH = "personascore"
+BACKEND_WORKERS = ("-n", "auto", "--maxprocesses=4")
 CLI_PATH = "personascore/general/developer_cli"
 VITE_CONFIG = "personascore/general/frontend/vite.config.ts"
 # Oxfmt gets the TypeScript sources as a glob it expands itself, so it never rewrites JSON, CSS or Markdown.
@@ -136,8 +137,7 @@ def test_steps(parts: list[Part], marker: str | None, paths: list[str]) -> list[
     select = ["-m", testtags.to_pytest(expr)] if expr else []
     steps: list[Step] = []
     if Part.backend in chosen:
-        # -n auto: one worker per core; each worker has its own throwaway database (personascore/conftest.py).
-        steps.append(("backend tests (pytest)", tool(["uv", "run", "pytest", "-n", "auto", *select, *paths])))
+        steps.append(("backend tests (pytest)", tool(["uv", "run", "pytest", *BACKEND_WORKERS, *select, *paths])))
     if Part.frontend in chosen:
         tags = ["--tags-filter", testtags.to_vitest(expr), "--passWithNoTests"] if expr else []
         steps.append(("frontend tests (vitest)", pnpm("exec", "vitest", "run", "--config", VITE_CONFIG, *tags, *paths)))
@@ -291,8 +291,7 @@ def check(
                             "uv",
                             "run",
                             "pytest",
-                            "-n",
-                            "auto",
+                            *BACKEND_WORKERS,
                             "-m",
                             "not external",
                             "--cov=personascore",

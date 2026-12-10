@@ -79,3 +79,11 @@ The terminal and web surfaces share the model processing for product reads, pers
 research, rubric calibration, grading, and optimization. The repository layer shares scoped document,
 scorecard revision, and optimization state contracts. Continue moving legacy hosted access methods
 behind typed repository contracts as the web services are migrated.
+
+## Concurrent development
+
+Developers running agents in several worktrees share the machine’s CPU and memory.
+In the terminal, `./pscore test` (including edit and commit profiles) and the backend
+coverage stage of `./pscore check` use at most four pytest workers per invocation.
+On smaller machines pytest can choose fewer. Set `PYTEST_XDIST_AUTO_NUM_WORKERS=2`
+to reduce the count further for a busy machine.

@@ -36,7 +36,7 @@ def test_test_runs_all_three_suites_by_default(calls):
     result = runner.invoke(cli.app, ["test"])
     assert result.exit_code == 0, result.output
     assert commands(calls) == [
-        "uv run pytest -n auto -m not external",
+        "uv run pytest -n auto --maxprocesses=4 -m not external",
         "pnpm exec vitest run --config personascore/general/frontend/vite.config.ts"
         " --tags-filter !external --passWithNoTests",
         "uv run pytest -m not external",
@@ -49,7 +49,7 @@ def test_test_runs_all_three_suites_by_default(calls):
 def test_a_tag_expression_selects_in_every_suite(calls):
     runner.invoke(cli.app, ["test", "-m", "unit and not slow"])
     assert commands(calls) == [
-        "uv run pytest -n auto -m ((unit and not slow) and not external)",
+        "uv run pytest -n auto --maxprocesses=4 -m ((unit and not slow) and not external)",
         "pnpm exec vitest run --config personascore/general/frontend/vite.config.ts"
         " --tags-filter ((unit && !slow) && !external)"
         " --passWithNoTests",
@@ -61,7 +61,7 @@ def test_a_tag_expression_selects_in_every_suite(calls):
 def test_paths_go_to_the_one_named_suite(calls):
     result = runner.invoke(cli.app, ["test", "--part", "backend", "personascore/workspace"])
     assert result.exit_code == 0, result.output
-    assert commands(calls) == ["uv run pytest -n auto -m not external personascore/workspace"]
+    assert commands(calls) == ["uv run pytest -n auto --maxprocesses=4 -m not external personascore/workspace"]
 
 
 @pytest.mark.component
@@ -103,6 +103,7 @@ def test_check_is_lint_then_every_test_suite(monkeypatch, calls):
     result = runner.invoke(cli.app, ["check"])
     ran = commands(calls)
     assert ran[0] == "uv run ruff check personascore"
+    assert "-n auto --maxprocesses=4" in ran[-3]
     assert "--cov=personascore" in ran[-3]
     assert "--coverage.enabled" in ran[-2]
     assert ran[-1] == "uv run pytest -m not external"
