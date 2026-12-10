@@ -13,7 +13,7 @@ Read the example files directly, or install uv and Node 22 or later and run:
 ./pscore scorecard template --out /tmp/first-impression.yaml
 ```
 
-Installation downloads Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both support the CLI. Model-backed research, persona generation and scoring use your own Vertex project, model access and application default credentials. Set GCP_PROJECT in .env before using those commands. Standard scorecard jobs also require OPENAI_API_KEY on the worker and submit the captured PDF and rubric to the configured batch providers. The example guide describes the data sent and includes a saved report.
+Installation downloads Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both support the CLI. Model-backed research, persona generation and scoring use your own Vertex project, model access and application default credentials. Set GCP_PROJECT in .env before using those commands. Standard scorecard jobs also require OPENAI_API_KEY on the worker and send the captured PDF and rubric to the three judge providers: on demand for a run of a few cards, and through the providers' Batch APIs for a run of GRADING_BATCH_MIN_CARDS (default 6) or more. The example guide describes the data sent and includes a saved report.
 
 ## Local web app
 

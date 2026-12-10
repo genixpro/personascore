@@ -109,11 +109,20 @@ class Settings(BaseSettings):
         default=40,
         description="Scorecard avatars one organization may start in 24 hours: the brake on what the icons cost.",
     )
+    grading_batch_min_cards: int = Field(
+        default=6,
+        ge=1,
+        description="Fewest scorecards in one Standard run that send its grades to the provider Batch APIs. Smaller "
+        "runs grade on demand so the person who started them sees scores in minutes; batch is cheaper but can take "
+        "hours. Kept low enough that an on-demand run finishes well inside the job time limit (work/jobs.py).",
+    )
     grading_batch_region: str = Field(default="us-east5", description="Regional Vertex partner-model Batch endpoint.")
     grading_batch_bucket: str | None = Field(
         default=None, description="Private Vertex Batch bucket for local work; defaults to the project's artifacts bucket."
     )
-    openai_api_key: str = Field(default="", repr=False, description="Worker project key for the OpenAI Batch API.")
+    openai_api_key: str = Field(
+        default="", repr=False, description="Worker project key for OpenAI grading, on demand and through the Batch API."
+    )
     model_analysis: str = Field(
         default="gemini-3.8-flash",
         description="Model id (Gemini or Claude) for research and card authoring.",

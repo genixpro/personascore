@@ -64,6 +64,8 @@ from personascore.sites.backend.capture_testing import FakeCapturer, captured
 pytestmark = [pytest.mark.mongo, pytest.mark.component]
 
 SETTINGS = Settings()
+BATCHED = Settings(grading_batch_min_cards=1)
+"""Settings under which every Standard run, however small, takes the provider-batch route."""
 CRITERIA = [c.id for c in template_criteria(CardTemplate.first_impression)]
 
 
@@ -91,10 +93,10 @@ async def _two_cards(store: Store) -> None:
         )
 
 
-async def _started(store: Store, project: Project) -> str:
+async def _started(store: Store, project: Project, settings: Settings = SETTINGS) -> str:
     """Two personas and a run asked for; returns the run's id."""
     await _two_cards(store)
-    run, _ = await start_run(store, SETTINGS, project, USER_ID, None, scorecard_ids=["card_1", "card_2"])
+    run, _ = await start_run(store, settings, project, USER_ID, None, scorecard_ids=["card_1", "card_2"])
     return run.id
 
 
@@ -122,6 +124,22 @@ async def test_starting_a_run_records_it_with_a_queued_job_and_queues_the_task(
     (task,) = queue.named(TASK)
     assert task.payload == {"org_id": ORG_ID, "project_id": PROJECT_ID, "run_id": run.id}
     assert [e["topics"] for e in await store.events.since(PROJECT_ID, 0, 10)] == [["jobs", "scores"]]
+
+
+@pytest.mark.parametrize(("cards", "batched"), [(2, False), (3, True)])
+async def test_only_a_large_standard_run_waits_for_provider_batches(
+    store: Store, project: Project, cards: int, batched: bool
+):
+    """Someone waiting on a few cards gets on-demand grades; a large Standard run takes the cheaper batch route."""
+    for number in range(1, cards + 1):
+        await store.scorecards.insert(
+            SCOPE,
+            scorecard(f"card_{number}", lineage=f"scl_{number}", criteria=template_criteria(CardTemplate.first_impression)),
+        )
+    settings = Settings(grading_batch_min_cards=3)
+    ids = [f"card_{number}" for number in range(1, cards + 1)]
+    _, started = await start_run(store, settings, project, USER_ID, None, scorecard_ids=ids)
+    assert (started.batch_deadline is not None) is batched
 
 
 async def test_a_named_page_is_scored_instead_of_the_project_s_website(store: Store, project: Project):
@@ -287,7 +305,7 @@ async def test_progress_reaches_the_project_s_event_stream_at_every_step(
 async def test_the_queued_task_runs_the_job_under_a_lease(
     store: Store, files: LocalFileStore, project: Project, queue: work.MemoryQueue, monkeypatch: pytest.MonkeyPatch
 ):
-    run_id = await _started(store, project)
+    run_id = await _started(store, project, BATCHED)
     capturer = FakeCapturer()
     monkeypatch.setattr(runs, "Store", lambda: store)
     monkeypatch.setattr(runs, "get_files", lambda: files)
@@ -541,7 +559,7 @@ async def test_batch_capacity_and_connection_failures_keep_the_hold_until_recove
 
 async def test_sweeper_requeues_each_waiting_run_only_once_per_minute(store, project, queue, monkeypatch):
     """A lost delivery resumes in its originating project without duplicating work on a repeated sweep."""
-    run_id = await _started(store, project)
+    run_id = await _started(store, project, BATCHED)
     monkeypatch.setattr(runs, "Store", lambda: store)
     fixed = now()
     monkeypatch.setattr(runs, "now", lambda: fixed)

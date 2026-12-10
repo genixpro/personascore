@@ -119,7 +119,10 @@ async def start_run(
         subject_id=run_id,
         # One capture serves all selected scorecards.
         total=1 + len(cards),
-        batch_deadline=now() + timedelta(days=7) if quote.model == STANDARD_PANEL else None,
+        # Only a large Standard run waits for the cheaper provider batches; a smaller one is graded on demand.
+        batch_deadline=now() + timedelta(days=7)
+        if quote.model == STANDARD_PANEL and len(cards) >= settings.grading_batch_min_cards
+        else None,
         created_by=uid,
     )
     run = ScoreRun(

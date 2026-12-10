@@ -99,7 +99,8 @@ async def test_sweep_releases_an_expired_jobs_hold(store, project, monkeypatch):
     from personascore.general.backend.work import jobs
 
     await store.scorecards.insert(SCOPE, scorecard("card_a"))
-    run, job = await start_run(store, SETTINGS, project, "user", None, scorecard_ids=["card_a"])
+    batched = Settings(grading_batch_min_cards=1)
+    run, job = await start_run(store, batched, project, "user", None, scorecard_ids=["card_a"])
     assert job.batch_deadline is not None
     later = job.batch_deadline + timedelta(minutes=1)
     monkeypatch.setattr(jobs, "now", lambda: later)
