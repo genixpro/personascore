@@ -28,3 +28,5 @@ Run `./pscore docs check` for a quick check of local Markdown links, assets and 
 ## Release checks
 
 A release runs the backend, frontend and CLI tests, checks generated types against the API, measures coverage by module, compares rendering at desktop and phone widths, and scans dependencies. Use `./pscore analyze security` to inspect the application environment and `./pscore check --snapshots` for the complete source gate. Review lockfiles and published artifact notices when dependencies change.
+
+Record changes to setup, workflows, and public contracts in the [release notes](../releases.md). When refreshing the website installer, use a commit already published on `main` and check the checksum against the exact archive the installer downloads. In a temporary home, run a fresh install and a same-version rerun. Verify that the pinned CLI supports the commands in the [site's setup guide](../operations/agent-setup.md), including configuration validation, signed-out command help, and workspace selection in the active hosted context.

@@ -140,6 +140,8 @@ gcloud run jobs execute personascore-grant-scores --project=YOUR_PROJECT --regio
 
 Back up the database and file store together. Restore to a separate installation and verify a saved project's capture and score. Stage the new image digests, verify anonymous workspace access is denied, sign in with a test account, then run a worker job and inspect its stored report. Retain the previous image digests. Check storage compatibility before rolling application code back. Hosted authentication, delivery and billing integrations require independent operator testing.
 
+Review the [operator runbook](troubleshooting.md#deploy-and-roll-back) and [release notes](../releases.md) before promoting a revision.
+
 ## Container review for the first source release
 
 The source preview includes the Dockerfile. Official container images are on hold pending base-image remediation. On December 9, 2026, scanning the built Linux amd64 API and worker images reported three critical package/advisory matches in each image, involving Debian libc and SQLite. The capture image had five critical matches. These are scanner matches across installed packages; reachability and available fixes depend on the exact image digest. Build and scan your deployment with current base layers and review outstanding findings before exposing it to users.

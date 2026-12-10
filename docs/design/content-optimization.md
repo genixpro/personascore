@@ -1,9 +1,19 @@
 # Content optimization
 
 A founder says what a piece of content is made of and which scorecards judge it. Persona Score writes candidates,
-scores them and improves on the best. The wizard is at `/p/:project/improve/optimize/new/:step` and has four steps:
-What, Fields, Goal and Scorecards. This document records the Fields step. The other steps and the optimization
-loop are not written up here yet.
+scores them and improves on the best. Open **Improve → Optimize content** and choose **Optimize content**. The wizard is at
+`/p/:project/improve/optimize/new/:step` and moves through **What**, **Fields**, **Goal**, and **Scorecards**.
+
+## The What step
+
+The founder answers **What do you want to optimize?** by choosing a ready-made format, a format saved by the
+team, or **Something else**. Ready-made and saved formats carry their fields into the next step. A blank
+format starts with one editable field. Changing the choice replaces its fields and clears content typed
+against the previous format.
+
+Show a retry when the format lists cannot load. Once a format is chosen, **Next** opens **Fields**.
+Drafts are kept for each project in the browser session, and a link to an unanswered later step opens the
+earliest incomplete step.
 
 ## The Fields step
 
@@ -61,3 +71,23 @@ kind of its own; and the collapsed list doubles as the preview. Nothing on the s
 - A row with a problem says so under its name, and the step says what is still needed beside Next.
 - No visible label contains a field's name spliced into a sentence, and no developer's word appears.
 - The step is checked in light and dark themes at 390 and 1440 pixels.
+
+## The Goal step
+
+The founder names the optimization so it is recognizable in **Improve**. **What should it achieve?** is optional guidance for the writing model. The scorecards still judge against their own criteria. Selecting **Score my current version too** shows **Your current version**, a form built from the validated fields. Its content supplies the baseline for the final comparison.
+
+The name is required. A founder can leave the goal and baseline unset and proceed with a named optimization. The form follows the validated format, and changing the format source in **What** resets the baseline fields.
+
+## The Scorecards step
+
+The founder chooses one to three available scorecards and a **Quick**, **Standard**, or **Thorough** run. A candidate judged with several scorecards gets their average. If no scorecard is available, **New scorecard** opens the creation wizard and the optimization draft is kept.
+
+Show the format that will be written and make **See the price** a separate action from **Start**. The quote shows the maximum and any shortfall. A shortfall replaces the start action. Changing the card selection, run size, or baseline selection requires a fresh quote. A refused start reports its reason and offers pricing again. A successful start opens the new optimization's progress page under **Improve**.
+
+## The optimization and its result
+
+The first round generates candidates from the goal and format. Later rounds build on the strongest candidates and their feedback. The final check judges the leading candidates again, along with the founder's starting version when available. The result names the scorecards used and shows the leading candidate, its evidence, and the candidate list with scores and notes. The founder can copy the candidate or compare it against their own. The comparison accounts for variation across repeated grades.
+
+During the run the leader is **Best so far**. If the final check cannot confirm a leader, show that the visible result is unconfirmed. If the job fails, show the reason and keep the results that were available. **Optimize again from this one** opens **Goal** with the same format, goal and scorecards and the candidate as the baseline. Ask before replacing an existing draft.
+
+The [wizard behavior tests](../../personascore/optimizer/frontend/OptimizeWizard_test.tsx) cover format selection, draft recovery, the baseline, shortfall and stale pricing. The [result behavior tests](../../personascore/optimizer/frontend/OptimizationScreen_test.tsx) cover progress, incomplete and confirmed results, comparison, and starting the next optimization. The [scoring service](../../personascore/optimizer/backend/runs.py) owns the round and final-check logic.

@@ -1,0 +1,12 @@
+# Release notes
+
+Use these notes to identify changes that affect setup, workflows, or integrations. The [operator runbook](operations/troubleshooting.md#deploy-and-roll-back) covers preparing and validating a deployment.
+
+## December 10, 2026
+
+- The website installer and fresh-clone guide support the unified installation configuration. Start with the [CLI guide](design/cli.md#install-from-the-website) or [configuration guide](operations/configuration.md).
+- Browser login connects a person's terminal to their hosted or self-hosted account. Use `pscore context use --org WORKSPACE` to select a workspace on the active installation. Unattended REST and document jobs use scoped credentials. See [which credential to use](README.md#integrate).
+- The local and self-hosted presets can use an operator's own grading provider. The [deployment matrix](operations/self-hosting.md#compare-installations) explains how they differ from the hosted Standard Judge.
+- Scoring and optimization results show grading agreement, and assessed persona findings show research confidence. See [how to read each measure](design/grading-agreement.md).
+
+For future releases, add entries when setup steps, supported deployment choices, user workflows, or public contracts change. Link to the current instructions and record any action the release requires.

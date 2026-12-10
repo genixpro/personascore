@@ -30,10 +30,12 @@ See [public API design](design/public-api.md) for native document submission and
 - [Troubleshoot a deployment and rehearse a restore](operations/troubleshooting.md).
 - [Understand where drafts, research and scoring evidence go](operations/data-lifecycle.md).
 - [Deploy native document intake](../ops/document-intake/README.md).
+- [Read release notes](releases.md).
 - [Read the dated Google Cloud dependency audit](operations/gcp-dependencies.md).
 
 ## Contribute
 
 - [Set up a checkout and contribute a patch](../CONTRIBUTING.md).
 - [Follow the engineering practices](engineering/practices.md) and [interface conventions](design/visual-system.md).
+- [Trace a score through the application](engineering/architecture.md).
 - [Report security issues privately](../SECURITY.md).
