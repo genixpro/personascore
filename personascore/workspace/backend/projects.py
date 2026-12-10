@@ -28,7 +28,7 @@ async def create_project(store: Store, settings: Settings, scope: OrgScope, uid:
         id=new_id("proj"),
         org_id=scope.org_id,
         name=body.name,
-        product=Product(url=body.product_url, brief=body.brief),
+        product=Product(url=body.product_url, brief=body.brief, category=body.category, alternatives=body.alternatives),
         created_by=uid,
     )
     await store.projects.insert(scope, project)

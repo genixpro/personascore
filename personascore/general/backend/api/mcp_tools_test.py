@@ -21,6 +21,20 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         }
     )
     handoffs = {
+        # These first-party routes exchange or revoke a personal terminal session. Agent grants stay workspace-scoped.
+        ("post", "/api/cli/approve"),
+        ("post", "/api/cli/exchange"),
+        ("post", "/api/cli/refresh"),
+        ("post", "/api/cli/disconnect"),
+        ("get", "/api/cli/sessions"),
+        ("delete", "/api/cli/sessions/{session}"),
+        # Portable terminal authoring uses the account session. Agents use their typed project tools.
+        ("post", "/api/projects/{project_id}/cli/personas"),
+        ("get", "/api/projects/{project_id}/cli/research"),
+        ("get", "/api/projects/{project_id}/cli/research/{research_id}"),
+        ("post", "/api/projects/{project_id}/cli/scorecards"),
+        ("put", "/api/projects/{project_id}/cli/scorecards/{card_id}"),
+        ("get", "/api/projects/{project_id}/cli/jobs/{job_id}"),
         ("put", "/api/projects/{project_id}/documents/{upload_id}/content"),  # Host or browser transfers binary bytes.
         ("post", "/api/projects/{project_id}/documents/{upload_id}/transfer"),  # Authenticated transfer handoff.
         ("get", "/api/projects/{project_id}/documents/{upload_id}/original"),  # Private download.

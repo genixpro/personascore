@@ -162,7 +162,11 @@ def _content(base: CardContent, **changes: object) -> CardContent:
 
 @router.get("")
 async def list_cards(
-    persona: str | None = None, project: Project = Depends(load_project), store: Store = Depends(get_store)
+    persona: str | None = None,
+    project: Project = Depends(load_project),
+    store: Store = Depends(get_store),
+    *,
+    archived: bool = False,
 ) -> list[CardListing]:
     """The library: each unarchived card at its current revision. With `persona`, cards informed by that persona."""
     scope = project.scope
@@ -171,7 +175,7 @@ async def list_cards(
         sits_on = [c.id for c in committees if any(m.persona_id == persona for m in c.members)]
         cards = await store.scorecards.for_persona(scope, persona, sits_on)
     else:
-        cards = await store.scorecards.list_current(scope)
+        cards = await store.scorecards.list_current(scope, archived=archived)
     roster = await _Roster.read(store, scope, cards, committees)
     latest = await _latest_scores(store, scope)
     # Two reads for the whole library's avatars and the jobs drawing them, whatever the number of cards.

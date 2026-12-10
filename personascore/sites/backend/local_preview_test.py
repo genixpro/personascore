@@ -37,3 +37,23 @@ async def test_static_preview_captures_the_page_without_running_its_script(tmp_p
     captured = await capture_html(entry, Viewport.desktop)
     assert captured.text == "Visible offer"
     assert captured.pdf and captured.pdf.startswith(b"%PDF-")
+
+
+@pytest.mark.subprocess
+@pytest.mark.slow
+def test_terminal_preview_writes_pdf_and_preserves_existing_output(tmp_path, monkeypatch):
+    """The terminal can upload the rendered PDF and a retry cannot overwrite another file."""
+    import sys
+
+    from personascore.sites.backend.local_preview import main
+
+    entry = tmp_path / "offer.html"
+    entry.write_text("<h1>Seasonal offer</h1>")
+    output = tmp_path / "offer.pdf"
+    monkeypatch.setattr(sys, "argv", ["local_preview", str(entry), str(output), "desktop"])
+    main()
+    assert output.read_bytes().startswith(b"%PDF-")
+    output.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        main()
+    assert output.read_bytes() == b"keep"

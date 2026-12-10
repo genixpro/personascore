@@ -242,6 +242,7 @@ API = {
             }
         ],
     },
+    "/api/cli/sessions": [],
     "/api/agent-consent/demo": {"name": "Example agent", "callback": "https://example.com/callback"},
     "/api/orgs/org_demo/billing": {
         "balance": 41,
@@ -823,6 +824,8 @@ def serve(route: Route, build: Path) -> None:
     elif url.query and f"{url.path}?{url.query}" in API:
         # A fixture for one query of a list, such as one scorecard's runs, before the list's own.
         route.fulfill(json=API[f"{url.path}?{url.query}"])
+    elif url.path == "/api/me" and urlsplit(route.request.frame.url).path == "/cli-login":
+        route.fulfill(json={**API["/api/me"], "email": "alex@example.test", "uid": "user_demo"})
     elif url.path == "/api/me" and urlsplit(route.request.frame.url).path == "/agent-consent":
         # This fixture authorizes a real workspace owner, independently of the inventory scenes.
         owner = {**API["/api/me"]["orgs"][0], "manage_api_keys": True}

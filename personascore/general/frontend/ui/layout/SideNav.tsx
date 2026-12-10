@@ -76,6 +76,9 @@ export function SideNav({ theme, onToggleTheme, onClose, children }: SideNavProp
             <UiGlyph name={theme === "dark" ? "sun" : "moon"} />
             {themeAction}
           </MenuItem>
+          <MenuItem id="cli-sessions" href="/account/terminals">
+            Connected terminals
+          </MenuItem>
           {session.openEmailVerification && (
             <MenuItem id="verify-email" onAction={session.openEmailVerification}>
               Verify email

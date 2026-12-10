@@ -63,6 +63,7 @@ class ScoreRun(ProjectDocument):
 
     id: Annotated[StoredId, id_pattern("run")] = Field(description="The run's id, stored as MongoDB's `_id`.")
     document: NativeSource | None = Field(default=None, description="Native source version when a file was selected.")
+    subject: str | None = Field(default=None, description="Optional stable comparison label supplied by the author.")
     job_id: JobId = Field(description="The job that carries the run's progress and cost.")
     has_cover: bool = Field(
         default=False,

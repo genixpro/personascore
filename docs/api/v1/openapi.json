@@ -1167,11 +1167,29 @@
         "additionalProperties": false,
         "description": "The body of POST /api/orgs/{org_id}/projects: what the new-project form collects. Unknown fields are refused.",
         "properties": {
+          "alternatives": {
+            "description": "Up to five named products a buyer would compare it with.",
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Alternatives",
+            "type": "array"
+          },
           "brief": {
             "default": "",
             "description": "A short description of the product. Optional.",
             "maxLength": 2000,
             "title": "Brief",
+            "type": "string"
+          },
+          "category": {
+            "default": "",
+            "description": "The kind of product in a few words: \"product analytics\".",
+            "maxLength": 80,
+            "title": "Category",
             "type": "string"
           },
           "name": {

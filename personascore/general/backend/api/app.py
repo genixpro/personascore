@@ -28,6 +28,7 @@ from personascore.general.backend import work
 from personascore.general.backend.api import developers, mcp_server
 from personascore.general.backend.api.events import router as events_router
 from personascore.general.backend.api.routes import router as general_router
+from personascore.general.backend.api.terminal_resources import router as terminal_resources
 from personascore.general.backend.billing.judge_routes import router as judges_router
 from personascore.general.backend.billing.routes import router as billing_router
 from personascore.general.backend.config import get_settings
@@ -37,6 +38,7 @@ from personascore.general.backend.store.teams import TeamError
 from personascore.general.backend.store.wallet import BillingConflictError
 from personascore.general.backend.tenancy.agent_access import BROWSER_COOKIE
 from personascore.general.backend.tenancy.api_keys import router as api_keys_router
+from personascore.general.backend.tenancy.cli_login import router as cli_login_router
 from personascore.optimizer.backend.routes import router as optimizer_router
 from personascore.personas.backend.committee_routes import router as committees_router
 from personascore.personas.backend.directory import router as directory_router
@@ -133,6 +135,8 @@ def create_app() -> FastAPI:
 
     mcp_server.register(app, settings, Store)
     developers.register(app)
+    app.include_router(terminal_resources)
+    app.include_router(cli_login_router)
     app.include_router(api_keys_router)
     app.include_router(billing_router)
     app.include_router(judges_router)
@@ -172,7 +176,7 @@ def create_app() -> FastAPI:
             # no-cache on index.html: it names the current hashed asset files, so a browser must revalidate it to
             # pick up a new deploy. The hashed assets themselves can be cached freely.
             headers = {"Cache-Control": "no-cache"}
-            if path.rstrip("/") == "agent-consent":
+            if path.rstrip("/") in {"agent-consent", "cli-login"}:
                 # An external client must display consent at our origin, without framing it or receiving its ticket.
                 headers.update({"Content-Security-Policy": "frame-ancestors 'none'", "Referrer-Policy": "no-referrer"})
             return FileResponse(static / "index.html", headers=headers)

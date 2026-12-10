@@ -27,6 +27,12 @@ export const workspaceScreens: readonly ScreenEntry[] = [
     path: "/agent-consent",
     component: lazyScreen(() => import("./AgentConsentScreen"), "AgentConsentScreen"),
   },
+  { id: "cli-login", path: "/cli-login", component: lazyScreen(() => import("./CliLoginScreen"), "CliLoginScreen") },
+  {
+    id: "cli-sessions",
+    path: "/account/terminals",
+    component: lazyScreen(() => import("./CliLoginScreen"), "CliSessionsScreen"),
+  },
   { id: "team", path: "/o/:org/settings/members", component: lazyScreen(() => import("./TeamScreen"), "TeamScreen") },
   {
     id: "team-invitation",

@@ -1,0 +1,96 @@
+"""The web and terminal share an identity while account sessions remain separately revocable."""
+
+import base64
+import hashlib
+
+import httpx
+import pytest
+
+from personascore.general.backend.api import app as app_module
+from personascore.general.backend.config import Settings, get_settings
+from personascore.general.backend.store import Store
+from personascore.general.backend.tenancy.auth import get_store
+
+pytestmark = [pytest.mark.component, pytest.mark.mongo]
+
+
+async def test_browser_approval_returns_only_a_code_and_terminal_can_disconnect(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+):
+    settings = Settings(env="local", auth_dev_user="cli@example.test")
+    monkeypatch.setattr(app_module, "get_settings", lambda: settings)
+    app = app_module.create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_store] = lambda: store
+    verifier = "x" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=settings.agent_origin) as client:
+        approved = await client.post(
+            "/api/cli/approve", headers={"Origin": settings.agent_origin}, json={"challenge": challenge}
+        )
+        assert approved.status_code == 201
+        code = approved.json()["code"]
+        pair = (await client.post("/api/cli/exchange", json={"code": code, "verifier": verifier})).json()
+        headers = {"Authorization": f"Bearer {pair['access_token']}"}
+        assert (await client.get("/api/me", headers=headers)).json()["uid"] == "dev:cli@example.test"
+        inventory = (await client.get("/api/cli/sessions", headers=headers)).json()
+        assert len(inventory) == 1
+        assert (await client.delete("/api/cli/sessions/" + inventory[0]["id"], headers=headers)).status_code == 204
+        assert (await client.get("/api/me", headers=headers)).status_code == 401
+
+
+async def test_terminal_permissions_follow_current_membership_and_account_revocation(
+    store: Store, org, monkeypatch: pytest.MonkeyPatch
+):
+    from personascore.conftest import ORG_ID
+    from personascore.general.backend.tenancy import auth
+    from personascore.ontology.backend.enums import MemberRole
+
+    settings = Settings(
+        env="cloud", gcp_project="test", mcp_origin="https://example.test", billing_origin="https://example.test"
+    )
+    monkeypatch.setattr(app_module, "get_settings", lambda: settings)
+    app = app_module.create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_store] = lambda: store
+    verifier = "y" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    code = await store.cli_sessions.approve(uid="member", challenge=challenge, origin=settings.agent_origin, auth_time=100)
+    pair = await store.cli_sessions.exchange(code, verifier, settings.agent_origin)
+    assert pair
+    account = {"localId": "member", "email": "member@example.test", "validSince": 99}
+
+    async def lookup(uid, project):
+        return auth._FirebaseAccount.model_validate(account)
+
+    monkeypatch.setattr(auth, "_lookup_firebase_account", lookup)
+    headers = {"Authorization": f"Bearer {pair.access_token}"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=settings.agent_origin, headers=headers
+    ) as client:
+        path = f"/api/orgs/{ORG_ID}/projects"
+        assert (await client.get(path)).status_code == 404
+        await store.memberships.add(ORG_ID, "member", MemberRole.member)
+        assert (await client.get(path)).status_code == 200
+        assert (await client.get(f"/api/orgs/{ORG_ID}/api-keys")).status_code == 403
+        assert (
+            await client.post("/api/cli/approve", headers={"Origin": settings.agent_origin}, json={"challenge": challenge})
+        ).status_code == 403
+        account["validSince"] = 101
+        assert (await client.get(path)).status_code == 401
+
+
+async def test_disconnect_with_refresh_secret_consumes_whole_session(store: Store, monkeypatch: pytest.MonkeyPatch):
+    from personascore.general.backend.api.client_testing import api_client
+
+    settings = Settings(env="local", auth_dev_user="terminal@example.test")
+    verifier = "z" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    code = await store.cli_sessions.approve(uid="member", challenge=challenge, origin=settings.agent_origin, auth_time=100)
+    pair = await store.cli_sessions.exchange(code, verifier, settings.agent_origin)
+    assert pair is not None
+    async with api_client(store, monkeypatch, settings=settings) as client:
+        for _ in range(2):
+            ended = await client.post("/api/cli/disconnect", json={"refresh_token": pair.refresh_token})
+            assert ended.status_code == 204
+    assert await store.cli_sessions.identity(pair.access_token, settings.agent_origin) is None

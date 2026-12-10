@@ -8,6 +8,8 @@ import type {
   JudgeEdit,
   JudgeView,
   JudgeConfiguration,
+  Code,
+  SessionInfo,
   UploadSpec,
   UploadSession,
   DocumentStatus,
@@ -242,6 +244,9 @@ export const api = {
   removeMember: (org: string, uid: string) => noContent(teamPath(org) + "/members/" + enc(uid), { method: "DELETE" }),
   previewInvitation: (token: string) => getJson<JoinWorkspace>("/invitations/" + enc(token)),
   joinWorkspace: (token: string) => getJson<JoinWorkspace>("/invitations/" + enc(token), { method: "POST" }),
+  approveTerminal: (challenge: string) => getJson<Code>("/cli/approve", { method: "POST", json: { challenge } }),
+  cliSessions: () => getJson<SessionInfo[]>("/cli/sessions"),
+  disconnectTerminal: (id: string) => noContent(`/cli/sessions/${enc(id)}`, { method: "DELETE" }),
   agentConsent: (ticket: string) => getJson<ConsentInfo>(`/agent-consent/${enc(ticket)}`),
   agentConnections: (org: string) => getJson<AgentInventory>(`/orgs/${enc(org)}/agent-connections`),
   approveAgent: (org: string, json: AgentApproval) =>

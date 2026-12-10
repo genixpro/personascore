@@ -140,6 +140,8 @@ async def start(
             user.uid,
             body.url,
             document_id=body.document_id,
+            viewport=body.viewport,
+            subject=body.subject,
             tier=body.tier,
             judge_id=body.judge_id,
             quote_id=body.quote_id,

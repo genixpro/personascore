@@ -271,3 +271,21 @@ async def test_member_can_resolve_the_same_project_address_from_old_and_readable
     async with api_client(store, monkeypatch, user=OTHER_USER) as client:
         assert (await client.get("/api/orgs/test-workspace/address")).status_code == 404
         assert (await client.get("/api/projects/acme-onboarding/address")).status_code == 404
+
+
+async def test_creating_project_with_portable_brief_preserves_market_context(
+    store: Store, org: Org, monkeypatch: pytest.MonkeyPatch
+):
+    async with api_client(store, monkeypatch) as client:
+        created = await client.post(
+            f"/api/orgs/{ORG_ID}/projects",
+            json={
+                "name": "Hosted study",
+                "category": "Analytics",
+                "alternatives": ["Manual review"],
+                "product_url": "https://example.test",
+                "brief": "A short brief",
+            },
+        )
+        assert created.status_code == 201
+        assert created.json()["product"]["alternatives"] == ["Manual review"]

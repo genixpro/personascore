@@ -66,17 +66,11 @@ class Installation:
         product = Product.model_validate(ProductUpdate.model_validate(product.model_dump()).model_dump())
         org = await ensure_personal_org(self.user, self.store)
         scope = OrgScope(org.id)
-        body = ProjectCreate(name=name, brief=product.brief, product_url=product.url)
+        body = ProjectCreate(name=name, product_url=product.url, **product.model_dump(exclude={"url"}))
         try:
-            project = await create_project(self.store, get_settings(), scope, self.user.uid, body)
+            return await create_project(self.store, get_settings(), scope, self.user.uid, body)
         except ProjectCapReachedError as error:
             raise ValueError("This workspace has reached its project limit.") from error
-        # Project creation accepts the name, URL and brief. Keep additional imported fields on the same record.
-        if project.product != product:
-            project = await self.store.projects.set_product(scope, project.id, product)
-            if project is None:
-                raise ValueError("Project was deleted while saving its brief.")
-        return project
 
     async def projects(self) -> list[Project]:
         """List projects across the caller's own memberships."""

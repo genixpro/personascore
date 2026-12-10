@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import mimetypes
 from pathlib import Path
@@ -72,3 +73,21 @@ async def capture_html(entry: Path, viewport: Viewport) -> Captured:
             return await photograph(browser, page, viewport, static=True)
         finally:
             await browser.close()
+
+
+def main() -> None:
+    """Render the requested local bundle into a private staging file for remote grading."""
+    parser = argparse.ArgumentParser(description="Render a static HTML bundle for pscore.")
+    parser.add_argument("entry", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("viewport", type=Viewport)
+    args = parser.parse_args()
+    rendered = asyncio.run(capture_html(args.entry, args.viewport))
+    if rendered.pdf is None:
+        parser.exit(1, (rendered.detail or "Could not render the HTML document.") + "\n")
+    with args.output.open("xb") as stream:
+        stream.write(rendered.pdf)
+
+
+if __name__ == "__main__":
+    main()

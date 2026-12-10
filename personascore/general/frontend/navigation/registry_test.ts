@@ -43,6 +43,8 @@ describe("SCREENS", () => {
       "/o/:org/settings/api-keys",
       "/o/:org/settings/agent-connections",
       "/agent-consent",
+      "/cli-login",
+      "/account/terminals",
       "/o/:org/settings/members",
       "/invite/:token",
       "/o/:org/judges",

@@ -66,7 +66,22 @@ class ProjectOut(AddressedOut):
 
 
 # A request body, so a plain BaseModel: `Out`'s defaults-are-present rule only describes responses.
-class ProjectCreate(BaseModel):
+class MarketContext(BaseModel):
+    """Portable market context shared by project creation and product editing."""
+
+    category: Annotated[str, StringConstraints(strip_whitespace=True, max_length=CATEGORY_MAX)] = Field(
+        default="", description='The kind of product in a few words: "product analytics".'
+    )
+    alternatives: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=ALTERNATIVE_MAX)]
+    ] = Field(
+        default_factory=list[str],
+        max_length=MOST_ALTERNATIVES,
+        description="Up to five named products a buyer would compare it with.",
+    )
+
+
+class ProjectCreate(MarketContext):
     """The body of POST /api/orgs/{org_id}/projects: what the new-project form collects. Unknown fields are refused."""
 
     model_config = ConfigDict(extra="forbid")
@@ -105,7 +120,7 @@ def _web_address(value: str | None) -> str | None:
     return value
 
 
-class ProductUpdate(BaseModel):
+class ProductUpdate(MarketContext):
     """The body of PUT /api/projects/{project_id}/product: the product's whole description, as the form holds it."""
 
     model_config = ConfigDict(extra="forbid")
@@ -115,16 +130,6 @@ class ProductUpdate(BaseModel):
     )
     brief: Annotated[str, StringConstraints(strip_whitespace=True, max_length=BRIEF_MAX)] = Field(
         default="", description="What the product is, who it is for and what it does for them."
-    )
-    category: Annotated[str, StringConstraints(strip_whitespace=True, max_length=CATEGORY_MAX)] = Field(
-        default="", description='The kind of product in a few words: "product analytics".'
-    )
-    alternatives: list[
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=ALTERNATIVE_MAX)]
-    ] = Field(
-        default_factory=list[str],
-        max_length=MOST_ALTERNATIVES,
-        description="Up to five named products a buyer would compare it with.",
     )
 
     @field_validator("url")

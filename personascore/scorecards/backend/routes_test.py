@@ -282,3 +282,15 @@ async def test_another_user_cannot_list_a_scorecard_s_runs(
         missing = await client.get("/api/projects/proj_missing/score-runs", params={"scorecard": "card_1"})
     assert theirs.status_code == 404
     assert theirs.json() == missing.json()
+
+
+async def test_hosted_url_run_passes_selected_phone_viewport_to_the_worker(
+    store: Store, project: Project, queue: work.MemoryQueue, monkeypatch: pytest.MonkeyPatch
+):
+    await store.scorecards.insert(SCOPE, scorecard("card_phone", criteria=template_criteria(CardTemplate.first_impression)))
+    async with api_client(store, monkeypatch) as client:
+        result = await client.post(URL, json={"scorecard_ids": ["card_phone"], "viewport": "phone", "subject": "hero"})
+        assert result.status_code == 201
+        assert result.json()["viewport"] == "phone"
+        saved = await store.score_runs.get(SCOPE, result.json()["id"])
+        assert saved and saved.subject == "hero"

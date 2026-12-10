@@ -83,6 +83,8 @@ async def start_run(
     quote_id: str | None = None,
     scorecard_ids: list[str],
     capture: Capture | None = None,
+    viewport: Viewport | None = None,
+    subject: str | None = None,
 ) -> tuple[ScoreRun, Job]:
     """Keep preparation alive until the new run owns its immutable evidence."""
     if document_id is None:
@@ -97,6 +99,8 @@ async def start_run(
             quote_id=quote_id,
             scorecard_ids=scorecard_ids,
             capture=capture,
+            viewport=viewport,
+            subject=subject,
         )
     async with store.leases.hold(f"document:{document_id}") as held:
         if held is None:
@@ -114,6 +118,8 @@ async def start_run(
             uid,
             url,
             capture=prepared,
+            viewport=viewport,
+            subject=subject,
             tier=tier,
             judge_id=judge_id,
             quote_id=quote_id,
@@ -133,6 +139,8 @@ async def _start_run(
     quote_id: str | None = None,
     scorecard_ids: list[str],
     capture: Capture | None = None,
+    viewport: Viewport | None = None,
+    subject: str | None = None,
 ) -> tuple[ScoreRun, Job]:
     """Validate and pin the selected revisions, reserve the quote, then enqueue one capture job."""
     scope = project.scope
@@ -201,7 +209,8 @@ async def _start_run(
         job_id=job_id,
         url=page,
         capture_id=capture.id if capture else None,
-        viewport=Viewport(capture.viewport) if capture else Viewport.desktop,
+        viewport=viewport or (Viewport(capture.viewport) if capture else Viewport.desktop),
+        subject=subject,
         document=NativeSource(document_id=capture.id, filename=capture.url) if capture and capture.original_path else None,
         has_cover=bool(capture and capture.cover_path),
         tier=tier,

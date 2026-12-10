@@ -41,6 +41,8 @@ class User:
     name: str | None = None
     email_verified: bool = False
     connection: KeyInfo | None = None
+    auth_time: float | None = None
+    cli_session: str | None = None
 
 
 def require_verified_email(user: User) -> str:
@@ -87,6 +89,9 @@ class _FirebaseAccount(BaseModel):
     """Only the fields needed to enforce Firebase account revocation."""
 
     uid: str = Field(alias="localId", description="UID in the configured Firebase project.")
+    email: str | None = Field(default=None, description="Current primary account email.")
+    email_verified: bool = Field(default=False, alias="emailVerified", description="Current verified-email status.")
+    name: str | None = Field(default=None, alias="displayName", description="Current account display name.")
     disabled: bool = Field(default=False, description="Whether the account is disabled.")
     valid_since: int = Field(default=0, alias="validSince", description="Session cutoff in Unix seconds.")
 
@@ -123,15 +128,17 @@ async def _lookup_firebase_account(uid: str, project: str) -> _FirebaseAccount |
     return next((account for account in accounts if account.uid == uid), None)
 
 
-async def _check_password_session(uid: str, auth_time: int | float, project: str) -> None:
+async def _active_account(uid: str, auth_time: int | float, project: str) -> _FirebaseAccount:
     """Check Firebase's revocation state, which is unavailable in the signed token itself."""
     try:
         account = await _lookup_firebase_account(uid, project)
     except (GoogleAuthError, httpx.HTTPError, ValidationError) as e:
         raise HTTPException(503, "Could not check your sign-in. Try again.") from e
     # Compare to the original sign-in. Refreshing a token can change iat without creating a new session.
-    if account is None or account.disabled or auth_time < account.valid_since:
+    if account is None or account.uid != uid or account.disabled or auth_time < account.valid_since:
         raise HTTPException(401, "Your sign-in has expired. Sign in again.")
+
+    return account
 
 
 async def get_store() -> Store:
@@ -153,6 +160,18 @@ async def current_user(
     if request.cookies.get(BROWSER_COOKIE, "").startswith("psb."):
         connection = await browser_connection(request, settings, store)
         return User(uid=connection.created_by, name=connection.name, connection=connection)
+    # A terminal bearer must resolve its own live session, including on a development installation.
+    if authorization and authorization.lower().startswith("bearer pscli."):
+        identity = await store.cli_sessions.identity(authorization.split(" ", 1)[1], settings.agent_origin)
+        if identity is None:
+            raise HTTPException(401, "Your terminal session has expired. Run pscore login.")
+        if settings.env == "local" and settings.auth_dev_user and identity.uid == f"dev:{settings.auth_dev_user}":
+            return User(identity.uid, settings.auth_dev_user, "Local developer", True, cli_session=identity.id)
+        # Recheck the human account and its session cutoff before using live membership permissions.
+        if not settings.gcp_project:
+            raise HTTPException(503, "Firebase authentication is unavailable.")
+        account = await _active_account(identity.uid, identity.auth_time, settings.gcp_project)
+        return User(account.uid, account.email, account.name, account.email_verified, cli_session=identity.id)
     return await human_user(authorization, settings, store)
 
 
@@ -167,11 +186,15 @@ async def human_user(
     """
     # Local shortcut: act as AUTH_DEV_USER with no token. Requiring `env == "local"` too means the setting alone
     # can never switch sign-in off in the cloud. The `dev:` prefix keeps the uid apart from real Firebase uids.
-    if authorization and authorization.lower().startswith(("bearer psk.", "bearer psr.")):
+    if authorization and authorization.lower().startswith(("bearer psk.", "bearer psr.", "bearer pscli.")):
         raise HTTPException(401, "Use your human account for this operation.")
     if settings.auth_dev_user and settings.env == "local":
         return User(
-            uid=f"dev:{settings.auth_dev_user}", email=settings.auth_dev_user, name="Local developer", email_verified=True
+            uid=f"dev:{settings.auth_dev_user}",
+            email=settings.auth_dev_user,
+            name="Local developer",
+            email_verified=True,
+            auth_time=time.time(),
         )
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Sign in to continue.")
@@ -203,10 +226,11 @@ async def human_user(
     if cast("dict[str, object]", provider).get("sign_in_provider") == "password":
         if not claims.get("email") or claims.get("email_verified") is not True:
             raise HTTPException(403, "Verify your email before using Persona Score.")
-        await _check_password_session(claims["sub"], auth_time, settings.gcp_project)
+        await _active_account(claims["sub"], auth_time, settings.gcp_project)
     # An invitation addressed to an email needs proof of mailbox ownership as well as a valid UID.
     user = User(
         uid=claims["sub"],
+        auth_time=auth_time,
         email=claims.get("email"),
         name=claims.get("name"),
         email_verified=claims.get("email_verified") is True,

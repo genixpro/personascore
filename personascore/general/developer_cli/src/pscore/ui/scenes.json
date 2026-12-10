@@ -1,4 +1,6 @@
 [
+  ["cli-login","/cli-login?port=54321&state=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&challenge=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","Connect terminal"],
+  ["cli-sessions","/account/terminals","No connected terminals"],
   [
     "projects",
     "/o/org_demo",

@@ -137,6 +137,10 @@ class RunRequest(BaseModel):
 class ScorecardRunCreate(RunRequest):
     """The app uses the internal identity of each selected revision."""
 
+    viewport: Viewport | None = Field(default=None, description="Browser viewport for a hosted URL or rendered page.")
+    subject: str | None = Field(
+        default=None, min_length=1, max_length=500, description="Stable comparison label for revisions."
+    )
     scorecard_ids: list[ScorecardId] = Field(
         min_length=1, max_length=MAX_RUN_CARDS, description="Current scorecard revision ids in selection order."
     )
