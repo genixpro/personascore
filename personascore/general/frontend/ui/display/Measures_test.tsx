@@ -18,7 +18,7 @@ import {
 function glyph(container: HTMLElement): SVGElement {
   const found = container.querySelectorAll<SVGElement>("svg.measure-glyph");
   expect(found.length).toBe(1);
-  return found[0] as SVGElement;
+  return found.item(0);
 }
 
 describe("scoreLevel", () => {
