@@ -61,9 +61,11 @@ describe("OptimizeWizard", () => {
     await user.click(await screen.findByRole("radio", { name: "Hero" }));
     await user.click(next());
 
-    // The fields arrive filled in, so a founder who agrees with them only reads this step.
+    // The fields arrive filled in, so a founder who agrees with them only reads this step: a list, and no questions.
     expect(address()).toBe(`${WIZARD}/fields`);
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Longest Headline can be" }).value).toBe("60");
+    expect(screen.getByText("Up to 60 characters.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "What is this field called?" })).toBeNull();
+    expect(screen.queryByText(/^Still needed/), "nothing is missing").toBeNull();
     expect(screen.getByText(/These lengths are our suggestion\./)).toBeTruthy();
     await user.click(next());
     expect(address()).toBe(`${WIZARD}/goal`);
@@ -114,10 +116,16 @@ describe("OptimizeWizard", () => {
     const { user, address } = await open();
     await user.click(await screen.findByRole("radio", { name: "Something else" }));
     await user.click(next());
+    // Next says what it is waiting for: the content's name first, then the first field that cannot be used yet.
     expect(disabled(next()), "a format needs a name and a named field").toBe(true);
+    expect(screen.getByText("Still needed: say what this content is called.")).toBeTruthy();
     await fill(user, /^What is this content called/, "Tagline");
-    await fill(user, "Field name", "Tagline");
-    await fill(user, "Longest Tagline can be", "40");
+    expect(screen.getByText("Still needed: name every field.")).toBeTruthy();
+    await fill(user, "What is this field called?", "Tagline");
+    expect(screen.queryByText(/^Still needed/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /How long can it be/ }));
+    await user.click(screen.getByRole("option", { name: "A length I choose" }));
+    await fill(user, "Longest it can be", "40");
     await user.click(next());
     await waitFor(() => expect(address()).toBe(`${WIZARD}/goal`));
     expect(api.sent("POST", `${ROOT}/formats/check`)[0]?.body).toMatchObject({
@@ -133,7 +141,8 @@ describe("OptimizeWizard", () => {
     });
     // Editing a field afterwards means the fields are checked again before going on.
     await user.click(screen.getByRole("link", { name: "Back" }));
-    await fill(user, "Longest Tagline can be", "5");
+    await user.click(screen.getByRole("button", { name: "Edit Tagline" }));
+    await fill(user, "Longest it can be", "5");
     expect(draft().checked).toBeNull();
     expect(draft().rows?.[0]?.key, "the field keeps its key, so what was typed for it stays").toBe("tagline");
   });
@@ -144,7 +153,7 @@ describe("OptimizeWizard", () => {
     await user.click(await screen.findByRole("radio", { name: "Something else" }));
     await user.click(next());
     await fill(user, /^What is this content called/, "Tagline");
-    await fill(user, "Field name", "Tagline");
+    await fill(user, "What is this field called?", "Tagline");
     await user.click(next());
     expect((await screen.findByRole("alert")).textContent).toBe("Tagline: a choice needs at least two choices");
     expect(address()).toBe(`${WIZARD}/fields`);

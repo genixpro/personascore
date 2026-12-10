@@ -53,8 +53,8 @@ export interface EditableField {
 export const KINDS: readonly { id: FieldKind; label: string; hint: string }[] = [
   { id: "text", label: "Text", hint: "Words: a headline, a paragraph, a web address." },
   { id: "number", label: "Number", hint: "A price, a count, a percentage." },
-  { id: "choice", label: "One of a list", hint: "One answer from choices you give." },
-  { id: "yes_no", label: "Yes or no", hint: "On or off." },
+  { id: "choice", label: "One of a list", hint: "One answer from choices you give, such as Monthly or Yearly." },
+  { id: "yes_no", label: "Yes or no", hint: "On or off, such as a Most popular badge." },
   { id: "group", label: "Group of fields", hint: "Fields that belong together, such as a pricing plan." },
 ];
 
@@ -168,48 +168,60 @@ function whole(text: string, lowest: number, highest: number, optional = true): 
   return Number.isInteger(n) && n >= lowest && n <= highest;
 }
 
-/** What is wrong with one row, in words that name it, or null. */
-function rowProblem(r: EditableField, inGroup: boolean): string | null {
-  const name = r.label.trim();
-  if (!name) return inGroup ? "Name every field in the group." : "Name every field.";
-  // How many, then the kind's own settings: the order the builder shows them in.
+/** What is wrong with a named row's own settings, as the end of a sentence about it ("say how many…"), or null. */
+function settingsProblem(r: EditableField): string | null {
+  // How many, then the kind's own settings: the order the builder asks for them in.
   if (r.several) {
     if (!whole(r.at_least, 0, MOST_REPEATS, false) || !whole(r.at_most, 1, MOST_REPEATS, false)) {
-      return `${name}: say how many, from 0 to ${MOST_REPEATS}.`;
+      return `say how many, from 0 to ${MOST_REPEATS}.`;
     }
-    if (Number(r.at_most) < Number(r.at_least)) return `${name}: the most cannot be fewer than the fewest.`;
+    if (Number(r.at_most) < Number(r.at_least)) return "the most cannot be fewer than the fewest.";
   }
   // Text: lengths are whole numbers of characters, and the shortest cannot pass the longest.
   if (r.kind === "text") {
     if (!whole(r.min_length, 0, MOST_CHARACTERS) || !whole(r.max_length, 1, MOST_CHARACTERS)) {
-      return `${name}: give its length as a whole number of characters, up to ${MOST_CHARACTERS}.`;
+      return `give its length as a whole number of characters, up to ${MOST_CHARACTERS}.`;
     }
     if (r.min_length.trim() && r.max_length.trim() && Number(r.max_length) < Number(r.min_length)) {
-      return `${name}: the longest cannot be shorter than the shortest.`;
+      return "the longest cannot be shorter than the shortest.";
     }
   }
   // Number: any number will do for an end, decimals and negatives included.
   if (r.kind === "number") {
     const [low, high] = [r.minimum, r.maximum].map((t) => (t.trim() === "" ? null : Number(t)));
-    if ([low, high].some((n) => n !== null && !Number.isFinite(n)))
-      return `${name}: the smallest and largest must be numbers.`;
+    if ([low, high].some((n) => n !== null && !Number.isFinite(n))) return "the smallest and largest must be numbers.";
     if (low !== null && high !== null && high !== undefined && low !== undefined && high < low) {
-      return `${name}: the largest cannot be smaller than the smallest.`;
+      return "the largest cannot be smaller than the smallest.";
     }
   }
   // Choice: at least two, each said once whatever its capitals.
   if (r.kind === "choice") {
     const choices = choicesOf(r);
-    if (choices.length < 2) return `${name}: give at least two choices, one to a line.`;
-    if (choices.length > MOST_CHOICES) return `${name}: give at most ${MOST_CHOICES} choices.`;
-    if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length)
-      return `${name}: a choice is listed twice.`;
+    if (choices.length < 2) return "give at least two choices, one to a line.";
+    if (choices.length > MOST_CHOICES) return `give at most ${MOST_CHOICES} choices.`;
+    if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return "a choice is listed twice.";
   }
-  if (r.kind === "group") {
-    if (r.fields.length === 0) return `${name}: add at least one field to the group.`;
-    return r.fields.map((f) => rowProblem(f, true)).find(Boolean) ?? null;
-  }
+  if (r.kind === "group" && r.fields.length === 0) return "add at least one field to the group.";
   return null;
+}
+
+/**
+ * What stops one row being used, as a sentence to show on the row itself, or null. It speaks of the row alone: a
+ * group's own fields each say what is wrong with them on their own rows.
+ */
+export function rowIssue(r: EditableField): string | null {
+  if (!r.label.trim()) return "Give this field a name.";
+  const problem = settingsProblem(r);
+  return problem && `${problem.charAt(0).toUpperCase()}${problem.slice(1)}`;
+}
+
+/** What is wrong with one row or, for a group, with the first of its fields, in words that name it, or null. */
+function rowProblem(r: EditableField, inGroup: boolean): string | null {
+  const name = r.label.trim();
+  if (!name) return inGroup ? "Name every field in the group." : "Name every field.";
+  const problem = settingsProblem(r);
+  if (problem) return `${name}: ${problem}`;
+  return r.kind === "group" ? (r.fields.map((f) => rowProblem(f, true)).find(Boolean) ?? null) : null;
 }
 
 /** What still stops the rows being used, in words, or null when they can be. */
@@ -264,6 +276,43 @@ export function limitsOf(field: FormatField): string {
   }
   if (field.kind === "choice") return `One of: ${(field.choices ?? []).join(", ")}.`;
   return "";
+}
+
+/**
+ * Everything one field is held to, as a sentence for a list of fields: how many it takes, then its limits. A field
+ * held to nothing says what kind of answer it is ("Any text.").
+ */
+export function rulesOf(field: FormatField): string {
+  const rules = [howMany(field), limitsOf(field)].filter(Boolean).join(" ");
+  if (rules) return rules;
+  if (field.kind === "group") return "A group of fields.";
+  return field.kind === "yes_no" ? "Yes or no." : field.kind === "number" ? "Any number." : "Any text.";
+}
+
+/**
+ * The lengths a text field is offered in words, each with the limit in characters it stands for and whether text
+ * that long runs over several lines. A limit that is none of these is "a length I choose" in the builder.
+ */
+export const LENGTHS: readonly { id: string; label: string; max_length: string; long: boolean }[] = [
+  { id: "words", label: "A few words (up to 30 characters)", max_length: "30", long: false },
+  { id: "line", label: "A line (up to 60 characters)", max_length: "60", long: false },
+  { id: "sentence", label: "A sentence or two (up to 150 characters)", max_length: "150", long: false },
+  { id: "paragraph", label: "A paragraph (up to 600 characters)", max_length: "600", long: true },
+  { id: "any", label: "Any length", max_length: "", long: true },
+];
+
+/** The length in words a row's limit stands for, or undefined when the limit is the founder's own number. */
+export function lengthOf(row: EditableField) {
+  return LENGTHS.find((l) => l.max_length === row.max_length.trim());
+}
+
+/** About how many words fit in a number of characters, for a founder who does not count characters: "About 10 words." */
+export function aboutWords(characters: string): string {
+  const n = Number(characters);
+  if (characters.trim() === "" || !Number.isInteger(n) || n < 1) return "";
+  // English runs at about six characters a word, counting the space after it.
+  const words = Math.max(1, Math.round(n / 6));
+  return `About ${plural(words, "word")}.`;
 }
 
 /** An empty answer to one field, ready to be typed into. */

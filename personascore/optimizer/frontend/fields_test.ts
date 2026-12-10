@@ -2,6 +2,7 @@
 /** The field model: rows to and from the API's fields, what stops rows being used, and content in words. */
 import { describe, expect, it } from "vitest";
 import {
+  aboutWords,
   blankContent,
   blankField,
   contentText,
@@ -9,7 +10,10 @@ import {
   filledContent,
   firstWords,
   howMany,
+  lengthOf,
   limitsOf,
+  rowIssue,
+  rulesOf,
   toEditable,
   toFields,
   withKeys,
@@ -179,5 +183,43 @@ describe("content", () => {
     );
     expect(firstWords(PRICING_FIELDS, { plans: [{ name: "Solo", price: 9 }] })).toBe("Solo");
     expect(firstWords(HERO_FIELDS, {})).toBe("");
+  });
+});
+
+describe("a field in the builder's list", () => {
+  it("says what stops a row being used on the row itself, and leaves a group's fields to say their own", () => {
+    expect(rowIssue(row({ label: " " }))).toBe("Give this field a name.");
+    expect(rowIssue(row({ kind: "choice", choices: "Monthly" }))).toBe("Give at least two choices, one to a line.");
+    expect(rowIssue(row({ min_length: "80", max_length: "60" }))).toBe(
+      "The longest cannot be shorter than the shortest.",
+    );
+    expect(rowIssue(row({ kind: "group", fields: [] }))).toBe("Add at least one field to the group.");
+    // The group itself is usable; its unnamed field says so on its own row, and the step still names the problem.
+    const group = row({ label: "Plans", kind: "group", fields: [blankField()] });
+    expect(rowIssue(group)).toBeNull();
+    expect(fieldsProblem([group])).toBe("Name every field in the group.");
+    expect(rowIssue(row({ max_length: "60" }))).toBeNull();
+  });
+
+  it("puts everything a field is held to in one sentence, or says what kind of answer it is", () => {
+    expect(rulesOf({ label: "Features", kind: "text", max_length: 60, repeat: { at_least: 3, at_most: 6 } })).toBe(
+      "From 3 to 6 of these. Up to 60 characters.",
+    );
+    expect(rulesOf({ label: "Body", kind: "text" })).toBe("Any text.");
+    expect(rulesOf({ label: "Seats", kind: "number", whole: false })).toBe("Any number.");
+    expect(rulesOf({ label: "Popular", kind: "yes_no" })).toBe("Yes or no.");
+    expect(rulesOf({ label: "Address", kind: "group", fields: [] })).toBe("A group of fields.");
+  });
+
+  it("reads a limit as a length in words when it is one, and says about how many words a number of characters is", () => {
+    expect(lengthOf(row({ max_length: "60" }))?.label).toBe("A line (up to 60 characters)");
+    expect(lengthOf(row({ max_length: "" }))?.label).toBe("Any length");
+    expect(lengthOf(row({ max_length: "90" })), "an ad platform's own limit is a length the founder chose").toBe(
+      undefined,
+    );
+    expect(aboutWords("140")).toBe("About 23 words.");
+    expect(aboutWords("4")).toBe("About 1 word.");
+    expect(aboutWords("")).toBe("");
+    expect(aboutWords("lots")).toBe("");
   });
 });

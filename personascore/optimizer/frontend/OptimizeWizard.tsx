@@ -3,8 +3,8 @@
  * docs/design/content-optimization.md): four steps from "what do you want to optimize?" to candidates being written.
  *
  * 1. What: a ready-made format (a hero, an ad, pricing, plain text), one the project saved, or a blank one.
- * 2. Fields: the format's fields in the builder, already filled in for a ready-made one, so most founders only read
- *    this step and go on.
+ * 2. Fields: the format's fields as a list in the builder, already filled in for a ready-made one, so most founders
+ *    only read this step and go on; a field's questions open one field at a time.
  * 3. Goal: what to call the optimization, what the content should achieve, and optionally the version in use today,
  *    which is then judged beside the candidates.
  * 4. Scorecards: the scorecards that judge, how much work to do, the price, and the button that starts it.
@@ -251,9 +251,18 @@ function CheckedNext({ projectId, draft, update }: StepProps & { projectId: stri
     // The rows take the keys too, so a field renamed later keeps the content already typed for it.
     onSuccess: (checked) => onward({ checked: checked.fields, rows: withKeys(draft.rows ?? [], checked.fields) }),
   });
+  // What Next is waiting for, so a disabled button is never a puzzle: the content's name, then the first field
+  // that cannot be used yet (each such field also says so on its own row).
+  const needed = draft.format_name.trim() ? fieldsProblem(draft.rows ?? []) : "Say what this content is called.";
   return (
     <Stack gap="xs" align="end">
       {check.isError && <Text role="alert">{errorMessage(check.error)}</Text>}
+      {needed && (
+        <Text size="sm" role="status">
+          Still needed: {needed.charAt(0).toLowerCase()}
+          {needed.slice(1)}
+        </Text>
+      )}
       <Button
         variant="pri"
         isDisabled={!fieldsReady(draft)}
@@ -359,12 +368,15 @@ function FieldsStep({ projectId, draft, update }: StepProps & { projectId: strin
     onSuccess: () => cache.invalidateQueries({ queryKey: keys.formats(projectId) }),
   });
   return (
-    <Stack>
-      <Heading level={2}>Fields</Heading>
-      <Text tone="muted">
-        Every candidate is written to fit these fields, and one that breaks a limit is thrown out before it is judged.
-        {draft.limits_note ? ` ${draft.limits_note}` : ""}
-      </Text>
+    <Stack gap="lg">
+      <Stack gap="xs">
+        <Heading level={2}>Fields</Heading>
+        <Text tone="muted">
+          A field is one piece of your content, such as a headline or a price. The AI writes every field for each
+          candidate, a new version of your content, and keeps to the limits set here.
+          {draft.limits_note ? ` ${draft.limits_note}` : ""}
+        </Text>
+      </Stack>
       <TextField
         label="What is this content called?"
         description="Such as Hero, Pricing table or Welcome email."
@@ -377,7 +389,13 @@ function FieldsStep({ projectId, draft, update }: StepProps & { projectId: strin
       {/* Any edit means the fields must be checked again before the founder's own version is typed against them. */}
       <FormatBuilder rows={rows} onChange={(edited) => update({ rows: edited, checked: null })} />
       <Inline>
-        <Button isDisabled={!fieldsReady(draft)} isPending={save.isPending} onPress={() => save.mutate()}>
+        {/* A third action on the step, after adding a field and going on, so it is the quiet one. */}
+        <Button
+          variant="quiet"
+          isDisabled={!fieldsReady(draft)}
+          isPending={save.isPending}
+          onPress={() => save.mutate()}
+        >
           Save this format to use again
         </Button>
         {save.isSuccess && <Text role="status">Saved. It will be offered in step 1 next time.</Text>}
