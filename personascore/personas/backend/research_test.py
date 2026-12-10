@@ -6,6 +6,7 @@ are resolved from a table, so nothing here searches, opens a page or reaches a m
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -22,7 +23,8 @@ from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.projects import Project
-from personascore.general.backend.store.store_testing import SCOPE, job, persona
+from personascore.general.backend.store.store_testing import SCOPE, claim, job, persona
+from personascore.general.backend.store.store_testing import research as saved_research
 from personascore.general.backend.work.jobs import INTERRUPTED, JOB_LIMIT
 from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, JobKind, JobState, ResearchSection
 from personascore.ontology.backend.stored import now
@@ -171,9 +173,9 @@ Pain is a strong word."""
 @pytest.mark.unit
 def test_the_instructions_give_each_label_with_its_colon_and_no_brackets():
     # Writing "PAIN [pains]:" and asking for the brackets to be left out made the model leave out the colons too.
-    for label in ("ROLE", *LABELS):
+    for label in ("ROLE", *(label for label in LABELS if label != "DEMOGRAPHIC"), "DEMOGRAPHIC_DATA"):
         assert f"\n{label}: " in INSTRUCTIONS
-    assert "[" not in INSTRUCTIONS
+    assert "[" not in INSTRUCTIONS.split("\nDEMOGRAPHIC_DATA:", 1)[0]
 
 
 @pytest.mark.unit
@@ -331,6 +333,44 @@ async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job
     (request,) = seen
     prompts = [p.content for m in request if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, UserPromptPart)]
     assert len(prompts) == 1 and "Head of Product" in str(prompts[0]) and "acme.example" not in str(prompts[0])
+
+
+@pytest.mark.mongo
+@pytest.mark.integration
+@pytest.mark.parametrize("cited", [True, False])
+async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or_a_gap(
+    store: Store, project: Project, cited: bool
+):
+    asked = [ResearchSection.role, ResearchSection.demographics]
+    target = await store.personas.insert(SCOPE, persona("per_1", sections=asked))
+    await store.research.insert(
+        SCOPE,
+        saved_research(sections=asked, claims=[claim(kind=ClaimKind.demographic)]),
+    )
+    started = await start_research(store, SETTINGS, target, USER_ID)
+    line = (
+        '{"data":{"kind":"statistic","metric":"employment_count","population":"Analysts",'
+        '"geography":"Canada","start_year":2025,"coverage":"broader","unit":"people",'
+        '"statistic":"count","value":400},"quotes":["Analysts in Canada, 2025: 400 jobs"]}'
+    )
+    output = replace(answer(), demographic_data=[line])
+    response = provider_response(
+        output,
+        {line: [BLOG]} if cited else {},
+        excerpts={BLOG: ["Analysts in Canada, 2025: 400 jobs"]},
+    )
+    llm, _ = researching(response, store)
+    await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, started.id)
+
+    latest = await store.research.latest_for(SCOPE, "per_1")
+    assert latest is not None and latest.job_id == started.id
+    assert latest.claims == [] and latest.demographics is not None
+    assert len(latest.demographics) == int(cited)
+    if cited:
+        assert latest.demographics[0].data.metric == "employment_count"
+        assert latest.sources[0].excerpts == ["Analysts in Canada, 2025: 400 jobs"]
+    previous = await store.research.get(SCOPE, "res_1")
+    assert previous is not None and previous.demographics is None
 
 
 @pytest.mark.mongo

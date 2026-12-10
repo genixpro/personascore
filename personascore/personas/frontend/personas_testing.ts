@@ -86,6 +86,7 @@ export function research(overrides: Partial<ResearchOut> = {}): ResearchOut {
     model: "test-model",
     role_summary: "Owns the roadmap and reports product health to the founders.",
     role_source_ids: ["src_1", "src_2"],
+    demographics: null,
     sections: ["role", "pains", "triggers", "objections"],
     claims: [
       claim(),

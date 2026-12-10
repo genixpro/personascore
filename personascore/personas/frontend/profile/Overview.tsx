@@ -12,6 +12,7 @@ import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Fact, Facts, Text } from "@/general/frontend/ui/layout/Text";
 import { backedClaims, type ClaimSection, claimSections, roleWithMeaning, weightLabel } from "../format";
+import { DemographicSummary } from "./Demographics";
 import { Finding, RoleSummary, sourceNumbering } from "./evidence";
 import type { ProfileSubject } from "./subject";
 import { sectionAnchor } from "./ResearchTab";
@@ -68,6 +69,7 @@ export function Overview({
  */
 function SectionCard({ section, research }: { section: ClaimSection; research: ResearchOut }) {
   const findings = backedClaims(research, section.kind);
+  const demographics = section.id === "demographics" ? research.demographics : null;
   const sourcesOf = sourceNumbering(research);
   // The Research tab at this section, keeping the rest of the address (the directory's destination project).
   const [params] = useSearchParams();
@@ -75,8 +77,15 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
   target.set("tab", "research");
   return (
     <Panel as="article" padding="md">
-      <Section title={section.title} level={3} count={findings.length}>
-        {findings.length === 0 ? (
+      <Section title={section.title} level={3} count={demographics?.length ?? findings.length}>
+        {demographics !== null && demographics !== undefined ? (
+          <Stack gap="sm">
+            <DemographicSummary research={research} />
+            {demographics.length > 0 && (
+              <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`}>See demographics</Link>
+            )}
+          </Stack>
+        ) : findings.length === 0 ? (
           <Text as="p" tone="muted" size="sm">
             Nothing with a source was found.
           </Text>

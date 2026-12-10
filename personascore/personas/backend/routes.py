@@ -84,6 +84,7 @@ def research_out(research: PersonaResearch) -> ResearchOut:
         role_summary=research.role_summary,
         role_source_ids=research.role_source_ids,
         sections=research.sections,
+        demographics=research.demographics,
         claims=[
             ClaimOut(id=c.id, kind=c.kind, statement=c.statement, source_ids=c.source_ids, backing=research.backing(c))
             for c in research.claims

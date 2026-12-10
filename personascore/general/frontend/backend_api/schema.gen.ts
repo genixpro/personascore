@@ -412,6 +412,157 @@ export interface CriterionResultOut {
 
 export type Decision = "approve" | "decline" | "withdraw";
 
+/** Disjoint groups sharing a denominator. Values are percentage points. */
+export interface DemographicDistribution {
+  /** Demographic measure. */
+  metric: DemographicMetric;
+  /** Population described by the publisher. */
+  population: string;
+  /** Geographic scope as published. */
+  geography: string;
+  /** First year of the reporting period. */
+  start_year: number;
+  /** Last year when the reporting period spans multiple years. */
+  end_year?: number | null;
+  /** Published denominator when available. */
+  denominator?: number | null;
+  /** Whether the population matches the requested audience or is broader. */
+  coverage: "target" | "broader";
+  /** The shape or interpretation of these data. */
+  kind: "bands" | "categories";
+  /** Published and modeled groups in this distribution. */
+  groups: DemographicGroup[];
+  /** Whether all categories and their shares are represented. */
+  complete: boolean;
+  /** Decimal places in the published shares. */
+  precision?: number;
+}
+
+/** A published projection of employment change from a specified baseline. */
+export interface DemographicForecast {
+  /** Published numeric value. */
+  value: number;
+  /** Bounds supplied by the publisher or derived by the model. */
+  interval?: DemographicInterval | null;
+  /** Demographic measure. */
+  metric: DemographicMetric;
+  /** Population described by the publisher. */
+  population: string;
+  /** Geographic scope as published. */
+  geography: string;
+  /** First year of the reporting period. */
+  start_year: number;
+  /** Last year when the reporting period spans multiple years. */
+  end_year?: number | null;
+  /** Published denominator when available. */
+  denominator?: number | null;
+  /** Whether the population matches the requested audience or is broader. */
+  coverage: "target" | "broader";
+  /** The shape or interpretation of these data. */
+  kind: "forecast";
+  /** Units of the published statistic. */
+  unit: "percent_change";
+  /** Baseline for the percentage change. */
+  base_year: number;
+  /** Final year of the projection. */
+  horizon_year: number;
+  /** Published intermediate projections relative to the same baseline. */
+  series?: DemographicPoint[];
+}
+
+/** One category or inclusive numeric band, with its share and reporting state. */
+export interface DemographicGroup {
+  /** Group label as published. */
+  label: string;
+  /** Share in percentage points, or null when unavailable. */
+  value: number | null;
+  /** Whether the value was published, modeled, unavailable, or suppressed. */
+  state?: "reported" | "missing" | "suppressed" | "modeled";
+  /** Inclusive lower bound in years or people. */
+  lower_age_or_size?: number | null;
+  /** Inclusive upper bound, or null for an open band. */
+  upper_age_or_size?: number | null;
+  /** Bounds supplied by the publisher or derived by the model. */
+  interval?: DemographicInterval | null;
+}
+
+/** Published uncertainty or the bounds implied by partial audience data. */
+export interface DemographicInterval {
+  /** Inclusive lower bound in the same units as the observation. */
+  lower: number;
+  /** Inclusive upper bound in the same units as the observation. */
+  upper: number;
+  /** The shape or interpretation of these data. */
+  kind: "confidence" | "model_range" | "published_range";
+  /** Publisher confidence level as a percentage when applicable. */
+  level?: number | null;
+}
+
+/** The demographic measures supported by Persona Research. */
+export type DemographicMetric = "age" | "sex" | "gender" | "education" | "seniority" | "team_size" | "employer_industry" | "employer_size" | "pay" | "employment_count" | "employment_outlook";
+
+/** The published reference distribution used to allocate unknown shares. */
+export interface DemographicModel {
+  /** Versioned estimation method. */
+  method?: "reference_proportional_v1";
+  /** Broader published distribution used to model missing shares. */
+  reference: DemographicDistribution;
+  /** Run-local sources for the reference distribution. */
+  reference_source_ids: string[];
+}
+
+/** A verified measure, with run-local references to its sources. */
+export interface DemographicObservation {
+  /** Published or modeled demographic measurement. */
+  data: DemographicDistribution | DemographicStatistic | DemographicForecast;
+  /** Run-local sources for the audience measurement. */
+  source_ids: string[];
+  /** Reference and method when values were modeled. */
+  model?: DemographicModel | null;
+}
+
+/** Employment change for one year, relative to the forecast baseline. */
+export interface DemographicPoint {
+  /** Published numeric value. */
+  value: number;
+  /** Bounds supplied by the publisher or derived by the model. */
+  interval?: DemographicInterval | null;
+  /** Projection year. */
+  year: number;
+}
+
+/** A published pay or employment statistic. */
+export interface DemographicStatistic {
+  /** Published numeric value. */
+  value: number;
+  /** Bounds supplied by the publisher or derived by the model. */
+  interval?: DemographicInterval | null;
+  /** Demographic measure. */
+  metric: DemographicMetric;
+  /** Population described by the publisher. */
+  population: string;
+  /** Geographic scope as published. */
+  geography: string;
+  /** First year of the reporting period. */
+  start_year: number;
+  /** Last year when the reporting period spans multiple years. */
+  end_year?: number | null;
+  /** Published denominator when available. */
+  denominator?: number | null;
+  /** Whether the population matches the requested audience or is broader. */
+  coverage: "target" | "broader";
+  /** The shape or interpretation of these data. */
+  kind: "statistic";
+  /** Units of the published statistic. */
+  unit: "currency" | "people";
+  /** The summary statistic reported by the source. */
+  statistic: "median" | "mean" | "count";
+  /** ISO 4217 code for pay data. */
+  currency?: string | null;
+  /** Time unit used to report the wage. */
+  pay_period?: "hour" | "week" | "month" | "year" | null;
+}
+
 /** Public evidence in the same shape used by project findings. */
 export interface DirectoryDetail {
   /** Address of this listing or link. */
@@ -1229,6 +1380,8 @@ export interface ResearchOut {
   sections: ResearchSection[];
   /** The claims of the sections asked for, hypotheses included. */
   claims: ClaimOut[];
+  /** Structured observations, null on legacy research. */
+  demographics?: DemographicObservation[] | null;
   /** Every page cited, each once. */
   sources: SourceOut[];
   /** The web searches the provider ran. */

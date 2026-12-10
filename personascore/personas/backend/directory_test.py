@@ -8,7 +8,7 @@ from personascore.general.backend.billing.billing_testing import quote_id
 from personascore.general.backend.config import Settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
-from personascore.general.backend.store.store_testing import SCOPE, claim, persona, research
+from personascore.general.backend.store.store_testing import SCOPE, claim, persona, research, source
 from personascore.ontology.backend.enums import ClaimKind, ResearchSection
 
 pytestmark = [pytest.mark.component, pytest.mark.mongo]
@@ -58,6 +58,51 @@ async def test_a_shared_persona_s_sections_travel_with_it_into_the_importing_pro
         added = (await c.post(import_url)).json()
         assert added["sections"] == ["role", "tools"]
         assert (await c.get(f"{BASE}/{added['id']}")).json()["research"]["sections"] == ["role", "tools"]
+
+
+async def test_structured_demographics_keep_their_sources_through_sharing_and_import(
+    store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
+):
+    asked = [ResearchSection.role, ResearchSection.demographics]
+    measure = {
+        "data": {
+            "metric": "employment_count",
+            "population": "Analysts",
+            "geography": "Canada",
+            "start_year": 2025,
+            "coverage": "broader",
+            "kind": "statistic",
+            "unit": "people",
+            "statistic": "count",
+            "value": 400,
+        },
+        "source_ids": ["src_2"],
+    }
+    await store.personas.insert(SCOPE, persona("per_1", sections=asked))
+    await store.research.insert(
+        SCOPE,
+        research(
+            sections=asked,
+            claims=[],
+            demographics=[measure],
+            sources=[source(), source("src_2", excerpts=["400 jobs"])],
+        ),
+    )
+
+    async with api_client(store, monkeypatch) as c:
+        preview = (await c.get(SHARE)).json()["preview"]
+        body = {"publisher": "Product team", "version": preview["version"]}
+        link = (await c.post(f"{SHARE}/link", json=body)).json()["link"]
+        detail = (await c.get(f"{DIR}/{link}")).json()
+        packet = detail["research"]
+        assert packet["demographics"][0]["data"]["value"] == 400
+        assert [item["id"] for item in packet["sources"]] == ["src_2"]
+        assert "excerpts" not in packet["sources"][0]
+        import_url = f"{BASE}/import/{link}?request_id=0b0e7c55-1a8e-4a43-9a51-7c5f3f6b1d2e&version={detail['version']}"
+        added = (await c.post(import_url)).json()
+        imported = (await c.get(f"{BASE}/{added['id']}")).json()["research"]
+        assert imported["demographics"] == packet["demographics"]
+        assert imported["sources"] == packet["sources"]
 
 
 async def test_review_is_required_for_discovery(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch):

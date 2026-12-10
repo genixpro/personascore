@@ -105,7 +105,7 @@ def v1_detail(detail: schemas.PersonaDetailOut) -> PersonaDetailOut:
     """A persona and its research as v1 sends them, keeping only the kinds of claim v1 publishes."""
     body = detail.model_dump(exclude={"sections", "favorited", "research"})
     if detail.research is not None:
-        research = detail.research.model_dump(exclude={"sections"})
+        research = detail.research.model_dump(exclude={"sections", "demographics"})
         research["claims"] = [c for c in research["claims"] if str(c["kind"]) in _V1_KINDS]
         body["research"] = research
     return PersonaDetailOut.model_validate(body)

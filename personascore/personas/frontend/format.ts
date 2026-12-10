@@ -192,10 +192,13 @@ export const BACKING_MARKS: Record<"first_hand" | "cited", { label: string; tone
 
 /**
  * When a research run was written and how much it holds, for the line under the research's heading:
- * "Researched 8 Mar 2026, 14:00 · 3 findings from 3 sources". Only claims with a source count as findings.
+ * "Researched 8 Mar 2026, 14:00 · 3 findings from 3 sources". Only sourced claims and verified demographic observations count as findings.
  */
-export function researchSummary(research: Pick<ResearchOut, "created_at" | "claims" | "sources">): string {
-  const findings = research.claims.filter((claim) => isBacked(claim.backing)).length;
+export function researchSummary(
+  research: Pick<ResearchOut, "created_at" | "claims" | "demographics" | "sources">,
+): string {
+  const findings =
+    research.claims.filter((claim) => isBacked(claim.backing)).length + (research.demographics?.length ?? 0);
   return `Researched ${formatDateTime(research.created_at)} · ${plural(findings, "finding")} from ${plural(research.sources.length, "source")}`;
 }
 

@@ -30,7 +30,7 @@ class Out(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
-def _optional_address(schema: dict[str, Any]) -> None:
+def optional_response_fields(schema: dict[str, Any]) -> None:
     """Keep additive fields optional for clients that also consume older server responses."""
     properties: dict[str, dict[str, Any]] = schema.get("properties", {})
     optional = {name for name, prop in properties.items() if prop.pop("x-response-optional", False)}
@@ -42,7 +42,7 @@ def _optional_address(schema: dict[str, Any]) -> None:
 class AddressedOut(Out):
     """A browser resource with its canonical route component."""
 
-    model_config = ConfigDict(json_schema_extra=_optional_address)
+    model_config = ConfigDict(json_schema_extra=optional_response_fields)
 
     id: str = Field(description="Resource identity for app requests.")
     url_segment: str | None = Field(default=None, description="Canonical browser URL component.")
@@ -60,7 +60,7 @@ class FirebaseConfig(Out):
 class ConfigOut(Out):
     """GET /api/config: what the web app needs before sign-in. Needs no token."""
 
-    model_config = ConfigDict(json_schema_extra=_optional_address)
+    model_config = ConfigDict(json_schema_extra=optional_response_fields)
 
     firebase: FirebaseConfig = Field(description="Firebase web config to sign in with.")
     agent_session: bool = Field(

@@ -58,7 +58,7 @@ def test_a_listing_with_the_default_sections_keeps_the_version_it_had_before_sec
         "sources": [],
     }
     plain = SharedProfile.model_validate(fields)
-    content = plain.model_dump_json(exclude={"version", "sections"})
+    content = plain.model_dump_json(exclude={"version", "sections", "demographics"})
     assert plain.versioned().version == sha256(content.encode()).hexdigest()
     chosen = SharedProfile.model_validate(fields | {"sections": ["role", "tools"]})
     assert chosen.versioned().version != plain.versioned().version

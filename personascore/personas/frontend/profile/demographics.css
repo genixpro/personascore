@@ -1,0 +1,123 @@
+.demographic-shares,
+.demographic-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ps-space-xs);
+}
+
+.demographic-shares li,
+.demographic-axis {
+  display: grid;
+  grid-template-columns: minmax(4rem, 1fr) minmax(4rem, 2fr) 4.5rem;
+  gap: var(--ps-space-2xs) var(--ps-space-xs);
+  align-items: center;
+}
+
+.demographic-axis > * { grid-column: 2; }
+
+.demographic-share-value {
+  grid-column: -2;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.demographic-interval {
+  grid-column: 2 / -1;
+}
+
+.demographic-track {
+  position: relative;
+  background: var(--ps-inset);
+  height: var(--ps-space-sm);
+}
+
+.demographic-fill {
+  display: block;
+  height: 100%;
+  background: var(--ps-teal);
+}
+
+.demographic-fill[data-modeled] {
+  background: var(--ps-lilac);
+}
+
+.demographic-whisker {
+  position: absolute;
+  top: 50%;
+  height: 0.55rem;
+  min-width: 1px;
+  transform: translateY(-50%);
+  color: var(--ps-ink);
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
+  border-inline: 1px solid currentColor;
+}
+
+.demographic-composition {
+  display: flex;
+  height: var(--ps-space-md);
+}
+
+.demographic-composition span,
+.demographic-legend li::before {
+  --demographic-swatch: var(--ps-teal);
+  background: var(--demographic-swatch);
+}
+
+.demographic-composition span {
+  flex-basis: 0;
+}
+
+.demographic-composition span:nth-child(4n+2),
+.demographic-legend li:nth-child(4n+2)::before { --demographic-swatch: var(--ps-lilac); }
+
+.demographic-composition span:nth-child(4n+3),
+.demographic-legend li:nth-child(4n+3)::before { --demographic-swatch: var(--ps-coral); }
+
+.demographic-composition span:nth-child(4n),
+.demographic-legend li:nth-child(4n)::before { --demographic-swatch: var(--ps-butter); }
+
+.demographic-legend li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ps-space-xs);
+  align-items: center;
+}
+
+.demographic-legend li::before {
+  content: "";
+  height: var(--ps-space-sm);
+  width: var(--ps-space-sm);
+}
+
+.demographic-trend {
+  display: block;
+  width: 100%;
+  height: 7rem;
+}
+
+.demographic-trend polyline,
+.demographic-trend line {
+  fill: none;
+  stroke: var(--ps-teal);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.demographic-trend .demographic-zero { stroke: var(--ps-text-muted); stroke-width: 1px; }
+
+.demographic-values {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ps-text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.demographic-values th,
+.demographic-values td {
+  padding: var(--ps-space-2xs);
+  text-align: start;
+  vertical-align: top;
+}

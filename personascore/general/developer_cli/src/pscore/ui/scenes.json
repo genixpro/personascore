@@ -176,6 +176,11 @@
     }
   ],
   [
+    "persona--demographics",
+    "/p/proj_demo/personas/per_demographics?tab=research#research-demographics",
+    "Age distribution"
+  ],
+  [
     "persona--research-settings",
     "/p/proj_demo/personas/per_demo?tab=research-settings",
     "Research modules"

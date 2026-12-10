@@ -103,6 +103,8 @@ def snapshot(persona: Persona, packet: PersonaResearch | None) -> SharedProfile:
     claims = packet.findings if packet else []
     role_ids = packet.role_source_ids if packet else []
     referenced = set(role_ids).union(*(c.source_ids for c in claims))
+    demographics = packet.demographics if packet else None
+    referenced.update({sid for item in demographics or () for sid in item.citations()})
     profile = SharedProfile(
         name=persona.name,
         character=persona.character,
@@ -117,6 +119,7 @@ def snapshot(persona: Persona, packet: PersonaResearch | None) -> SharedProfile:
         role_summary=packet.role_summary if packet and role_ids else "",
         role_source_ids=role_ids,
         claims=claims,
+        demographics=demographics,
         sources=[s.model_copy(update={"excerpts": []}) for s in packet.sources if s.id in referenced] if packet else [],
         # What the research covered when there is research; otherwise what the persona asks to be researched.
         sections=packet.sections if packet else persona.sections,
@@ -140,6 +143,7 @@ def detail(key: str, p: SharedProfile) -> DirectoryDetail:
             role_summary=p.role_summary,
             role_source_ids=p.role_source_ids,
             sections=p.sections,
+            demographics=p.demographics,
             claims=[ClaimOut(**c.model_dump(), backing=backing_of(sources[i] for i in c.source_ids)) for c in p.claims],
             sources=[SourceOut.model_validate(s.model_dump(), from_attributes=True) for s in p.sources],
             searches=[],
@@ -308,6 +312,7 @@ async def copy_persona(
                 claims=p.claims,
                 sources=p.sources,
                 sections=p.sections,
+                demographics=p.demographics,
                 created_by=user.uid,
             ),
         )

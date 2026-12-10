@@ -14,6 +14,7 @@ import { Section } from "@/general/frontend/ui/layout/Section";
 import { Text } from "@/general/frontend/ui/layout/Text";
 import { PageOutline } from "@/general/frontend/ui/screen/PageOutline";
 import { backedClaims, type ClaimSection, claimSections, isBacked } from "../format";
+import { Demographics } from "./Demographics";
 import { Finding, sourceNumbering } from "./evidence";
 
 /** The id of a section's element on the Research tab, which the outline and the Overview's links point at. */
@@ -39,11 +40,16 @@ export function ResearchTab({ research }: { research: ResearchOut }) {
           items={sections.map((section) => ({
             id: sectionAnchor(section.id),
             label: section.title,
-            count: backedClaims(research, section.kind).length,
+            count:
+              section.id === "demographics" && research.demographics !== null && research.demographics !== undefined
+                ? research.demographics.length
+                : backedClaims(research, section.kind).length,
           }))}
         />
         {/* The key to the marks, once, beside the findings rather than in the way of the first one. */}
-        <MarksKey className="persona-research-key" />
+        {(!research.demographics || research.claims.some((claim) => isBacked(claim.backing))) && (
+          <MarksKey className="persona-research-key" />
+        )}
       </Stack>
       <Stack gap="xl">
         {sections.map((section) => (
@@ -80,6 +86,16 @@ export function ResearchSectionBody({
   level?: 2 | 3;
   anchored?: boolean;
 }) {
+  // Null or absent identifies a legacy prose-only research packet.
+  if (section.id === "demographics" && research.demographics !== null && research.demographics !== undefined) {
+    return (
+      <div id={anchored ? sectionAnchor(section.id) : undefined} className="persona-research-section">
+        <Section title={section.title} level={level} count={research.demographics.length} note={section.meaning}>
+          <Demographics research={research} level={level} />
+        </Section>
+      </div>
+    );
+  }
   const findings = backedClaims(research, section.kind);
   const guesses = research.claims.filter((claim) => claim.kind === section.kind && !isBacked(claim.backing));
   const sourcesOf = sourceNumbering(research);

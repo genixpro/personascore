@@ -16,7 +16,8 @@ from pymongo import ASCENDING
 
 from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
-from personascore.ontology.backend.enums import Backing, ClaimKind
+from personascore.ontology.backend.demographics import DemographicObservation
+from personascore.ontology.backend.enums import Backing, ClaimKind, ResearchSection
 from personascore.ontology.backend.evidence import Claim, Source, backing_of
 from personascore.ontology.backend.ids import JobId, PersonaId, SourceId, id_pattern
 from personascore.ontology.backend.scope import ProjectScope
@@ -40,6 +41,9 @@ class PersonaResearch(ProjectDocument):
         default_factory=list[SourceId], description="The sources the provider tied to the role summary, set by code."
     )
     claims: list[Claim] = Field(description="The claims found for the sections asked for, hypotheses included.")
+    demographics: list[DemographicObservation] | None = Field(
+        default=None, description="Structured demographic observations. Null on legacy research."
+    )
     sources: list[Source] = Field(default_factory=list[Source], description="Every page the provider cited, each once.")
     searches: list[str] = Field(
         default_factory=list[str], description="The web searches the provider ran, as it reported them."
@@ -60,6 +64,13 @@ class PersonaResearch(ProjectDocument):
         if len(set(source_ids)) != len(source_ids) or len(set(claim_ids)) != len(claim_ids):
             raise ValueError("source ids and claim ids must each be unique within a research")
         cited = {sid for c in self.claims for sid in c.source_ids} | set(self.role_source_ids)
+        # Structured observations must resolve evidence inside this same research run.
+        if self.demographics is not None:
+            if ResearchSection.demographics not in self.sections:
+                raise ValueError("demographic observations require the demographics section")
+            if len({item.data.metric for item in self.demographics}) != len(self.demographics):
+                raise ValueError("demographic metrics must be unique")
+            cited.update({sid for item in self.demographics for sid in item.citations()})
         if unknown := cited - set(source_ids):
             raise ValueError(f"cites sources this research does not hold: {sorted(unknown)}")
         # A claim of a section the run was not asked for would be shown and graded as if the user wanted it.

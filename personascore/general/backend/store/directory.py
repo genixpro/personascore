@@ -14,6 +14,7 @@ from pymongo import ReturnDocument
 
 from personascore.general.backend.store.mongo import Db, Doc
 from personascore.ontology.backend.character import PersonaCharacter
+from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import BuyingRole
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import SourceId, new_id
@@ -38,6 +39,9 @@ class SharedProfile(BaseModel):
     role_summary: str = Field(description="Cited role summary.")
     role_source_ids: list[SourceId] = Field(description="Sources supporting the summary.")
     claims: list[Claim] = Field(description="Only findings with citations.")
+    demographics: list[DemographicObservation] | None = Field(
+        default=None, description="Structured demographic observations. Null on legacy research."
+    )
     sources: list[Source] = Field(description="Only referenced sources, with excerpts removed.")
     sections: Sections = Field(
         default_factory=default_sections, description="The sections the persona chose and its research covered."
@@ -49,6 +53,7 @@ class SharedProfile(BaseModel):
         if (self.role_summary and not self.role_source_ids) or any(not claim.source_ids for claim in self.claims):
             raise ValueError("shared statements require citations")
         cited = set(self.role_source_ids).union(*(claim.source_ids for claim in self.claims))
+        cited.update({sid for item in self.demographics or () for sid in item.citations()})
         sources = {source.id for source in self.sources}
         if cited != sources or len(sources) != len(self.sources) or any(source.excerpts for source in self.sources):
             raise ValueError("shared sources must match the citations and omit excerpts")
@@ -61,6 +66,8 @@ class SharedProfile(BaseModel):
         version its previews and reviews already name.
         """
         exclude = {"version"} | ({"sections"} if self.sections == default_sections() else set[str]())
+        if self.demographics is None:
+            exclude.add("demographics")
         content = self.model_dump_json(exclude=exclude)
         return self.model_copy(update={"version": sha256(content.encode()).hexdigest()})
 

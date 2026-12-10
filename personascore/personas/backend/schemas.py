@@ -9,12 +9,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from personascore.general.backend.api.schemas import AddressedOut, JobOut, Out
+from personascore.general.backend.api.schemas import AddressedOut, JobOut, Out, optional_response_fields
 from personascore.general.backend.store.committees import DESCRIPTION_MAX as COMMITTEE_DESCRIPTION_MAX
 from personascore.general.backend.store.committees import NAME_MAX as COMMITTEE_NAME_MAX
 from personascore.general.backend.store.committees import CommitteeMember
 from personascore.general.backend.store.personas import DEFAULT_WEIGHT, MAX_WEIGHT
 from personascore.ontology.backend.character import PersonaCharacter
+from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchSection
 from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId
 from personascore.ontology.backend.persona_reference import PersonaReference
@@ -94,6 +95,8 @@ class ClaimOut(Out):
 class ResearchOut(Out):
     """What one research run found about a persona."""
 
+    model_config = ConfigDict(json_schema_extra=optional_response_fields)
+
     id: ResearchId = Field(description="The research's id.")
     created_at: datetime = Field(description="When it was written (UTC).")
     model: str = Field(description="The model that searched, read and wrote it.")
@@ -103,6 +106,11 @@ class ResearchOut(Out):
         description="The sections the run was asked for. A section not listed was not researched, not found empty."
     )
     claims: list[ClaimOut] = Field(description="The claims of the sections asked for, hypotheses included.")
+    demographics: list[DemographicObservation] | None = Field(
+        default=None,
+        description="Structured observations, null on legacy research.",
+        json_schema_extra={"x-response-optional": True},
+    )
     sources: list[SourceOut] = Field(description="Every page cited, each once.")
     searches: list[str] = Field(description="The web searches the provider ran.")
 

@@ -1,8 +1,8 @@
 # pyright: strict
 """Researching a persona: one model run that searches and reads the web, and the checked write-up it leaves.
 
-The model reads the web with the provider's own search and page tools; this app fetches no page and runs no
-search of its own. What makes the result trustworthy is what code does with the answer:
+The model searches with the provider's tools. Demographic records are independently verified
+against excerpts or with the guarded text reader. What makes the result trustworthy is what code does with the answer:
 
 - the model writes statements, one to a line, and is never asked for a source, so it cannot invent one;
 - each statement's sources are the pages the provider itself tied to that line of the answer (grounding.py);
@@ -40,8 +40,10 @@ from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import reference
 from personascore.general.backend.store.research import PersonaResearch
 from personascore.general.backend.web.links import Locate, resolve_links
+from personascore.general.backend.web.reader import PageReader
 from personascore.general.backend.work import enqueue, task
 from personascore.general.backend.work.jobs import JobProgress, expire_lost_jobs
+from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import ClaimKind, EvidenceKind, JobKind, ResearchSection
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import new_id
@@ -49,6 +51,13 @@ from personascore.ontology.backend.scope import OrgScope, ProjectScope
 from personascore.ontology.backend.sections import ALL_SECTIONS, DEFAULT_SECTIONS, KIND_OF_SECTION
 from personascore.ontology.backend.sids import SidKind
 from personascore.ontology.backend.stored import now
+from personascore.personas.backend.demographic_research import (
+    DEMOGRAPHIC_INSTRUCTIONS,
+    ReadEvidence,
+    candidates,
+    select_observations,
+    verify_pages,
+)
 from personascore.personas.backend.grounding import CitedPage, cited_pages, searches_of
 
 log = logging.getLogger(__name__)
@@ -101,7 +110,8 @@ FIRST_HAND_SITES = (
 )
 _DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 
-INSTRUCTIONS = """You research a kind of professional so that a product team can understand them.
+INSTRUCTIONS = (
+    """You research a kind of professional so that a product team can understand them.
 
 Search the web for what people in this role say about their work, their frustrations and how they buy tools of
 the kind described, and open the most useful pages to read them. Prefer first-hand accounts (forums, reviews,
@@ -122,18 +132,18 @@ first. Section "pains".
 TRIGGER: one sentence on an event that makes them look for a new tool. Up to three of these lines. Section
 "triggers".
 OBJECTION: one sentence on a reason they hesitate to buy. Up to three of these lines. Section "objections".
-DEMOGRAPHIC: one sentence on a published fact about people in this role, such as their usual seniority, team size,
-background or kind of employer. Up to four of these lines. Section "demographics".
 TOOL: one sentence on a tool they use or a part of how their working week runs. Up to four of these lines. Section
 "tools".
 BUYING: one sentence on how they evaluate and buy tools of this kind: who they involve, where they look, what they
 need to see. Up to three of these lines. Section "buying"."""
+    + DEMOGRAPHIC_INSTRUCTIONS
+)
 
 # A line of the answer: its label, after any numbering, bullet or emphasis the model added anyway, then the statement.
 # The label is followed by a colon in any case ("Pain:"), or, written in capitals, by a space alone: Gemini Flash
 # dropped the colons in a live run (docs/design/persona-wizard.md), while a sentence that merely starts with the
 # word ("Pain is a strong word") is not in capitals.
-_NAMES = "ROLE|PAIN|TRIGGER|OBJECTION|DEMOGRAPHIC|TOOL|BUYING"
+_NAMES = "ROLE|PAIN|TRIGGER|OBJECTION|DEMOGRAPHIC_DATA|DEMOGRAPHIC|TOOL|BUYING"
 _LINE = re.compile(rf"^[\s>#*\-\d.)]*(?:(?i:({_NAMES}))\**\s*:\**|({_NAMES})\**\s)\s*(.+?)[\s*]*$")
 
 
@@ -146,6 +156,7 @@ class QuickResearch:
     triggers: list[str] = field(default_factory=list[str])
     objections: list[str] = field(default_factory=list[str])
     demographics: list[str] = field(default_factory=list[str])
+    demographic_data: list[str] = field(default_factory=list[str])
     tools: list[str] = field(default_factory=list[str])
     buying_steps: list[str] = field(default_factory=list[str])
 
@@ -163,7 +174,7 @@ class QuickResearch:
 
 def read_answer(text: str) -> QuickResearch:
     """The statements in the model's answer. A line without one of the labels is not a statement and is left out."""
-    found: dict[str, list[str]] = {"ROLE": [], **{label: [] for label in LABELS}}
+    found: dict[str, list[str]] = {"ROLE": [], "DEMOGRAPHIC_DATA": [], **{label: [] for label in LABELS}}
     for line in text.splitlines():
         if match := _LINE.match(line):
             found[(match[1] or match[2]).upper()].append(match[3])
@@ -174,6 +185,7 @@ def read_answer(text: str) -> QuickResearch:
         triggers=found["TRIGGER"],
         objections=found["OBJECTION"],
         demographics=found["DEMOGRAPHIC"],
+        demographic_data=found["DEMOGRAPHIC_DATA"],
         tools=found["TOOL"],
         buying_steps=found["BUYING"],
     )
@@ -181,8 +193,7 @@ def read_answer(text: str) -> QuickResearch:
 
 # The answer is plain text, one statement to a line, because that is the shape the provider reliably ties its
 # sources to: asked for JSON, it returned no citations at all in two runs of four, and misplaced ones in another
-# (docs/design/phase2-results.md). The provider's search and page tools are the only tools: no function of ours
-# opens a page.
+# (docs/design/phase2-results.md). Demographic JSON stays on one provider-citable line per source record.
 agent: Agent[CallInfo, str] = Agent(
     name="quick_research",
     deps_type=CallInfo,
@@ -236,6 +247,7 @@ class WriteUp:
     claims: list[Claim]
     sources: list[Source]
     searches: list[str]
+    demographics: list[DemographicObservation] | None
 
 
 async def write_up(
@@ -244,6 +256,7 @@ async def write_up(
     *,
     sections: Sequence[ResearchSection] = DEFAULT_SECTIONS,
     locate: Locate | None = None,
+    read_evidence: ReadEvidence | None = None,
 ) -> WriteUp:
     """Turn the model's answer and the provider's citations into claims with sources.
 
@@ -257,7 +270,9 @@ async def write_up(
         for statement in [s for s in output.statements(kind) if s.strip()][: MOST[kind]]
     ]
     summary = output.role_summary.strip()
-    cited = cited_pages(messages, [summary, *(statement for _, statement in wanted)])
+    structured = ResearchSection.demographics in sections and read_evidence is not None
+    parsed = candidates(output.demographic_data) if structured else []
+    cited = cited_pages(messages, [summary, *(statement for _, statement in wanted), *(line for line, _ in parsed)])
     resolved = await resolve_links([page.url for pages in cited for page in pages], locate=locate)
 
     sources: dict[str, Source] = {}
@@ -290,9 +305,27 @@ async def write_up(
     role_source_ids = ids_for(cited[0])
     claims = [
         Claim(id=f"claim_{n}", kind=kind, statement=statement, source_ids=ids_for(pages))
-        for n, ((kind, statement), pages) in enumerate(zip(wanted, cited[1:], strict=True), start=1)
+        for n, ((kind, statement), pages) in enumerate(zip(wanted, cited[1 : len(wanted) + 1], strict=True), start=1)
+        if not structured or kind != ClaimKind.demographic
     ]
-    return WriteUp(summary, role_source_ids, claims, list(sources.values()), searches_of(messages))
+    # Scope verified observations to the same run-local source IDs as the qualitative findings.
+    demographics: list[DemographicObservation] | None = None
+    if structured and read_evidence is not None:
+        items = [(candidate, pages) for (_, candidate), pages in zip(parsed, cited[len(wanted) + 1 :], strict=True)]
+        accepted = await verify_pages(items, resolved, read_evidence)
+        observations: list[DemographicObservation] = []
+        for candidate, page in accepted:
+            source_ids = ids_for([page])
+            key = resolved[page.url] or page.url
+            source = sources[key]
+            excerpts = list(dict.fromkeys([*source.excerpts, *candidate.quotes]))
+            sources[key] = source.model_copy(update={"excerpts": excerpts})
+            observations.append(DemographicObservation(data=candidate.data, source_ids=source_ids))
+        demographics = select_observations(observations)
+        # Keep sources for the winning observations and their model inputs, plus qualitative citations.
+        referenced = set(role_source_ids).union(*(c.source_ids for c in claims), *(d.citations() for d in demographics))
+        sources = {key: source for key, source in sources.items() if source.id in referenced}
+    return WriteUp(summary, role_source_ids, claims, list(sources.values()), searches_of(messages), demographics)
 
 
 # ---------------------------------------------------------------------------- the run
@@ -440,6 +473,7 @@ async def _execute(bench: Workbench, scope: ProjectScope, job: Job, progress: Jo
         job=job,
         progress=progress,
     )
+    # Nothing is persisted until all sections have been independently checked.
     if research is None:
         await progress.fail(NOTHING_FOUND)
         return
@@ -458,6 +492,7 @@ async def research_persona(
     locate: Locate | None = None,
     job: Job | None = None,
     progress: JobProgress | None = None,
+    read_evidence: ReadEvidence | None = None,
 ) -> PersonaResearch | None:
     """Find and ground claims about one persona before either surface stores the result."""
     if persona.scope != project.scope:
@@ -472,8 +507,17 @@ async def research_persona(
     )
     if progress is not None:
         await progress.set(done=1, stage="Checking the sources")
-    found = await write_up(read_answer(answer.output), answer.all_messages(), sections=persona.sections, locate=locate)
-    if not found.claims:
+    # Use the guarded reader only to verify quantitative citations missing provider excerpts.
+    parsed = read_answer(answer.output)
+    async with PageReader(timeout=6) as reader:
+
+        async def read(url: str) -> str:
+            return (await reader.open_page(url)).text
+
+        found = await write_up(
+            parsed, answer.all_messages(), sections=persona.sections, locate=locate, read_evidence=read_evidence or read
+        )
+    if not found.claims and not found.demographics and not (found.demographics is not None and found.role_summary):
         return None
     return PersonaResearch(
         id=new_id("res"),
@@ -486,6 +530,7 @@ async def research_persona(
         role_summary=found.role_summary,
         role_source_ids=found.role_source_ids,
         claims=found.claims,
+        demographics=found.demographics,
         sources=found.sources,
         searches=found.searches,
         sections=persona.sections,

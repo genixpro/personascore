@@ -65,6 +65,7 @@ def lines_of(output: QuickResearch) -> str:
     labelled += [("TRIGGER", s) for s in output.triggers]
     labelled += [("OBJECTION", s) for s in output.objections]
     labelled += [("DEMOGRAPHIC", s) for s in output.demographics]
+    labelled += [("DEMOGRAPHIC_DATA", s) for s in output.demographic_data]
     labelled += [("TOOL", s) for s in output.tools]
     labelled += [("BUYING", s) for s in output.buying_steps]
     return "\n".join(f"{label}: {statement}" for label, statement in labelled)
@@ -76,6 +77,7 @@ def provider_response(
     *,
     searches: Sequence[str] = (),
     titles: Mapping[str, str] | None = None,
+    excerpts: Mapping[str, list[str]] | None = None,
 ) -> ModelResponse:
     """`output` as a provider with web tools returns it: its lines, a citation per cited statement, the searches run.
 
@@ -88,7 +90,10 @@ def provider_response(
         at, end = text.rindex("\n", 0, text.index(statement)) + 1, text.index(statement) + len(statement)
         citations.append(
             Citation(
-                sources=[WebCitationSource(link, title=(titles or {}).get(link)) for link in links],
+                sources=[
+                    WebCitationSource(link, title=(titles or {}).get(link), excerpts=(excerpts or {}).get(link, []))
+                    for link in links
+                ],
                 anchor=ContentCitationAnchor(start=at, end=end),
             )
         )

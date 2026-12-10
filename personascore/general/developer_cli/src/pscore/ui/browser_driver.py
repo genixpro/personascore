@@ -68,6 +68,70 @@ PERSONA = {
     "research_job": None,
     "research": None,
 }
+# A separate persona keeps the unresearched scenes intact and exercises chart semantics in both themes.
+DEMOGRAPHIC_PERSONA = PERSONA | {
+    "id": "per_demographics",
+    "sections": ["role", "demographics"],
+    "researched_at": "2026-03-06T10:00:00Z",
+    "research": {
+        "id": "res_demographics",
+        "created_at": "2026-03-06T10:00:00Z",
+        "model": "fixture",
+        "role_summary": "Owns the roadmap.",
+        "role_source_ids": [],
+        "sections": ["role", "demographics"],
+        "claims": [],
+        "demographics": [
+            {
+                "source_ids": ["src_1"],
+                "data": {
+                    "metric": "age",
+                    "kind": "bands",
+                    "population": "Product leads",
+                    "geography": "United States",
+                    "start_year": 2025,
+                    "denominator": 800,
+                    "coverage": "target",
+                    "complete": True,
+                    "groups": [
+                        {
+                            "label": "18\N{EN DASH}29",
+                            "value": 20,
+                            "lower_age_or_size": 18,
+                            "upper_age_or_size": 29,
+                            "interval": {"kind": "confidence", "lower": 17, "upper": 23, "level": 95},
+                        },
+                        {"label": "30\N{EN DASH}49", "value": 58, "lower_age_or_size": 30, "upper_age_or_size": 49},
+                        {"label": "50+", "value": 22, "lower_age_or_size": 50},
+                    ],
+                },
+            },
+            {
+                "source_ids": ["src_1"],
+                "data": {
+                    "metric": "sex",
+                    "kind": "categories",
+                    "population": "Product managers",
+                    "geography": "United States",
+                    "start_year": 2025,
+                    "coverage": "broader",
+                    "complete": True,
+                    "groups": [{"label": "Female", "value": 46}, {"label": "Male", "value": 54}],
+                },
+            },
+        ],
+        "sources": [
+            {
+                "id": "src_1",
+                "url": "https://statistics.example/survey",
+                "domain": "statistics.example",
+                "title": "Occupational survey",
+                "kind": "other",
+            }
+        ],
+        "searches": [],
+    },
+}
 LISTING = {
     "character": CHARACTER,
     "id": "listing_demo",
@@ -219,6 +283,7 @@ API = {
     "/api/projects/proj_demo": PROJECT,
     "/api/projects/proj_demo/personas": [PERSONA],
     "/api/projects/proj_demo/personas/per_demo": PERSONA,
+    "/api/projects/proj_demo/personas/per_demographics": DEMOGRAPHIC_PERSONA,
     "/api/projects/proj_demo/committees": [COMMITTEE],
     "/api/projects/proj_demo/committees/com_demo": COMMITTEE,
     "/api/projects/proj_demo/personas/per_demo/sharing": {

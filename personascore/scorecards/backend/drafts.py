@@ -44,6 +44,7 @@ from personascore.general.backend.store.scorecards import (
 from personascore.general.backend.store.suggestions import ScorecardDraft
 from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, run_job, start_job
+from personascore.ontology.backend.demographics import scorecard_demographics
 from personascore.ontology.backend.enums import ClaimKind, JobKind, ScorecardSourceKind
 from personascore.ontology.backend.ids import ScorecardId, new_id
 from personascore.ontology.backend.persona_reference import SharedPersonaRef
@@ -192,7 +193,11 @@ def _what_research_found(research: PersonaResearch | SharedProfile) -> dict[str,
     findings = research.findings if isinstance(research, PersonaResearch) else research.claims
     for section in research.sections:
         if kind := KIND_OF_SECTION.get(section):
-            found[str(section)] = [c.statement for c in findings if ClaimKind(c.kind) == kind]
+            found[str(section)] = (
+                scorecard_demographics(research.demographics)
+                if kind == ClaimKind.demographic and research.demographics is not None
+                else [c.statement for c in findings if ClaimKind(c.kind) == kind]
+            )
     return found
 
 
