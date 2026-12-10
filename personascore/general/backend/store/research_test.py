@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.store_testing import SCOPE, claim, research, source
 from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, ResearchModule
+from personascore.ontology.backend.psychographics import PsychographicMeasure, PsychographicObservation
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import DEFAULT_SECTIONS
 
@@ -33,6 +34,36 @@ def test_research_holds_claims_only_of_the_sections_it_was_asked_for():
     assert research(researched_modules=asked, claims=[claim(kind=ClaimKind.tool)]).researched_modules == asked
     with pytest.raises(ValidationError, match="not asked for"):
         research(researched_modules=asked, claims=[claim(kind=ClaimKind.pain)])
+
+
+def trait(name: str = "Attention to Detail", source_id: str = "src_1") -> PsychographicObservation:
+    data = PsychographicMeasure.model_validate(
+        {
+            "dimension": "work_style",
+            "trait": name,
+            "kind": "rating",
+            "value": 4,
+            "scale": {"low": 1, "high": 5},
+            "population": "Accountants",
+            "geography": "United States",
+            "year": 2025,
+            "coverage": "target",
+        }
+    )
+    return PsychographicObservation(data=data, source_ids=[source_id])
+
+
+@pytest.mark.unit
+def test_psychographic_figures_need_their_section_one_per_trait_and_sources_the_research_holds():
+    asked = [ResearchModule.role, ResearchModule.psychographics]
+    kept = research(researched_modules=asked, claims=[claim(kind=ClaimKind.psychographic)], psychographics=[trait()])
+    assert kept.psychographics == [trait()]
+    with pytest.raises(ValidationError, match="psychographics section"):
+        research(psychographics=[trait()])
+    with pytest.raises(ValidationError, match="one figure per trait"):
+        research(researched_modules=asked, claims=[], psychographics=[trait(), trait("attention to detail")])
+    with pytest.raises(ValidationError, match="does not hold"):
+        research(researched_modules=asked, claims=[], psychographics=[trait(source_id="src_9")])
 
 
 @pytest.mark.unit

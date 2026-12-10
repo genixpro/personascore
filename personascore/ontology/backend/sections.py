@@ -29,6 +29,7 @@ KIND_OF_SECTION: dict[ResearchModule, ClaimKind] = {
     ResearchModule.triggers: ClaimKind.trigger,
     ResearchModule.objections: ClaimKind.objection,
     ResearchModule.demographics: ClaimKind.demographic,
+    ResearchModule.psychographics: ClaimKind.psychographic,
     ResearchModule.tools: ClaimKind.tool,
     ResearchModule.buying: ClaimKind.buying_step,
 }

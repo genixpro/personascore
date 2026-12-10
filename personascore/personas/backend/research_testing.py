@@ -42,6 +42,7 @@ def answer(
     triggers: Sequence[str] = (),
     objections: Sequence[str] = (),
     demographics: Sequence[str] = (),
+    psychographics: Sequence[str] = (),
     tools: Sequence[str] = (),
     buying_steps: Sequence[str] = (),
     role_summary: str = "Owns the roadmap and answers for adoption.",
@@ -53,6 +54,7 @@ def answer(
         triggers=list(triggers),
         objections=list(objections),
         demographics=list(demographics),
+        psychographics=list(psychographics),
         tools=list(tools),
         buying_steps=list(buying_steps),
     )
@@ -66,6 +68,8 @@ def lines_of(output: QuickResearch) -> str:
     labelled += [("OBJECTION", s) for s in output.objections]
     labelled += [("DEMOGRAPHIC", s) for s in output.demographics]
     labelled += [("DEMOGRAPHIC_DATA", s) for s in output.demographic_data]
+    labelled += [("PSYCHOGRAPHIC", s) for s in output.psychographics]
+    labelled += [("PSYCHOGRAPHIC_DATA", s) for s in output.psychographic_data]
     labelled += [("TOOL", s) for s in output.tools]
     labelled += [("BUYING", s) for s in output.buying_steps]
     return "\n".join(f"{label}: {statement}" for label, statement in labelled)

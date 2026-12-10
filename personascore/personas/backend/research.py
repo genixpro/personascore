@@ -1,7 +1,7 @@
 # pyright: strict
 """Researching a persona: one model run that searches and reads the web, and the checked write-up it leaves.
 
-The model searches with the provider's tools. Demographic records are independently verified
+The model searches with the provider's tools. Demographic and psychographic figures are independently verified
 against excerpts or with the guarded text reader. What makes the result trustworthy is what code does with the answer:
 
 - the model writes statements, one to a line, and is never asked for a source, so it cannot invent one;
@@ -48,18 +48,16 @@ from personascore.ontology.backend.enums import ClaimKind, EvidenceKind, JobKind
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import new_id
 from personascore.ontology.backend.measures import ResearchConfidence
+from personascore.ontology.backend.psychographics import PsychographicObservation
 from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.sections import ALL_SECTIONS, DEFAULT_SECTIONS, KIND_OF_SECTION
 from personascore.ontology.backend.sids import SidKind
 from personascore.ontology.backend.stored import now
-from personascore.personas.backend.demographic_research import (
-    DEMOGRAPHIC_INSTRUCTIONS,
-    ReadEvidence,
-    candidates,
-    select_observations,
-    verify_pages,
-)
-from personascore.personas.backend.grounding import CitedPage, cited_pages, searches_of
+from personascore.personas.backend import demographic_research, psychographic_research
+from personascore.personas.backend.demographic_research import DEMOGRAPHIC_INSTRUCTIONS
+from personascore.personas.backend.grounding import CitedPage, cited_pages, searched_pages, searches_of
+from personascore.personas.backend.psychographic_research import PSYCHOGRAPHIC_INSTRUCTIONS
+from personascore.personas.backend.quoted import ReadEvidence
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +68,7 @@ MOST = {
     ClaimKind.trigger: 3,
     ClaimKind.objection: 3,
     ClaimKind.demographic: 4,
+    ClaimKind.psychographic: 5,
     ClaimKind.tool: 4,
     ClaimKind.buying_step: 3,
 }
@@ -79,12 +78,15 @@ LABELS = {
     "TRIGGER": ClaimKind.trigger,
     "OBJECTION": ClaimKind.objection,
     "DEMOGRAPHIC": ClaimKind.demographic,
+    "PSYCHOGRAPHIC": ClaimKind.psychographic,
     "TOOL": ClaimKind.tool,
     "BUYING": ClaimKind.buying_step,
 }
 # One request normally does all of it (the provider runs the searches inside it); a few more let the library ask
 # again when the provider returns an empty answer.
 REQUEST_LIMIT = 4
+# How much of a cited page's text is searched for a structured figure's quotes.
+EVIDENCE_CHARS = 400_000
 
 OUTAGE = "The model could not be reached. Try the research again in a few minutes."
 UNEXPECTED = "Something went wrong while researching. Try again."
@@ -135,18 +137,24 @@ first. Section "pains".
 TRIGGER: one sentence on an event that makes them look for a new tool. Up to three of these lines. Section
 "triggers".
 OBJECTION: one sentence on a reason they hesitate to buy. Up to three of these lines. Section "objections".
+PSYCHOGRAPHIC: one sentence on how people in this role tend to think and decide: what they value, what motivates
+them, their attitude to risk, change and new technology, whom they trust and how they like information presented.
+Describe the group and what a source shows, never a stereotype. Up to five of these lines. Section "psychographics".
 TOOL: one sentence on a tool they use or a part of how their working week runs. Up to four of these lines. Section
 "tools".
 BUYING: one sentence on how they evaluate and buy tools of this kind: who they involve, where they look, what they
 need to see. Up to three of these lines. Section "buying"."""
     + DEMOGRAPHIC_INSTRUCTIONS
+    + PSYCHOGRAPHIC_INSTRUCTIONS
 )
 
 # A line of the answer: its label, after any numbering, bullet or emphasis the model added anyway, then the statement.
 # The label is followed by a colon in any case ("Pain:"), or, written in capitals, by a space alone: Gemini Flash
 # dropped the colons in a live run (docs/design/persona-wizard.md), while a sentence that merely starts with the
 # word ("Pain is a strong word") is not in capitals.
-_NAMES = "ROLE|PAIN|TRIGGER|OBJECTION|DEMOGRAPHIC_DATA|DEMOGRAPHIC|TOOL|BUYING"
+_NAMES = "ROLE|PAIN|TRIGGER|OBJECTION|DEMOGRAPHIC_DATA|DEMOGRAPHIC|PSYCHOGRAPHIC_DATA|PSYCHOGRAPHIC|TOOL|BUYING"
+# Lines of JSON for code to verify, not statements to assess.
+_DATA_LABELS = {"DEMOGRAPHIC_DATA", "PSYCHOGRAPHIC_DATA"}
 _LINE = re.compile(rf"^[\s>#*\-\d.)]*(?:(?i:({_NAMES}))\**\s*:\**|({_NAMES})\**\s)\s*(.+?)[\s*]*$")
 
 
@@ -160,6 +168,8 @@ class QuickResearch:
     objections: list[str] = field(default_factory=list[str])
     demographics: list[str] = field(default_factory=list[str])
     demographic_data: list[str] = field(default_factory=list[str])
+    psychographics: list[str] = field(default_factory=list[str])
+    psychographic_data: list[str] = field(default_factory=list[str])
     tools: list[str] = field(default_factory=list[str])
     buying_steps: list[str] = field(default_factory=list[str])
 
@@ -172,6 +182,7 @@ class QuickResearch:
             ClaimKind.trigger: self.triggers,
             ClaimKind.objection: self.objections,
             ClaimKind.demographic: self.demographics,
+            ClaimKind.psychographic: self.psychographics,
             ClaimKind.tool: self.tools,
             ClaimKind.buying_step: self.buying_steps,
         }[kind]
@@ -179,12 +190,12 @@ class QuickResearch:
 
 def read_answer(text: str) -> QuickResearch:
     """The statements in the model's answer. A line without one of the labels is not a statement and is left out."""
-    found: dict[str, list[str]] = {"ROLE": [], "DEMOGRAPHIC_DATA": [], **{label: [] for label in LABELS}}
+    found: dict[str, list[str]] = {"ROLE": [], **{label: [] for label in (*_DATA_LABELS, *LABELS)}}
     assessments: dict[str, ResearchConfidence] = {}
     for line in text.splitlines():
         if match := _LINE.match(line):
             label, statement = (match[1] or match[2]).upper(), match[3]
-            if label != "DEMOGRAPHIC_DATA":
+            if label not in _DATA_LABELS:
                 statement, marker, assessment = statement.partition(" | confidence ")
                 if marker and (parts := re.fullmatch(r"([1-5]) \| (.{1,300})", assessment)):
                     assessments[statement] = ResearchConfidence.model_validate({"level": int(parts[1]), "reason": parts[2]})
@@ -198,6 +209,8 @@ def read_answer(text: str) -> QuickResearch:
         objections=found["OBJECTION"],
         demographics=found["DEMOGRAPHIC"],
         demographic_data=found["DEMOGRAPHIC_DATA"],
+        psychographics=found["PSYCHOGRAPHIC"],
+        psychographic_data=found["PSYCHOGRAPHIC_DATA"],
         tools=found["TOOL"],
         buying_steps=found["BUYING"],
     )
@@ -261,6 +274,7 @@ class WriteUp:
     searches: list[str]
     demographics: list[DemographicObservation] | None
     role_confidence: ResearchConfidence | None = None
+    psychographics: list[PsychographicObservation] | None = None
 
 
 async def write_up(
@@ -284,9 +298,20 @@ async def write_up(
     ]
     summary = output.role_summary.strip()
     structured = ResearchModule.demographics in research_modules and read_evidence is not None
-    parsed = candidates(output.demographic_data) if structured else []
-    cited = cited_pages(messages, [summary, *(statement for _, statement in wanted), *(line for line, _ in parsed)])
-    resolved = await resolve_links([page.url for pages in cited for page in pages], locate=locate)
+    profiled = ResearchModule.psychographics in research_modules and read_evidence is not None
+    parsed = demographic_research.candidates(output.demographic_data) if structured else []
+    traits = psychographic_research.candidates(output.psychographic_data) if profiled else []
+    cited = cited_pages(
+        messages,
+        [summary, *(statement for _, statement in wanted), *(line for line, _ in parsed), *(line for line, _ in traits)],
+    )
+    after_claims = len(wanted) + 1
+    demographic_pages = cited[after_claims : after_claims + len(parsed)]
+    trait_pages = cited[after_claims + len(parsed) :]
+    # Figures the provider tied to no line may be checked against what its searches returned (see below).
+    searched = searched_pages(messages) if traits else []
+    links = [page.url for pages in cited for page in pages] + [page.url for page in searched]
+    resolved = await resolve_links(list(dict.fromkeys(links)), locate=locate)
 
     sources: dict[str, Source] = {}
 
@@ -327,26 +352,51 @@ async def write_up(
         for n, ((kind, statement), pages) in enumerate(zip(wanted, cited[1 : len(wanted) + 1], strict=True), start=1)
         if not structured or kind != ClaimKind.demographic
     ]
-    # Scope verified observations to the same run-local source IDs as the qualitative findings.
+
+    def quoted_source(page: CitedPage, quotes: list[str]) -> list[str]:
+        """The verified page's source ids, its excerpts extended with the quotes that attested the figure."""
+        source_ids = ids_for([page])
+        key = resolved[page.url] or page.url
+        source = sources[key]
+        sources[key] = source.model_copy(update={"excerpts": list(dict.fromkeys([*source.excerpts, *quotes]))})
+        return source_ids
+
+    # Scope verified observations to the same run-local source IDs as the qualitative findings. A page read is
+    # shared by both structured sections, so a page cited for both is opened once.
+    read = _remembering(read_evidence) if read_evidence is not None else None
     demographics: list[DemographicObservation] | None = None
-    if structured and read_evidence is not None:
-        items = [(candidate, pages) for (_, candidate), pages in zip(parsed, cited[len(wanted) + 1 :], strict=True)]
-        accepted = await verify_pages(items, resolved, read_evidence)
-        observations: list[DemographicObservation] = []
-        for candidate, page in accepted:
-            source_ids = ids_for([page])
-            key = resolved[page.url] or page.url
-            source = sources[key]
-            excerpts = list(dict.fromkeys([*source.excerpts, *candidate.quotes]))
-            sources[key] = source.model_copy(update={"excerpts": excerpts})
-            observations.append(
+    if structured and read is not None:
+        items = [(candidate, pages) for (_, candidate), pages in zip(parsed, demographic_pages, strict=True)]
+        demographics = demographic_research.select_observations(
+            [
                 DemographicObservation(
-                    data=candidate.data, source_ids=source_ids, proxy_confidence=candidate.proxy_confidence
+                    data=candidate.data,
+                    source_ids=quoted_source(page, candidate.quotes),
+                    proxy_confidence=candidate.proxy_confidence,
                 )
-            )
-        demographics = select_observations(observations)
+                for candidate, page in await demographic_research.verify_pages(items, resolved, read)
+            ]
+        )
+    psychographics: list[PsychographicObservation] | None = None
+    if profiled and read is not None:
+        # The provider often ties no citation to a line of JSON. Such a figure is checked against the pages it cited
+        # elsewhere in this run, then those its searches returned: pages its own search found, never an address the
+        # model wrote, and its quotes must be on the page itself.
+        run_pages = list({page.url: page for pages in [*cited, searched] for page in pages}.values())
+        items = [(candidate, pages or run_pages) for (_, candidate), pages in zip(traits, trait_pages, strict=True)]
+        psychographics = psychographic_research.select_observations(
+            [
+                PsychographicObservation(data=candidate.data, source_ids=quoted_source(page, candidate.quotes))
+                for candidate, page in await psychographic_research.verify_pages(items, resolved, read)
+            ]
+        )
+    if structured or profiled:
         # Keep sources for the winning observations and their model inputs, plus qualitative citations.
-        referenced = set(role_source_ids).union(*(c.source_ids for c in claims), *(d.citations() for d in demographics))
+        referenced = set(role_source_ids).union(
+            *(c.source_ids for c in claims),
+            *(d.citations() for d in demographics or ()),
+            *(p.citations() for p in psychographics or ()),
+        )
         sources = {key: source for key, source in sources.items() if source.id in referenced}
     return WriteUp(
         summary,
@@ -356,7 +406,20 @@ async def write_up(
         searches_of(messages),
         demographics,
         output.assessments.get(summary) if role_source_ids else None,
+        psychographics,
     )
+
+
+def _remembering(read: ReadEvidence) -> ReadEvidence:
+    """`read`, opening each page once however many checks ask for it."""
+    pages: dict[str, str] = {}
+
+    async def remembered(url: str) -> str:
+        if url not in pages:
+            pages[url] = await read(url)
+        return pages[url]
+
+    return remembered
 
 
 # ---------------------------------------------------------------------------- the run
@@ -543,7 +606,9 @@ async def research_persona(
         await progress.set(done=1, stage="Checking the sources")
     # Use the guarded reader only to verify quantitative citations missing provider excerpts.
     parsed = read_answer(answer.output)
-    async with PageReader(timeout=6) as reader:
+    # Evidence pages are only searched for quotes, never stored, so a long reference page is read to its end: O*NET
+    # lists an occupation's work styles past the first 60,000 characters.
+    async with PageReader(timeout=6, max_chars=EVIDENCE_CHARS) as reader:
 
         async def read(url: str) -> str:
             return (await reader.open_page(url)).text
@@ -555,7 +620,8 @@ async def research_persona(
             locate=locate,
             read_evidence=read_evidence or read,
         )
-    if not found.claims and not found.demographics and not (found.demographics is not None and found.role_summary):
+    structured = found.demographics is not None or found.psychographics is not None
+    if not found.claims and not found.demographics and not found.psychographics and not (structured and found.role_summary):
         return None
     return PersonaResearchReport(
         id=new_id("res"),
@@ -570,6 +636,7 @@ async def research_persona(
         role_source_ids=found.role_source_ids,
         claims=found.claims,
         demographics=found.demographics,
+        psychographics=found.psychographics,
         sources=found.sources,
         searches=found.searches,
         researched_modules=persona.research_modules,

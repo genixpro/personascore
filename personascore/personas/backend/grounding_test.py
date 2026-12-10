@@ -11,12 +11,13 @@ from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
     NativeToolCallPart,
+    NativeToolReturnPart,
     TextPart,
     UserPromptPart,
     WebCitationSource,
 )
 
-from personascore.personas.backend.grounding import CitedPage, cited_pages, searches_of
+from personascore.personas.backend.grounding import CitedPage, cited_pages, searched_pages, searches_of
 
 pytestmark = pytest.mark.unit
 
@@ -110,3 +111,18 @@ def test_the_searches_are_those_the_provider_reports_each_once():
         )
     ]
     assert searches_of(messages) == ["pm analytics pain", "amplitude pricing"]
+
+
+def test_the_pages_a_search_returned_are_listed_once_each_in_the_order_returned():
+    results = [{"domain": "a.example", "title": "a.example", "uri": A}, {"domain": "b.example", "uri": B}]
+    messages: list[ModelMessage] = [
+        ModelResponse(
+            parts=[
+                NativeToolReturnPart(tool_name="web_search", content=results),
+                NativeToolReturnPart(tool_name="web_search", content=[{"uri": A}, {"title": "no address"}, "junk"]),
+                NativeToolReturnPart(tool_name="web_fetch", content=[{"uri": C}]),
+                NativeToolReturnPart(tool_name="web_search", content="not a list"),
+            ]
+        )
+    ]
+    assert searched_pages(messages) == [CitedPage(A, "a.example"), CitedPage(B)]

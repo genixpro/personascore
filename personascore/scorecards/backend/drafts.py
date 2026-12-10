@@ -46,9 +46,10 @@ from personascore.general.backend.store.suggestions import ScorecardDraft
 from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, JobRefusedError, run_job, start_job
 from personascore.ontology.backend.demographics import scorecard_demographics
-from personascore.ontology.backend.enums import CardTemplate, ClaimKind, JobKind, ScorecardSourceKind
+from personascore.ontology.backend.enums import CardTemplate, ClaimKind, JobKind, ResearchModule, ScorecardSourceKind
 from personascore.ontology.backend.ids import ScorecardRevisionId, new_id
 from personascore.ontology.backend.persona_reference import SharedPersonaRef
+from personascore.ontology.backend.psychographics import scorecard_psychographics
 from personascore.ontology.backend.scope import ProjectScope, WorkspaceScope
 from personascore.ontology.backend.sections import KIND_OF_SECTION
 from personascore.scorecards.backend.calibration import (
@@ -209,6 +210,9 @@ def _what_research_found(research: PersonaResearchReport | SharedPersonaSnapshot
                 if kind == ClaimKind.demographic and research.demographics is not None
                 else [c.statement for c in findings if ClaimKind(c.kind) == kind]
             )
+    # Psychographic figures sit beside the findings: a rating or a survey share, with its population and scale.
+    if ResearchModule.psychographics in research.researched_modules and research.psychographics:
+        found["psychographic_figures"] = scorecard_psychographics(research.psychographics)
     return found
 
 

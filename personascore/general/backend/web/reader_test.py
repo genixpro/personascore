@@ -18,6 +18,7 @@ from aiohttp.test_utils import TestServer
 
 from personascore.general.backend.web.guard import check_url
 from personascore.general.backend.web.reader import (
+    MAX_TEXT_CHARS,
     MIN_TEXT_CHARS,
     USER_AGENT,
     PageOutcome,
@@ -116,6 +117,7 @@ async def site() -> AsyncIterator[Site]:
             web.get("/plain", _answer(text=PARAGRAPH * 3, content_type="text/plain")),
             web.get("/robots.txt", _answer(text="User-agent: *\nDisallow: /private\n", content_type="text/plain")),
             web.get("/big", _answer(text=f"<html><body><p>{PARAGRAPH * 400}</p></body></html>", content_type="text/html")),
+            web.get("/huge", _answer(text=f"<html><body><p>{PARAGRAPH * 800}</p></body></html>", content_type="text/html")),
         ]
     )
     server = TestServer(app)
@@ -196,6 +198,23 @@ async def test_a_page_past_the_size_limit_is_cut_and_marked(site: Site, reader: 
     assert page.outcome == PageOutcome.ok
     assert page.truncated
     assert MIN_TEXT_CHARS < len(page.text) <= 20_000
+
+
+@pytest.mark.component
+@pytest.mark.network
+async def test_a_reader_may_keep_less_or_more_text_than_the_default_limit(site: Site):
+    local = site.url("/")
+
+    def guard(url: str) -> str:
+        return url if url.startswith(local) else check_url(url)
+
+    whole = len((PARAGRAPH * 800).strip())
+    assert whole > MAX_TEXT_CHARS
+    for limit, kept in ((1_000, 1_000), (MAX_TEXT_CHARS, MAX_TEXT_CHARS), (200_000, whole)):
+        async with PageReader(guard=guard, connector=aiohttp.TCPConnector(), timeout=2.0, max_chars=limit) as reader:
+            page = await reader.open_page(site.url("/huge"))
+        assert page.outcome == PageOutcome.ok
+        assert (len(page.text), page.truncated) == (kept, kept < whole), limit
 
 
 @pytest.mark.component

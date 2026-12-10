@@ -105,6 +105,50 @@ async def test_structured_demographics_keep_their_sources_through_sharing_and_im
         assert imported["sources"] == packet["sources"]
 
 
+async def test_psychographic_figures_keep_their_sources_through_sharing_and_import(
+    store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
+):
+    asked = [ResearchModule.role, ResearchModule.psychographics]
+    figure = {
+        "data": {
+            "dimension": "work_value",
+            "trait": "Independence",
+            "kind": "rating",
+            "value": 5.2,
+            "scale": {"low": 1, "high": 7},
+            "population": "Analysts",
+            "geography": "United States",
+            "year": 2025,
+            "coverage": "target",
+        },
+        "source_ids": ["src_2"],
+    }
+    await store.personas.insert(SCOPE, persona("per_1", research_modules=asked))
+    await store.research.insert(
+        SCOPE,
+        research(
+            researched_modules=asked,
+            claims=[claim(kind=ClaimKind.psychographic)],
+            psychographics=[figure],
+            sources=[source(), source("src_2", excerpts=["5.2 Independence"])],
+        ),
+    )
+
+    async with api_client(store, monkeypatch) as c:
+        preview = (await c.get(SHARE)).json()["preview"]
+        body = {"publisher": "Product team", "snapshot_version": preview["snapshot_version"]}
+        link = (await c.post(f"{SHARE}/link", json=body)).json()["share_token"]
+        detail = (await c.get(f"{DIR}/{link}")).json()
+        packet = detail["research"]
+        assert packet["psychographics"][0]["data"]["trait"] == "Independence"
+        assert [item["id"] for item in packet["sources"]] == ["src_1", "src_2"]
+        import_url = f"{BASE}/import/{link}?request_id=5d7e2b1a-3c4f-4e6a-8b9c-0d1e2f3a4b5c&snapshot_version={detail['snapshot_version']}"
+        added = (await c.post(import_url)).json()
+        imported = (await c.get(f"{BASE}/{added['id']}")).json()["research"]
+        assert imported["psychographics"] == packet["psychographics"]
+        assert imported["claims"] == packet["claims"]
+
+
 async def test_review_is_required_for_discovery(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch):
     await store.personas.insert(SCOPE, persona("per_1"))
     await store.research.insert(SCOPE, research())

@@ -62,7 +62,7 @@ describe("DirectoryDetailScreen", () => {
     const { user } = await renderScreens(personasScreens, "/directory/listing_one?project=proj_1");
     await user.click(await screen.findByRole("tab", { name: "Research settings" }));
     expect(screen.getAllByText("Included", { selector: "dd" })).toHaveLength(4);
-    expect(screen.getAllByText("Not included", { selector: "dd" })).toHaveLength(3);
+    expect(screen.getAllByText("Not included", { selector: "dd" })).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Make an editable copy" })).toBeTruthy();
   });
 

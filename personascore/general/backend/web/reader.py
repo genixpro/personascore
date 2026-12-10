@@ -110,9 +110,11 @@ class PageReader:
         connector: aiohttp.BaseConnector | None = None,
         timeout: float = TIMEOUT_SECONDS,
         max_bytes: int = MAX_BYTES,
+        max_chars: int = MAX_TEXT_CHARS,
     ) -> None:
         self._guard = guard
         self._max_bytes = max_bytes
+        self._max_chars = max_chars
         self._session = aiohttp.ClientSession(
             # The resolver is the second half of the guard: every connection's addresses are checked as it is made.
             connector=connector or aiohttp.TCPConnector(resolver=PublicResolver(), limit=10),
@@ -233,4 +235,4 @@ class PageReader:
         if len(text) < min_chars:
             detail = "The page has too little readable text; it may need a browser to render."
             return page(PageOutcome.empty, title=title, detail=detail)
-        return page(PageOutcome.ok, title=title, text=text[:MAX_TEXT_CHARS], cut=cut or len(text) > MAX_TEXT_CHARS)
+        return page(PageOutcome.ok, title=title, text=text[: self._max_chars], cut=cut or len(text) > self._max_chars)

@@ -17,7 +17,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from pydantic_ai.messages import ModelMessage, ModelResponse, NativeToolCallPart, TextPart, WebCitationSource
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    NativeToolCallPart,
+    NativeToolReturnPart,
+    TextPart,
+    WebCitationSource,
+)
 
 # How much of a cited stretch must lie on a statement's line for the citation to be about that statement. A
 # stretch the provider placed on one statement lies wholly on its line; the slack is for an offset a character out.
@@ -91,3 +98,28 @@ def searches_of(messages: Sequence[ModelMessage]) -> list[str]:
                 asked = args.get("queries") or ([args["query"]] if args.get("query") else [])
                 queries += [q for q in asked if isinstance(q, str) and q.strip()]
     return list(dict.fromkeys(queries))
+
+
+def searched_pages(messages: Sequence[ModelMessage]) -> list[CitedPage]:
+    """The pages the provider's searches returned, in order, each once: what its search found, cited or not.
+
+    Never a statement's source by itself. A structured figure whose line the provider tied to nothing may be checked
+    against these, because its quotes must then be found on the page itself.
+    """
+    pages: dict[str, CitedPage] = {}
+    for message in messages:
+        if not isinstance(message, ModelResponse):
+            continue
+        for part in message.parts:
+            if not isinstance(part, NativeToolReturnPart) or part.tool_name != SEARCH_TOOL:
+                continue
+            results: object = part.content
+            if not isinstance(results, list):
+                continue
+            for result in results:  # pyright: ignore[reportUnknownVariableType]
+                if not isinstance(result, dict):
+                    continue
+                uri, title = result.get("uri"), result.get("title")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                if isinstance(uri, str) and uri and uri not in pages:
+                    pages[uri] = CitedPage(uri, title if isinstance(title, str) else "")
+    return list(pages.values())

@@ -96,6 +96,35 @@ describe("PersonaProfile", () => {
     );
   });
 
+  it("shows a psychographics card's published figures when it has no findings, and links to the rest", () => {
+    renderProfile(
+      research({
+        researched_modules: ["role", "psychographics"],
+        claims: [],
+        psychographics: [
+          {
+            source_ids: ["src_1"],
+            data: {
+              dimension: "work_value",
+              trait: "Independence",
+              kind: "rating",
+              value: 5.2,
+              scale: { low: 1, high: 7 },
+              population: "Product managers",
+              geography: "United States",
+              year: 2025,
+              coverage: "target",
+            },
+          },
+        ],
+      }),
+    );
+    const card = within(screen.getAllByRole("article")[0]);
+    expect(card.getByRole("heading").textContent).toBe("Psychographics 1");
+    expect(card.getByText("Independence · 5.2 on a scale of 1 to 7")).toBeTruthy();
+    expect(card.getByRole("link", { name: "See psychographics" })).toBeTruthy();
+  });
+
   it("opens the tab the address names and keeps a chosen tab in the address", async () => {
     const { user } = renderProfile(research(), "/?project=p1&tab=research");
     expect(screen.getByRole("tab", { name: "Research", selected: true }), "the address's tab is open").toBeTruthy();

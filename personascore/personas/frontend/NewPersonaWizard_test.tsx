@@ -101,7 +101,7 @@ describe("NewPersonaWizard", () => {
     await user.click(screen.getByRole("radio", { name: "3" }));
     await user.click(next());
 
-    await untick(user, ["Triggers", "Objections", "Demographics", "Buying behaviour"]);
+    await untick(user, ["Triggers", "Objections", "Demographics", "Psychographics", "Buying behaviour"]);
     await user.click(next());
 
     expect(address()).toBe("/p/proj_1/personas/new/review");
@@ -149,7 +149,15 @@ describe("NewPersonaWizard", () => {
     await user.click(next());
     const role = screen.getByRole<HTMLInputElement>("checkbox", { name: /Role/ });
     expect(role.checked && role.disabled, "the role is always researched").toBe(true);
-    await untick(user, ["Pains", "Triggers", "Objections", "Demographics", "Tools & workflow", "Buying behaviour"]);
+    await untick(user, [
+      "Pains",
+      "Triggers",
+      "Objections",
+      "Demographics",
+      "Psychographics",
+      "Tools & workflow",
+      "Buying behaviour",
+    ]);
     expect(screen.getByText("Choose at least one section besides the role.")).toBeTruthy();
     expect(next().getAttribute("aria-disabled") === "true" || next().hasAttribute("disabled")).toBe(true);
   });

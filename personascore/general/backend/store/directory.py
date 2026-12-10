@@ -19,6 +19,7 @@ from personascore.ontology.backend.enums import BuyingRole
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import SourceId, new_id
 from personascore.ontology.backend.measures import ResearchConfidence
+from personascore.ontology.backend.psychographics import PsychographicObservation
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import ResearchModuleSelection, default_sections
 from personascore.ontology.backend.stored import StoredModel
@@ -48,6 +49,9 @@ class SharedPersonaSnapshot(BaseModel):
     demographics: list[DemographicObservation] | None = Field(
         default=None, description="Structured demographic observations. Null on legacy research."
     )
+    psychographics: list[PsychographicObservation] | None = Field(
+        default=None, description="Structured psychographic figures. Null when the section was not researched."
+    )
     sources: list[Source] = Field(description="Only referenced sources, with excerpts removed.")
     researched_modules: ResearchModuleSelection = Field(
         default_factory=default_sections, description="The researched_modules the persona chose and its research covered."
@@ -60,6 +64,7 @@ class SharedPersonaSnapshot(BaseModel):
             raise ValueError("shared statements require citations")
         cited = set(self.role_source_ids).union(*(claim.source_ids for claim in self.claims))
         cited.update({sid for item in self.demographics or () for sid in item.citations()})
+        cited.update({sid for item in self.psychographics or () for sid in item.citations()})
         sources = {source.id for source in self.sources}
         if cited != sources or len(sources) != len(self.sources) or any(source.excerpts for source in self.sources):
             raise ValueError("shared sources must match the citations and omit excerpts")
@@ -75,6 +80,8 @@ class SharedPersonaSnapshot(BaseModel):
         )
         if self.demographics is None:
             exclude.add("demographics")
+        if self.psychographics is None:
+            exclude.add("psychographics")
         content = self.model_dump_json(exclude=exclude)
         return self.model_copy(update={"snapshot_version": sha256(content.encode()).hexdigest()})
 

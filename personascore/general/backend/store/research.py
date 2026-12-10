@@ -21,6 +21,7 @@ from personascore.ontology.backend.enums import Backing, ClaimKind, ResearchModu
 from personascore.ontology.backend.evidence import Claim, Source, backing_of
 from personascore.ontology.backend.ids import JobId, PersonaId, SourceId, id_pattern
 from personascore.ontology.backend.measures import ResearchConfidence
+from personascore.ontology.backend.psychographics import PsychographicObservation
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import ResearchModuleSelection, default_sections, kinds_in
 from personascore.ontology.backend.stored import StoredId
@@ -50,6 +51,11 @@ class PersonaResearchReport(ProjectDocument):
     demographics: list[DemographicObservation] | None = Field(
         default=None, description="Structured demographic observations. Null on legacy research."
     )
+    psychographics: list[PsychographicObservation] | None = Field(
+        default=None,
+        description="Structured psychographic figures. Null when the section was not researched.",
+        exclude_if=lambda value: value is None,
+    )
     sources: list[Source] = Field(default_factory=list[Source], description="Every page the provider cited, each once.")
     searches: list[str] = Field(
         default_factory=list[str], description="The web searches the provider ran, as it reported them."
@@ -77,6 +83,14 @@ class PersonaResearchReport(ProjectDocument):
             if len({item.data.metric for item in self.demographics}) != len(self.demographics):
                 raise ValueError("demographic metrics must be unique")
             cited.update({sid for item in self.demographics for sid in item.citations()})
+        # A trait is kept once, however its publisher capitalised it, so the profile never shows two figures for it.
+        if self.psychographics is not None:
+            if ResearchModule.psychographics not in self.researched_modules:
+                raise ValueError("psychographic figures require the psychographics section")
+            traits = {(item.data.dimension, item.data.trait.casefold()) for item in self.psychographics}
+            if len(traits) != len(self.psychographics):
+                raise ValueError("research keeps one figure per trait")
+            cited.update({sid for item in self.psychographics for sid in item.citations()})
         if unknown := cited - set(source_ids):
             raise ValueError(f"cites sources this research does not hold: {sorted(unknown)}")
         # A claim of a section the run was not asked for would be shown and graded as if the user wanted it.

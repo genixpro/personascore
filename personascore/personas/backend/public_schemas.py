@@ -1,19 +1,53 @@
 # pyright: strict
-"""Public persona and research report projections with the same research vocabulary as the application."""
+"""Public persona and research report projections with the same research vocabulary as the application.
+
+The public contract gate (`pscore lint`) holds v1 still: no new value in an enum a client may switch on. So v1 keeps
+its own copies of the module and claim-kind enums, as published, and leaves out research of modules added after
+them (psychographics) rather than send a value a v1 client cannot know. A later contract can offer it.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 
 from pydantic import Field
 
 from personascore.general.backend.api.schemas import JobOut, Out
+from personascore.ontology.backend import enums
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
-from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchModule
+from personascore.ontology.backend.enums import Backing, BuyingRole, EvidenceKind, PersonaColor
 from personascore.ontology.backend.ids import ClaimId, PersonaId, ProjectId, ResearchId, SourceId
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.personas.backend import schemas
+
+
+class ResearchModule(StrEnum):
+    """A part of a persona its research covers. The user chooses them; the role is always one (sections.py)."""
+
+    role = "role"
+    pains = "pains"
+    triggers = "triggers"
+    objections = "objections"
+    demographics = "demographics"
+    tools = "tools"
+    buying = "buying"
+
+
+class ClaimKind(StrEnum):
+    """What a researched claim about a persona says."""
+
+    pain = "pain"
+    trigger = "trigger"
+    objection = "objection"
+    demographic = "demographic"
+    tool = "tool"
+    buying_step = "buying_step"
+
+
+_V1_MODULES = {str(m) for m in ResearchModule}
+_V1_KINDS = {str(k) for k in ClaimKind}
 
 
 class PersonaOut(Out):
@@ -93,11 +127,25 @@ class PersonaDetailOut(PersonaOut):
     research: ResearchReportOut | None = Field(default=None, description="Its current research; null if it has none yet.")
 
 
+def _v1_modules(modules: list[enums.ResearchModule]) -> list[str]:
+    """The modules v1 knows, in order."""
+    return [str(m) for m in modules if str(m) in _V1_MODULES]
+
+
 def v1_persona(persona: schemas.PersonaOut) -> PersonaOut:
     """Use the v1 persona fields, independently of the web client's fields."""
-    return PersonaOut.model_validate(persona.model_dump(exclude={"favorited"}))
+    body = persona.model_dump(exclude={"favorited"})
+    body["research_modules"] = _v1_modules(persona.research_modules)
+    return PersonaOut.model_validate(body)
 
 
 def v1_detail(detail: schemas.PersonaDetailOut) -> PersonaDetailOut:
-    """A persona and its complete research report, with sources projected to their public fields."""
-    return PersonaDetailOut.model_validate(detail.model_dump(exclude={"favorited"}))
+    """A persona and its research report as v1 publishes them, with sources projected to their public fields."""
+    body = detail.model_dump(exclude={"favorited", "research"})
+    body["research_modules"] = _v1_modules(detail.research_modules)
+    if detail.research is not None:
+        research = detail.research.model_dump(exclude={"psychographics"})
+        research["researched_modules"] = _v1_modules(detail.research.researched_modules)
+        research["claims"] = [c for c in research["claims"] if str(c["kind"]) in _V1_KINDS]
+        body["research"] = research
+    return PersonaDetailOut.model_validate(body)

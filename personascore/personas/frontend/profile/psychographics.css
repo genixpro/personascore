@@ -1,0 +1,43 @@
+.psychographic-figures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.psychographic-figure {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(4rem, 1.5fr) auto;
+  gap: var(--ps-space-2xs) var(--ps-space-sm);
+  align-items: center;
+}
+
+.psychographic-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.psychographic-meta {
+  grid-column: 1 / -1;
+}
+
+.psychographic-track {
+  background: var(--ps-inset);
+  height: var(--ps-space-sm);
+}
+
+.psychographic-fill {
+  display: block;
+  height: 100%;
+  background: var(--ps-lilac);
+}
+
+@media (width < 40rem) {
+  .psychographic-figure {
+    grid-template-columns: 1fr auto;
+  }
+
+  .psychographic-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

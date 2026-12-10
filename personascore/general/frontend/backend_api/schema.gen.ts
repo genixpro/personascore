@@ -318,7 +318,7 @@ export interface Claim {
 }
 
 /** What a researched claim about a persona says. */
-export type ClaimKind = "pain" | "trigger" | "objection" | "demographic" | "tool" | "buying_step";
+export type ClaimKind = "pain" | "trigger" | "objection" | "demographic" | "psychographic" | "tool" | "buying_step";
 
 /** One thing research says about a persona. */
 export interface ClaimOut {
@@ -1540,6 +1540,8 @@ export interface PortableResearch {
   claims: Claim[];
   /** Structured demographic observations. Null on legacy research. */
   demographics?: DemographicObservation[] | null;
+  /** Structured psychographic figures. Null when the section was not researched. */
+  psychographics?: PsychographicObservation[] | null;
   /** Every page the provider cited, each once. */
   sources?: Source[];
   /** The web searches the provider ran, as it reported them. */
@@ -1682,6 +1684,49 @@ export interface ProjectPersonaRef {
   persona_id: string;
 }
 
+/** The kinds of psychographic measure Persona Research records. */
+export type PsychographicDimension = "work_style" | "work_value" | "interest" | "attitude" | "priority";
+
+/** One published psychographic figure and the population it describes, independent of citation ids. */
+export interface PsychographicMeasure {
+  /** What kind of trait the figure measures. */
+  dimension: PsychographicDimension;
+  /** The trait, value, interest or statement, worded as published. */
+  trait: string;
+  /** A rating on the publisher's scale, or the share of the population in percentage points. */
+  kind: "rating" | "share";
+  /** The published rating or share. */
+  value: number;
+  /** The publisher's scale, for a rating only. */
+  scale?: PsychographicScale | null;
+  /** Population described by the publisher. */
+  population: string;
+  /** Geographic scope as published. */
+  geography: string;
+  /** The year the figure was published or collected, when the source states it. */
+  year?: number | null;
+  /** Published sample size. */
+  denominator?: number | null;
+  /** Whether the population matches the requested audience or is broader. */
+  coverage: "target" | "broader";
+}
+
+/** A verified measure, with run-local references to its sources. */
+export interface PsychographicObservation {
+  /** Published psychographic measurement. */
+  data: PsychographicMeasure;
+  /** Run-local sources for the measurement. */
+  source_ids: string[];
+}
+
+/** The ends of the publisher's rating scale, such as 1 to 5 or 0 to 100. */
+export interface PsychographicScale {
+  /** The lowest rating the publisher's scale allows. */
+  low: number;
+  /** The highest rating the publisher's scale allows. */
+  high: number;
+}
+
 /** The maximum and shortfall to display before submission. */
 export interface QuoteOut {
   /** Single-use quote id. */
@@ -1737,7 +1782,7 @@ export interface ResearchConfidence {
 }
 
 /** A part of a persona its research covers. The user chooses them; the role is always one (sections.py). */
-export type ResearchModule = "role" | "pains" | "triggers" | "objections" | "demographics" | "tools" | "buying";
+export type ResearchModule = "role" | "pains" | "triggers" | "objections" | "demographics" | "psychographics" | "tools" | "buying";
 
 /** What one research run found about a persona. */
 export interface ResearchReportOut {
@@ -1759,6 +1804,8 @@ export interface ResearchReportOut {
   claims: ClaimOut[];
   /** Structured observations, null on legacy research. */
   demographics?: DemographicObservation[] | null;
+  /** Published trait ratings and survey shares; null when the section was not researched. */
+  psychographics?: PsychographicObservation[] | null;
   /** Every page cited, each once. */
   sources: SourceOut[];
   /** The web searches the provider ran. */

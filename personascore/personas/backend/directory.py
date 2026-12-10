@@ -105,6 +105,8 @@ def snapshot(persona: Persona, packet: PersonaResearchReport | None) -> SharedPe
     referenced = set(role_ids).union(*(c.source_ids for c in claims))
     demographics = packet.demographics if packet else None
     referenced.update({sid for item in demographics or () for sid in item.citations()})
+    psychographics = packet.psychographics if packet else None
+    referenced.update({sid for item in psychographics or () for sid in item.citations()})
     profile = SharedPersonaSnapshot(
         name=persona.name,
         character=persona.character,
@@ -121,6 +123,7 @@ def snapshot(persona: Persona, packet: PersonaResearchReport | None) -> SharedPe
         role_source_ids=role_ids,
         claims=claims,
         demographics=demographics,
+        psychographics=psychographics,
         sources=[s.model_copy(update={"excerpts": []}) for s in packet.sources if s.id in referenced] if packet else [],
         # What the research covered when there is research; otherwise what the persona asks to be researched.
         researched_modules=packet.researched_modules if packet else persona.research_modules,
@@ -146,6 +149,7 @@ def detail(key: str, p: SharedPersonaSnapshot) -> DirectoryDetail:
             role_source_ids=p.role_source_ids,
             researched_modules=p.researched_modules,
             demographics=p.demographics,
+            psychographics=p.psychographics,
             claims=[ClaimOut(**c.model_dump(), backing=backing_of(sources[i] for i in c.source_ids)) for c in p.claims],
             sources=[SourceOut.model_validate(s.model_dump(), from_attributes=True) for s in p.sources],
             searches=[],
@@ -316,6 +320,7 @@ async def copy_persona(
                 sources=p.sources,
                 researched_modules=p.researched_modules,
                 demographics=p.demographics,
+                psychographics=p.psychographics,
                 created_by=user.user_id,
             ),
         )

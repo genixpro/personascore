@@ -14,8 +14,9 @@ import { Fact, Facts, Text } from "@/general/frontend/ui/layout/Text";
 import { backedClaims, type ClaimSection, claimSections, roleWithMeaning, authoringWeightLabel } from "../format";
 import { DemographicSummary } from "./Demographics";
 import { Finding, RoleSummary, sourceNumbering } from "./evidence";
+import { figureValue } from "./Psychographics";
+import { figuresOf, sectionAnchor } from "./ResearchTab";
 import type { ProfileSubject } from "./subject";
-import { sectionAnchor } from "./ResearchTab";
 
 /** How many findings a card shows before "See all". */
 const ON_CARD = 2;
@@ -79,7 +80,11 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
   target.set("tab", "research");
   return (
     <Panel as="article" padding="md">
-      <Section title={section.title} level={3} count={demographics?.length ?? findings.length}>
+      <Section
+        title={section.title}
+        level={3}
+        count={demographics?.length ?? findings.length + figuresOf(section, research)}
+      >
         {demographics !== null && demographics !== undefined ? (
           <Stack gap="sm">
             <DemographicSummary research={research} />
@@ -88,6 +93,22 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
                 See demographics
               </Link>
             )}
+          </Stack>
+        ) : findings.length === 0 && figuresOf(section, research) > 0 ? (
+          <Stack gap="sm">
+            {/* No findings, only published figures: the first few as a line each, the rest on the Research tab. */}
+            <Stack as="ul" gap="2xs">
+              {(research.psychographics ?? []).slice(0, ON_CARD + 1).map(({ data }) => (
+                <li key={`${data.dimension}-${data.trait}`}>
+                  <Text size="sm">
+                    {data.trait} · {figureValue(data)}
+                  </Text>
+                </li>
+              ))}
+            </Stack>
+            <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`} iconEnd="forward">
+              See {section.title.toLowerCase()}
+            </Link>
           </Stack>
         ) : findings.length === 0 ? (
           <Text as="p" tone="muted" size="sm">
@@ -104,9 +125,9 @@ function SectionCard({ section, research }: { section: ClaimSection; research: R
             </Stack>
             {/* Only when the card leaves some out. A relative link: it keeps the page, and ResearchTab scrolls to the
                 section the hash names. */}
-            {findings.length > ON_CARD && (
+            {findings.length + figuresOf(section, research) > ON_CARD && (
               <Link href={`?${target.toString()}#${sectionAnchor(section.id)}`} iconEnd="forward">
-                See all {findings.length} {section.title.toLowerCase()}
+                See all {findings.length + figuresOf(section, research)} {section.title.toLowerCase()}
               </Link>
             )}
           </>

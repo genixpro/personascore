@@ -17,9 +17,10 @@ from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.scorecards import CALIBRATED_SCORES, CalibrationAttempt, ScorecardAuthoringSource
-from personascore.general.backend.store.store_testing import SCOPE, committee, persona, research
+from personascore.general.backend.store.store_testing import SCOPE, claim, committee, persona, research
 from personascore.general.backend.work.jobs import JobRefusedError
-from personascore.ontology.backend.enums import JobKind, JobState, ScorecardSourceKind
+from personascore.ontology.backend.enums import ClaimKind, JobKind, JobState, ResearchModule, ScorecardSourceKind
+from personascore.ontology.backend.psychographics import PsychographicObservation
 from personascore.scorecards.backend import drafts
 from personascore.scorecards.backend.drafts import (
     MOST,
@@ -125,6 +126,43 @@ def test_the_prompt_gives_the_description_and_judges_as_data_and_research_findin
     assert "Setup will eat a sprint." not in told, "a hypothesis is not a finding"
     nobody = prompt_for(REQUEST, product_description="", sources=[])
     assert '"authoring_sources": []' in nobody
+
+
+@pytest.mark.unit
+def test_the_prompt_gives_psychographic_findings_and_published_figures_together():
+    asked = [ResearchModule.role, ResearchModule.psychographics]
+    figure = PsychographicObservation.model_validate(
+        {
+            "data": {
+                "dimension": "attitude",
+                "trait": "trust the accuracy of AI tools",
+                "kind": "share",
+                "value": 41,
+                "population": "Product managers",
+                "geography": "United States",
+                "year": 2025,
+                "coverage": "target",
+            },
+            "source_ids": ["src_1"],
+        }
+    )
+    found = research(
+        researched_modules=asked,
+        claims=[
+            claim(kind=ClaimKind.psychographic, statement="They trust a peer over any vendor."),
+            claim("claim_2", kind=ClaimKind.psychographic, statement="They fear blame most.", source_ids=[]),
+        ],
+        psychographics=[figure],
+    )
+    who = persona("per_1", research_modules=asked)
+    chosen = REQUEST.model_copy(
+        update={"authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.personas, persona_ids=["per_1"])}
+    )
+    told = prompt_for(chosen, product_description="", sources=[(who, found, 3)])
+    assert "They trust a peer over any vendor." in told
+    assert "They fear blame most." not in told, "a hypothesis is not a finding"
+    assert "trust the accuracy of AI tools" in told and '"share"' in told
+    assert "src_1" not in told
 
 
 @pytest.mark.record_store

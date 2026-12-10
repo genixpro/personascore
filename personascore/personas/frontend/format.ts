@@ -116,6 +116,13 @@ export const RESEARCH_SECTIONS: readonly SectionWording[] = [
     kind: "demographic",
   },
   {
+    id: "psychographics",
+    title: "Psychographics",
+    one: "Psychographic",
+    meaning: "How they tend to think, what they value and how they decide.",
+    kind: "psychographic",
+  },
+  {
     id: "tools",
     title: "Tools & workflow",
     one: "Tool or workflow",
@@ -192,13 +199,16 @@ export const BACKING_MARKS: Record<"first_hand" | "cited", { label: string; tone
 
 /**
  * When a research run was written and how much it holds, for the line under the research's heading:
- * "Researched 8 Mar 2026, 14:00 · 3 findings from 3 sources". Only sourced claims and verified demographic observations count as findings.
+ * "Researched 8 Mar 2026, 14:00 · 3 findings from 3 sources". Only sourced claims and verified demographic and
+ * psychographic observations count as findings.
  */
 export function researchSummary(
-  research: Pick<ResearchReportOut, "created_at" | "claims" | "demographics" | "sources">,
+  research: Pick<ResearchReportOut, "created_at" | "claims" | "demographics" | "psychographics" | "sources">,
 ): string {
   const findings =
-    research.claims.filter((claim) => isBacked(claim.backing)).length + (research.demographics?.length ?? 0);
+    research.claims.filter((claim) => isBacked(claim.backing)).length +
+    (research.demographics?.length ?? 0) +
+    (research.psychographics?.length ?? 0);
   return `Researched ${formatDateTime(research.created_at)} · ${plural(findings, "finding")} from ${plural(research.sources.length, "source")}`;
 }
 

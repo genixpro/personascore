@@ -58,7 +58,7 @@ def test_a_listing_with_the_default_sections_keeps_the_version_it_had_before_sec
         "sources": [],
     }
     plain = SharedPersonaSnapshot.model_validate(fields)
-    content = plain.model_dump_json(exclude={"snapshot_version", "researched_modules", "demographics"})
+    content = plain.model_dump_json(exclude={"snapshot_version", "researched_modules", "demographics", "psychographics"})
     assert plain.versioned().snapshot_version == sha256(content.encode()).hexdigest()
     chosen = SharedPersonaSnapshot.model_validate(fields | {"researched_modules": ["role", "tools"]})
     assert chosen.versioned().snapshot_version != plain.versioned().snapshot_version

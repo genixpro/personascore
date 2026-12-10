@@ -86,6 +86,7 @@ def research_out(research: PersonaResearchReport) -> ResearchReportOut:
         role_source_ids=research.role_source_ids,
         researched_modules=research.researched_modules,
         demographics=research.demographics,
+        psychographics=research.psychographics,
         claims=[ClaimOut(**c.model_dump(), backing=research.backing(c)) for c in research.claims],
         # Excerpts stay on the server for now: no screen shows them, and they can be long.
         sources=[SourceOut(id=s.id, url=s.url, domain=s.domain, title=s.title, kind=s.kind) for s in research.sources],

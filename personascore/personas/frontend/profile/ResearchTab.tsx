@@ -16,6 +16,7 @@ import { PageOutline } from "@/general/frontend/ui/screen/PageOutline";
 import { backedClaims, type ClaimSection, claimSections, isBacked } from "../format";
 import { Demographics } from "./Demographics";
 import { Finding, sourceNumbering } from "./evidence";
+import { Psychographics } from "./Psychographics";
 
 /** The id of a section's element on the Research tab, which the outline and the Overview's links point at. */
 export function sectionAnchor(section: ResearchModule): string {
@@ -43,12 +44,14 @@ export function ResearchTab({ research }: { research: ResearchReportOut }) {
             count:
               section.id === "demographics" && research.demographics !== null && research.demographics !== undefined
                 ? research.demographics.length
-                : backedClaims(research, section.kind).length,
+                : backedClaims(research, section.kind).length + figuresOf(section, research),
           }))}
         />
         {/* The key to the marks, once, beside the findings rather than in the way of the first one. */}
         {(!research.demographics || research.claims.some((claim) => isBacked(claim.backing))) && (
-          <MarksKey className="persona-research-key" />
+          <Panel padding="md" className="persona-research-key">
+            <MarksKey />
+          </Panel>
         )}
       </Stack>
       <Stack gap="xl">
@@ -100,14 +103,15 @@ export function ResearchSectionBody({
   const findings = backedClaims(research, section.kind);
   const guesses = research.claims.filter((claim) => claim.kind === section.kind && !isBacked(claim.backing));
   const sourcesOf = sourceNumbering(research);
+  const figures = figuresOf(section, research);
   return (
     <div id={anchored ? sectionAnchor(section.id) : undefined} className="persona-research-section">
-      <Section title={section.title} level={level} count={findings.length} note={section.meaning}>
-        {findings.length === 0 ? (
+      <Section title={section.title} level={level} count={findings.length + figures} note={section.meaning}>
+        {findings.length === 0 && figures === 0 ? (
           <Text as="p" tone="muted">
             Nothing with a source was found.
           </Text>
-        ) : (
+        ) : findings.length === 0 ? null : (
           <Stack as="ul" gap="sm" aria-label={`${section.title} found`}>
             {findings.map((claim) => (
               <li key={claim.id}>
@@ -118,25 +122,33 @@ export function ResearchSectionBody({
             ))}
           </Stack>
         )}
+        {figures > 0 && <Psychographics research={research} level={level} />}
         {guesses.length > 0 && (
-          <Disclosure title={`Unsupported guesses (${guesses.length})`}>
-            <Stack gap="xs">
-              <Text as="p" tone="muted" size="sm">
-                No source was found for these, so they are guesses to check before you rely on them.
-              </Text>
-              <Stack as="ul" gap="xs">
-                {guesses.map((claim) => (
-                  <li key={claim.id}>
-                    <Text as="p" tone="muted" size="sm" className="research-prose">
-                      {claim.statement}
-                    </Text>
-                  </li>
-                ))}
+          <Panel padding="md">
+            <Disclosure title={`Unsupported guesses (${guesses.length})`}>
+              <Stack gap="xs">
+                <Text as="p" tone="muted" size="sm">
+                  No source was found for these, so they are guesses to check before you rely on them.
+                </Text>
+                <Stack as="ul" gap="xs">
+                  {guesses.map((claim) => (
+                    <li key={claim.id}>
+                      <Text as="p" tone="muted" size="sm" className="research-prose">
+                        {claim.statement}
+                      </Text>
+                    </li>
+                  ))}
+                </Stack>
               </Stack>
-            </Stack>
-          </Disclosure>
+            </Disclosure>
+          </Panel>
         )}
       </Section>
     </div>
   );
+}
+
+/** How many published figures a section holds beside its findings: only psychographics has them. */
+export function figuresOf(section: ClaimSection, research: Pick<ResearchReportOut, "psychographics">): number {
+  return section.id === "psychographics" ? (research.psychographics?.length ?? 0) : 0;
 }

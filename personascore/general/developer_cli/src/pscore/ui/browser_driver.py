@@ -160,6 +160,98 @@ DEMOGRAPHIC_PERSONA = PERSONA | {
         "searches": [],
     },
 }
+# Psychographic findings beside published ratings and survey shares, with a guess kept apart.
+PSYCHOGRAPHIC_PERSONA = PERSONA | {
+    "id": "per_psychographics",
+    "research_modules": ["role", "psychographics"],
+    "researched_at": "2026-03-06T10:00:00Z",
+    "research": {
+        "id": "res_psychographics",
+        "created_at": "2026-03-06T10:00:00Z",
+        "model": "fixture",
+        "role_summary": "Owns the roadmap.",
+        "role_source_ids": [],
+        "researched_modules": ["role", "psychographics"],
+        "claims": [
+            {
+                "id": "claim_1",
+                "kind": "psychographic",
+                "statement": "They trust a peer's recommendation over any vendor's claim.",
+                "source_ids": ["src_2"],
+                "backing": "first_hand",
+            },
+            {
+                "id": "claim_2",
+                "kind": "psychographic",
+                "statement": "They are wary of tools that could make a missed number their fault.",
+                "source_ids": [],
+                "backing": "none",
+            },
+        ],
+        "demographics": None,
+        "psychographics": [
+            {
+                "source_ids": ["src_1"],
+                "data": {
+                    "dimension": "work_style",
+                    "trait": "Analytical Thinking",
+                    "kind": "rating",
+                    "value": 88,
+                    "scale": {"low": 0, "high": 100},
+                    "population": "Product managers",
+                    "geography": "United States",
+                    "year": 2025,
+                    "coverage": "target",
+                },
+            },
+            {
+                "source_ids": ["src_1"],
+                "data": {
+                    "dimension": "work_value",
+                    "trait": "Independence",
+                    "kind": "rating",
+                    "value": 5.2,
+                    "scale": {"low": 1, "high": 7},
+                    "population": "Product managers",
+                    "geography": "United States",
+                    "year": 2025,
+                    "coverage": "target",
+                },
+            },
+            {
+                "source_ids": ["src_1"],
+                "data": {
+                    "dimension": "attitude",
+                    "trait": "trust the accuracy of AI tools",
+                    "kind": "share",
+                    "value": 41,
+                    "population": "Software professionals",
+                    "geography": "Worldwide",
+                    "year": 2025,
+                    "denominator": 49000,
+                    "coverage": "broader",
+                },
+            },
+        ],
+        "sources": [
+            {
+                "id": "src_1",
+                "url": "https://statistics.example/work-styles",
+                "domain": "statistics.example",
+                "title": "Occupational profile",
+                "kind": "other",
+            },
+            {
+                "id": "src_2",
+                "url": "https://forum.example/thread",
+                "domain": "forum.example",
+                "title": "How do you pick tools?",
+                "kind": "practitioner_account",
+            },
+        ],
+        "searches": [],
+    },
+}
 LISTING = {
     "character": CHARACTER,
     "id": "listing_demo",
@@ -345,6 +437,7 @@ API = {
     "/api/projects/proj_demo/personas": [PERSONA],
     "/api/projects/proj_demo/personas/per_demo": PERSONA,
     "/api/projects/proj_demo/personas/per_demographics": DEMOGRAPHIC_PERSONA,
+    "/api/projects/proj_demo/personas/per_psychographics": PSYCHOGRAPHIC_PERSONA,
     "/api/projects/proj_demo/committees": [COMMITTEE],
     "/api/projects/proj_demo/committees/com_demo": COMMITTEE,
     "/api/projects/proj_demo/personas/per_demo/sharing": {

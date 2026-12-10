@@ -11,7 +11,6 @@
 "personascore/general/backend/web/guard.py" = 1
 "personascore/general/backend/web/reader.py" = 1
 "personascore/general/backend/work/jobs.py" = 1
-"personascore/personas/backend/research.py" = 1
 "personascore/personas/frontend/DirectoryScreen.tsx" = 1
 "personascore/personas/frontend/SharingScreen.tsx" = 1
 "personascore/sites/backend/capture.py" = 1

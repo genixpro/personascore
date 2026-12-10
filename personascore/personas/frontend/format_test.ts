@@ -86,6 +86,7 @@ describe("claims", () => {
       ["triggers", "Triggers", "trigger"],
       ["objections", "Objections", "objection"],
       ["demographics", "Demographics", "demographic"],
+      ["psychographics", "Psychographics", "psychographic"],
       ["tools", "Tools & workflow", "tool"],
       ["buying", "Buying behaviour", "buying_step"],
     ]);
@@ -147,6 +148,24 @@ describe("researchSummary", () => {
       researchSummary(research({ claims: [claim()], sources: [] })),
       "one of each is not given a plural",
     ).toContain("1 finding from 0 sources");
+    const figure = {
+      source_ids: ["src_1"],
+      data: {
+        dimension: "work_style" as const,
+        trait: "Attention to Detail",
+        kind: "rating" as const,
+        value: 92,
+        scale: { low: 0, high: 100 },
+        population: "Accountants",
+        geography: "United States",
+        year: 2025,
+        coverage: "target" as const,
+      },
+    };
+    expect(
+      researchSummary(research({ claims: [claim()], psychographics: [figure] })),
+      "a verified psychographic figure is a finding too",
+    ).toContain("2 findings");
   });
 });
 

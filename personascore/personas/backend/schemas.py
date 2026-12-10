@@ -20,6 +20,7 @@ from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, 
 from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId, SuggestionsId
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.persona_reference import PersonaReference
+from personascore.ontology.backend.psychographics import PsychographicObservation
 from personascore.ontology.backend.sections import ResearchModuleSelection
 
 # Limits on what the add-persona form accepts: generous for real input, small enough that a persona always fits in
@@ -124,6 +125,11 @@ class ResearchReportOut(Out):
     demographics: list[DemographicObservation] | None = Field(
         default=None,
         description="Structured observations, null on legacy research.",
+        json_schema_extra={"x-response-optional": True},
+    )
+    psychographics: list[PsychographicObservation] | None = Field(
+        default=None,
+        description="Published trait ratings and survey shares; null when the section was not researched.",
         json_schema_extra={"x-response-optional": True},
     )
     sources: list[SourceOut] = Field(description="Every page cited, each once.")

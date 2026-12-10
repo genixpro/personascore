@@ -3,10 +3,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
-import unicodedata
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -21,9 +19,14 @@ from personascore.ontology.backend.demographics import (
     DemographicObservation,
 )
 from personascore.ontology.backend.measures import ResearchConfidence
+from personascore.personas.backend import quoted
 from personascore.personas.backend.grounding import CitedPage
+from personascore.personas.backend.quoted import ReadEvidence
+from personascore.personas.backend.quoted import has_number as _has_number
+from personascore.personas.backend.quoted import has_percent as _has_percent
+from personascore.personas.backend.quoted import normalized as _normalized
+from personascore.personas.backend.quoted import numbers as _numbers
 
-ReadEvidence = Callable[[str], Awaitable[str]]
 MAX_MEASUREMENTS = 24
 
 DEMOGRAPHIC_INSTRUCTIONS = """
@@ -79,25 +82,6 @@ def candidates(lines: Sequence[str]) -> list[tuple[str, Candidate]]:
             continue
         parsed.append((line, candidate))
     return parsed
-
-
-def _normalized(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).replace("\N{MINUS SIGN}", "-").casefold()
-    return " ".join(text.split())
-
-
-def _numbers(text: str) -> list[float]:
-    clean = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
-    return [float(match) for match in re.findall(r"(?<![\d.])-?\d+(?:\.\d+)?(?!\.\d|\d)", clean)]
-
-
-def _has_number(text: str, value: float) -> bool:
-    return value in _numbers(text)
-
-
-def _has_percent(text: str, value: float) -> bool:
-    matches = re.finditer(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent\b)", text)
-    return any(float(match[1]) == value for match in matches)
 
 
 def _has_interval(text: str, uncertainty: DemographicInterval | None) -> bool:
@@ -205,31 +189,7 @@ async def verify_pages(
     read: ReadEvidence,
 ) -> list[tuple[Candidate, CitedPage]]:
     """Use the provider's extracts first, requesting at most twelve cited public pages per run."""
-    hits: dict[int, CitedPage] = {}
-    needs_page: dict[int, list[tuple[str, CitedPage]]] = {}
-    for index, (candidate, pages) in enumerate(items):
-        for page in pages:
-            url = resolved.get(page.url)
-            if not url:
-                continue
-            # Provider excerpts must attest to the full record before they can replace a page read.
-            if verified(candidate, page.excerpts):
-                hits[index] = page
-                break
-            needs_page.setdefault(index, []).append((url, page))
-
-    # Do not read pages on the network when the provider already returned sufficient source text.
-    pending = [(index, pages) for index, pages in needs_page.items() if index not in hits]
-    urls = list(dict.fromkeys(url for _, pages in pending for url, _ in pages))[:12]
-    cache = dict(zip(urls, await asyncio.gather(*(read(url) for url in urls)), strict=True))
-    # Keep the first attesting citation only, so competing pages cannot jointly verify a value.
-    for index, pages in pending:
-        candidate = items[index][0]
-        for url, page in pages:
-            if verified(candidate, [cache.get(url, "")]):
-                hits[index] = page
-                break
-    return [(items[index][0], page) for index, page in sorted(hits.items())]
+    return await quoted.verify_pages(items, resolved, read, verified)
 
 
 def _group_key(group: DemographicGroup) -> tuple[str, int | None, int | None]:
