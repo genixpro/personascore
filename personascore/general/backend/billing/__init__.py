@@ -1,1 +1,1 @@
-"""Prepaid sandbox pricing, reservations and payment fulfillment."""
+"""Prepaid pricing, reservations and payment fulfillment."""

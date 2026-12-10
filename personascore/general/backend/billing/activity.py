@@ -20,7 +20,7 @@ from personascore.ontology.backend.ids import ProjectId
 from personascore.ontology.backend.scope import OrgScope, ProjectScope
 
 ActivityKind = Literal["grant", "purchase", "job"]
-"""Starter scores, a bought pack, or one job's use of scores."""
+"""Granted scores, a bought pack, or one job's use of scores."""
 
 _ADDED: dict[str, ActivityKind] = {"grant": "grant", "purchase": "purchase", "reserve": "job"}
 
@@ -29,12 +29,13 @@ class Activity(BaseModel):
     """One line of the score history: scores added to the workspace, or one job and what it cost."""
 
     sequence: int = Field(description="Ledger position of the row's first entry; pass it as `before` for older rows.")
-    kind: ActivityKind = Field(description="Starter scores, a pack purchase, or a job.")
+    kind: ActivityKind = Field(description="Granted scores, a pack purchase, or a job.")
     created_at: datetime = Field(description="When the scores were added or the job reserved them.")
     scores: int = Field(
         description="Net change to the balance: added scores, a finished job's cost, or a running job's hold."
     )
     settled: bool = Field(description="False while a job still holds its reservation; true for everything else.")
+    starter: bool = Field(default=False, description="Whether this grant is the workspace's starter scores.")
     returned: int = Field(default=0, ge=0, description="Scores a finished job returned because less was delivered.")
     free: bool = Field(default=False, description="Whether the job used the workspace's free research.")
     job_id: str | None = Field(default=None, description="The job, for job rows.")
@@ -65,6 +66,7 @@ async def activity(store: Store, scope: OrgScope, limit: int = 100, *, before: i
                     created_at=entry.created_at,
                     scores=entry.delta,
                     settled=True,
+                    starter=entry.kind == "grant" and entry.key == "starter",
                 )
             )
             continue

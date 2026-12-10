@@ -3,7 +3,7 @@
 # Never add a file or raise a number by hand. On a rebase conflict, keep the smaller number.
 
 [comment-density]
-"personascore/general/backend/billing/routes.py" = 2
+"personascore/general/backend/billing/routes.py" = 1
 "personascore/general/backend/billing/usage.py" = 1
 "personascore/general/backend/store/persona_colors.py" = 1
 "personascore/general/backend/store/store.py" = 1

@@ -1,4 +1,4 @@
-/** Workspace sandbox balance, prepaid pack checkout, and the ledger that explains the balance. */
+/** Workspace balance, prepaid pack checkout, and score history. */
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -60,7 +60,7 @@ export function BillingScreen() {
   const heading = (
     <ScreenHeader
       title={cart ? "Choose a score pack" : "Workspace billing"}
-      explain="Stripe sandbox · Test purchases only"
+      explain={wallet?.checkout_mode === "test" ? "Stripe sandbox · Test purchases only" : undefined}
       // Billing is reached from a checkout on Scoring, or from the workspace's projects; the trail leads back there.
       trail={[
         returnTo
@@ -76,40 +76,45 @@ export function BillingScreen() {
         <Loading layout="detail" label="Loading billing" />
       </Page>
     );
-  const packs = (
-    <Section
-      title={cart ? "Available packs" : "Buy scores"}
-      note={wallet.owner ? undefined : "Ask a workspace owner to buy scores."}
-    >
-      <Grid min="xs" gap="sm">
-        {wallet.packs.map((pack) => (
-          <Panel key={pack.id}>
-            <Stack gap="sm" align="start">
-              <Heading level={3}>{pack.scores.toLocaleString()} scores</Heading>
-              <Stack gap="2xs">
-                <Text size="xl" weight="semibold">
-                  {dollars.format(pack.cents / 100)}
-                </Text>
-                <Text size="sm" tone="muted">
-                  USD · {pack.cents / pack.scores}¢ per score
-                </Text>
+  const packs =
+    wallet.checkout_mode === "disabled" ? (
+      <Section title={cart ? "Available packs" : "Buy scores"}>
+        <Text tone="muted">Score purchases are unavailable.</Text>
+      </Section>
+    ) : (
+      <Section
+        title={cart ? "Available packs" : "Buy scores"}
+        note={wallet.owner ? undefined : "Ask a workspace owner to buy scores."}
+      >
+        <Grid min="xs" gap="sm">
+          {wallet.packs.map((pack) => (
+            <Panel key={pack.id}>
+              <Stack gap="sm" align="start">
+                <Heading level={3}>{pack.scores.toLocaleString()} scores</Heading>
+                <Stack gap="2xs">
+                  <Text size="xl" weight="semibold">
+                    {dollars.format(pack.cents / 100)}
+                  </Text>
+                  <Text size="sm" tone="muted">
+                    USD · {pack.cents / pack.scores}¢ per score
+                  </Text>
+                </Stack>
+                {wallet.owner && (
+                  <Button
+                    aria-label={`Buy pack of ${pack.scores.toLocaleString()} scores`}
+                    isDisabled={buy.isPending}
+                    onPress={() => buy.mutate(pack.id)}
+                  >
+                    Buy pack
+                  </Button>
+                )}
               </Stack>
-              {wallet.owner && (
-                <Button
-                  aria-label={`Buy pack of ${pack.scores.toLocaleString()} scores`}
-                  isDisabled={buy.isPending}
-                  onPress={() => buy.mutate(pack.id)}
-                >
-                  Buy pack
-                </Button>
-              )}
-            </Stack>
-          </Panel>
-        ))}
-      </Grid>
-      {buy.isError && <Text role="alert">{errorMessage(buy.error)}</Text>}
-    </Section>
-  );
+            </Panel>
+          ))}
+        </Grid>
+        {buy.isError && <Text role="alert">{errorMessage(buy.error)}</Text>}
+      </Section>
+    );
   return (
     <Page>
       <RefreshNotice query={query} />

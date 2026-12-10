@@ -45,14 +45,26 @@ class Settings(BaseSettings):
     )
     agentmail_api_key: str = Field(default="", repr=False, description="AgentMail credential for team invitations.")
     agentmail_inbox_id: str = Field(default="", description="Persona Score invitation sender inbox.")
-    stripe_secret_key: str = Field(default="", repr=False, description="Sandbox Stripe API key.")
-    stripe_webhook_secret: str = Field(default="", repr=False, description="Signing secret for this sandbox endpoint.")
+    stripe_mode: Literal["test", "live"] = Field(default="test", description="Stripe environment for score purchases.")
+    stripe_secret_key: str = Field(default="", repr=False, description="Stripe API key for the selected mode.")
+    stripe_webhook_secret: str = Field(default="", repr=False, description="Signing secret for this Stripe endpoint.")
     mcp_origin: str | None = Field(default=None, description="Canonical public origin serving MCP and owner consent.")
     mcp_proxy_host: str | None = Field(default=None, description="Exact backend Host used by the trusted hosting proxy.")
     pscore_web_port: int = Field(default=5470, description="Local web port for MCP client discovery.")
     billing_origin: str = Field(default="http://localhost:5470", description="Trusted app origin for Checkout returns.")
     premium_model: str | None = Field(default=None, description="Premium model override; defaults to analysis model.")
     premium_effort: ModelEffort = Field(default="high", description="Premium reasoning effort.")
+
+    @property
+    def checkout_mode(self) -> Literal["disabled", "test", "live"]:
+        """Enable payments only when both credentials and the configured return origin match the mode."""
+        if not self.stripe_secret_key.startswith((f"sk_{self.stripe_mode}_", f"rk_{self.stripe_mode}_")):
+            return "disabled"
+        if not self.stripe_webhook_secret.startswith("whsec_"):
+            return "disabled"
+        if self.stripe_mode == "live" and not self.billing_origin.startswith("https://"):
+            return "disabled"
+        return self.stripe_mode
 
     @property
     def agent_origin(self) -> str:

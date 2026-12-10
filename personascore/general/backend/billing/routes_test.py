@@ -30,7 +30,8 @@ async def test_without_stripe_keys_the_wallet_and_quotes_work_and_buying_is_refu
     """A local checkout has no Stripe keys: pricing and the starter grant must not depend on them."""
     await store.scorecards.insert(SCOPE, scorecard("card_quote"))
     async with api_client(store, monkeypatch) as client:
-        assert (await client.get(f"/api/orgs/{ORG_ID}/billing")).json()["balance"] == 8
+        wallet = (await client.get(f"/api/orgs/{ORG_ID}/billing")).json()
+        assert (wallet["balance"], wallet["checkout_mode"]) == (8, "disabled")
         quoted = await client.post(
             f"/api/projects/{PROJECT_ID}/billing/quote", json={"action": "score", "scorecard_ids": ["card_quote"]}
         )
@@ -38,7 +39,7 @@ async def test_without_stripe_keys_the_wallet_and_quotes_work_and_buying_is_refu
         checkout = await client.post(f"/api/orgs/{ORG_ID}/billing/checkout", json={"pack": "small"})
         assert (checkout.status_code, checkout.json()["detail"]) == (
             503,
-            "Configure Stripe sandbox credentials to buy test scores.",
+            "Score purchases are unavailable.",
         )
         assert (await client.post("/api/billing/stripe/webhook", content=b"{}")).status_code == 503
 
@@ -67,7 +68,8 @@ async def test_the_history_shows_a_settled_job_once_with_its_project_name(store,
     ]
 
 
-async def test_only_matching_paid_signed_session_credits_the_workspace(store, project, monkeypatch):
+@pytest.mark.parametrize("live", [False, True])
+async def test_only_matching_paid_signed_session_credits_the_workspace(store, project, monkeypatch, live):
     """A return, invalid signature, unpaid session and mismatched amount cannot fund a wallet."""
     import hashlib
     import hmac
@@ -77,12 +79,19 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
 
     from personascore.general.backend.billing import routes
 
-    settings = Settings(stripe_secret_key="sk_test_local", stripe_webhook_secret="whsec_fixture")
+    mode = "live" if live else "test"
+    settings = Settings(
+        stripe_mode=mode,
+        stripe_secret_key=f"sk_{mode}_local",
+        stripe_webhook_secret="whsec_fixture",
+        billing_origin="https://app.example",
+    )
+    session_id = f"cs_{mode}_fixture"
     created = {}
 
     async def create_async(*, params, options):
         created.update(params)
-        return SimpleNamespace(livemode=False, url="https://checkout.stripe.test/local", id="cs_test_fixture")
+        return SimpleNamespace(livemode=live, url="https://checkout.stripe.test/local", id=session_id)
 
     sessions = SimpleNamespace(create_async=create_async)
     monkeypatch.setattr(
@@ -95,22 +104,27 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
         selection = {"pack": "small", "request_id": "ff929ed5-ddc6-4094-925e-03cffeb10c6d"}
         checkout = await client.post(root + "/checkout", json=selection)
         assert checkout.status_code == 200
-        assert created["line_items"][0]["price_data"]["unit_amount"] == 500
+        price = created["line_items"][0]["price_data"]
+        assert price["unit_amount"] == 500
+        assert ("sandbox" in price["product_data"]["name"]) is not live
+        if live:
+            assert created["adaptive_pricing"] == {"enabled": False}
         intent = created["client_reference_id"]
         assert (await client.post(root + "/checkout", json=selection)).status_code == 200
         assert created["client_reference_id"] == intent
-        assert (await client.get(root, params={"purchase": intent})).json()["confirmed"] is False
+        wallet = (await client.get(root, params={"purchase": intent})).json()
+        assert (wallet["confirmed"], wallet["checkout_mode"]) == (False, mode)
 
-        async def deliver(*, paid=True, cents=500, signed=True):
+        async def deliver(*, paid=True, cents=500, signed=True, event_live=live, session_live=live, unrelated=False):
             session = {
-                "id": "cs_test_fixture",
+                "id": session_id,
                 "object": "checkout.session",
                 "mode": "payment",
-                "livemode": False,
+                "livemode": session_live,
                 "amount_total": cents,
                 "currency": "usd",
-                "client_reference_id": intent,
-                "metadata": created["metadata"],
+                "client_reference_id": None if unrelated else intent,
+                "metadata": {} if unrelated else created["metadata"],
                 "payment_status": "paid" if paid else "unpaid",
             }
             body = json.dumps(
@@ -118,7 +132,7 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
                     "id": "evt_demo",
                     "object": "event",
                     "type": "checkout.session.completed",
-                    "livemode": False,
+                    "livemode": event_live,
                     "data": {"object": session},
                 }
             )
@@ -131,6 +145,10 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
             )
 
         assert (await deliver(signed=False)).status_code == 400
+        assert (await deliver(event_live=not live)).status_code == 400
+        if live:
+            assert (await deliver(unrelated=True)).status_code == 204
+        assert (await deliver(session_live=not live)).status_code == 409
         assert (await deliver(paid=False)).status_code == 204
         assert (await deliver(cents=1)).status_code == 409
         assert (await client.get(root)).json()["balance"] == 8
@@ -138,6 +156,25 @@ async def test_only_matching_paid_signed_session_credits_the_workspace(store, pr
             assert (await deliver()).status_code == 204
         result = (await client.get(root, params={"purchase": intent})).json()
         assert result["confirmed"] and result["balance"] == 108
+
+
+@pytest.mark.parametrize(
+    ("mode", "key", "origin"),
+    [
+        ("test", "sk_live_fixture", "https://app.example"),
+        ("live", "sk_test_fixture", "https://app.example"),
+        ("live", "sk_live_fixture", "http://app.example"),
+    ],
+)
+async def test_mismatched_mode_or_insecure_live_origin_disables_checkout(store, org, monkeypatch, mode, key, origin):
+    settings = Settings(
+        stripe_mode=mode, stripe_secret_key=key, stripe_webhook_secret="whsec_fixture", billing_origin=origin
+    )
+    async with api_client(store, monkeypatch, settings=settings) as client:
+        root = f"/api/orgs/{ORG_ID}/billing"
+        assert (await client.get(root)).json()["checkout_mode"] == "disabled"
+        assert (await client.post(root + "/checkout", json={"pack": "small"})).status_code == 503
+        assert (await client.post("/api/billing/stripe/webhook", content=b"{}")).status_code == 503
 
 
 async def test_workspace_member_can_read_the_wallet_but_cannot_buy_scores(store, project, monkeypatch):

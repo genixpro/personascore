@@ -1,4 +1,4 @@
-"""Versioned sandbox fixtures in whole scores and US cents. Bump VERSION when changing the price book."""
+"""Versioned prices in whole scores and US cents. Bump VERSION when changing the price book."""
 
 from pydantic import BaseModel, Field
 
@@ -10,11 +10,11 @@ RESEARCH = 100
 
 
 class Pack(BaseModel):
-    """One test price denominated in USD cents."""
+    """One pack price denominated in USD cents."""
 
     id: str = Field(description="Catalog key.")
     scores: int = Field(description="Number of scores in the pack.")
-    cents: int = Field(description="Total sandbox price in USD cents.")
+    cents: int = Field(description="Total price in USD cents.")
 
 
 PACKS = [

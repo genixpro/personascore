@@ -15,6 +15,7 @@ const wallet = {
   history: [],
   confirmed: false,
   free_research: false,
+  checkout_mode: "test",
 };
 const destination = "/p/proj_1/scorecards/card_1?tab=score&tier=premium";
 const cart = "/o/org_1/billing?" + new URLSearchParams({ cart: "scores", return: destination }).toString();
@@ -40,6 +41,29 @@ it("explains who can purchase when a member reaches the cart", async () => {
   fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, owner: false }) });
   await renderScreens(workspaceScreens, cart);
   expect(await screen.findByText("Ask a workspace owner to buy scores.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Buy pack/ })).toBeNull();
+});
+
+it("labels test purchases and presents live packs without a test label", async () => {
+  fakeApi({ "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, checkout_mode: "live" }) });
+  await renderScreens(workspaceScreens, cart);
+  expect(await screen.findByRole("button", { name: "Buy pack of 50 scores" })).toBeTruthy();
+  expect(screen.queryByText(/Test purchases only/)).toBeNull();
+});
+
+it("shows a complimentary grant and the workspace balance when Checkout is disabled", async () => {
+  const history = [
+    { sequence: 2, kind: "grant", created_at: "2026-03-02T09:00:00Z", scores: 40, settled: true, starter: false },
+    { sequence: 1, kind: "grant", created_at: "2026-03-01T09:00:00Z", scores: 8, settled: true, starter: true },
+  ];
+  fakeApi({
+    "GET /api/orgs/org_1/billing?purchase=": () => json({ ...wallet, checkout_mode: "disabled", balance: 48, history }),
+  });
+  await renderScreens(workspaceScreens, "/o/org_1/billing");
+  expect((await screen.findByText("Scores granted")).closest("tr")?.textContent).toContain("+40");
+  expect(screen.getByText("Starter scores")).toBeTruthy();
+  expect(screen.getByText("48")).toBeTruthy();
+  expect(screen.getByText("Score purchases are unavailable.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Buy pack/ })).toBeNull();
 });
 

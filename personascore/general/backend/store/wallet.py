@@ -35,6 +35,7 @@ class Entry(BaseModel):
     free_available: bool = Field(description="Whether the first research entitlement is available.")
     created_at: datetime = Field(default_factory=now, description="UTC time of the movement.")
     charged: int = Field(default=0, description="Final usage on settlement.")
+    grant_reason: str | None = Field(default=None, description="Internal operator note for a complimentary grant.")
 
 
 class Quote(ProjectDocument):
@@ -124,6 +125,7 @@ class WalletRepository:
         project_id: str | None = None,
         free_change: int = 0,
         charged: int = 0,
+        grant_reason: str | None = None,
     ) -> Entry:
         """Atomically validate funds and append. Recompute from the new head when another writer wins."""
         while True:
@@ -150,6 +152,7 @@ class WalletRepository:
                 balance=balance,
                 free_available=bool(free),
                 charged=charged,
+                grant_reason=grant_reason,
             )
             try:
                 await self._entries.insert_one({**entry.model_dump(), "_id": f"{scope.org_id}:{entry.sequence}"})

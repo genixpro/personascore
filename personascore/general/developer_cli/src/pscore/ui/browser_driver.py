@@ -224,12 +224,21 @@ API = {
     },
     "/api/agent-consent/demo": {"name": "Example agent", "callback": "https://example.com/callback"},
     "/api/orgs/org_demo/billing": {
-        "balance": 8,
+        "balance": 41,
         "free_research": True,
         "owner": True,
         "confirmed": False,
+        "checkout_mode": "live",
         # One of each kind of row, so the audit and screenshots see the history, not only its empty state.
         "history": [
+            {
+                "sequence": 5,
+                "kind": "grant",
+                "created_at": "2026-03-08T09:00:00Z",
+                "scores": 40,
+                "settled": True,
+                "starter": False,
+            },
             {
                 "sequence": 4,
                 "kind": "job",
@@ -272,9 +281,20 @@ API = {
                 "project_id": "proj_demo",
                 "project_name": "Acme Analytics",
             },
-            {"sequence": 1, "kind": "grant", "created_at": "2026-03-01T09:00:00Z", "scores": 8, "settled": True},
+            {
+                "sequence": 1,
+                "kind": "grant",
+                "created_at": "2026-03-01T09:00:00Z",
+                "scores": 8,
+                "settled": True,
+                "starter": True,
+            },
         ],
-        "packs": [{"id": "small", "scores": 100, "cents": 1000}],
+        "packs": [
+            {"id": "small", "scores": 100, "cents": 500},
+            {"id": "medium", "scores": 500, "cents": 2500},
+            {"id": "bulk", "scores": 2000, "cents": 10000},
+        ],
     },
     "/api/persona-directory": {"reviewer": True, "entries": [LISTING]},
     "/api/persona-directory/listing_demo": LISTING,

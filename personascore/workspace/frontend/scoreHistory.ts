@@ -12,7 +12,7 @@ const UNNAMED = { score: "Page score", research: "Persona research", optimize: "
 
 /** What happened: "Scored https://acme.example", "Researched Procurement manager", "Starter scores". */
 export function activityTitle(row: Activity): string {
-  if (row.kind === "grant") return "Starter scores";
+  if (row.kind === "grant") return row.starter === false ? "Scores granted" : "Starter scores";
   if (row.kind === "purchase") return "Score pack bought";
   if (!row.action) return "Job";
   // An improvement run has no subject to show, and a deleted persona has no name: say what kind of job it was.

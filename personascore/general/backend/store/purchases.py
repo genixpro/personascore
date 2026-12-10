@@ -10,11 +10,12 @@ from personascore.ontology.backend.stored import StoredModel
 
 
 class Purchase(StoredModel):
-    """Terms of a sandbox pack purchase, independent of future catalog edits."""
+    """Terms of a pack purchase, independent of future catalog edits."""
 
     org_id: OrgId = Field(description="Workspace buying this pack.")
     scores: int = Field(gt=0, description="Scores purchased.")
     cents: int = Field(gt=0, description="USD cents payable.")
+    live: bool = Field(default=False, description="Whether the purchase originated in live Stripe Checkout.")
     session: str | None = Field(default=None, description="Stripe Checkout session allowed to fulfill the intent.")
 
 

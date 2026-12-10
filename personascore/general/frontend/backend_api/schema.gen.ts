@@ -7,7 +7,7 @@
 export interface Activity {
   /** Ledger position of the row's first entry; pass it as `before` for older rows. */
   sequence: number;
-  /** Starter scores, a pack purchase, or a job. */
+  /** Granted scores, a pack purchase, or a job. */
   kind: "grant" | "purchase" | "job";
   /** When the scores were added or the job reserved them. */
   created_at: string;
@@ -15,6 +15,8 @@ export interface Activity {
   scores: number;
   /** False while a job still holds its reservation; true for everything else. */
   settled: boolean;
+  /** Whether this grant is the workspace's starter scores. */
+  starter?: boolean;
   /** Scores a finished job returned because less was delivered. */
   returned?: number;
   /** Whether the job used the workspace's free research. */
@@ -1093,13 +1095,13 @@ export interface OrgOut {
 
 export type Origin = "editorial" | "community";
 
-/** One test price denominated in USD cents. */
+/** One pack price denominated in USD cents. */
 export interface Pack {
   /** Catalog key. */
   id: string;
   /** Number of scores in the pack. */
   scores: number;
-  /** Total sandbox price in USD cents. */
+  /** Total price in USD cents. */
   cents: number;
 }
 
@@ -1718,8 +1720,10 @@ export interface WalletOut {
   free_research: boolean;
   /** Whether the current user can purchase scores. */
   owner: boolean;
-  /** Available sandbox packs. */
+  /** Available score packs. */
   packs: Pack[];
+  /** Stripe Checkout availability and mode. */
+  checkout_mode: "disabled" | "test" | "live";
   /** Newest first: one row per job, and each grant or purchase. */
   history: Activity[];
   /** Whether the requested checkout return has been credited. */

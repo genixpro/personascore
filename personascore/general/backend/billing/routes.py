@@ -1,4 +1,4 @@
-"""Workspace credit packs, project quotes, and Stripe's signed sandbox fulfillment endpoint."""
+"""Workspace credit packs, project quotes, and Stripe's signed fulfillment endpoint."""
 
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -33,7 +33,8 @@ class WalletOut(BaseModel):
     balance: int = Field(description="Currently available scores.")
     free_research: bool = Field(description="Whether one free research run remains.")
     owner: bool = Field(description="Whether the current user can purchase scores.")
-    packs: list[Pack] = Field(description="Available sandbox packs.")
+    packs: list[Pack] = Field(description="Available score packs.")
+    checkout_mode: Literal["disabled", "test", "live"] = Field(description="Stripe Checkout availability and mode.")
     history: list[Activity] = Field(description="Newest first: one row per job, and each grant or purchase.")
     confirmed: bool = Field(description="Whether the requested checkout return has been credited.")
 
@@ -42,6 +43,7 @@ class WalletOut(BaseModel):
 async def wallet(
     access: OrgAccess = Depends(load_org),
     store: Store = Depends(get_store),
+    settings: Settings = Depends(get_settings),
     purchase: str | None = None,
     before: int | None = None,
 ) -> WalletOut:
@@ -54,6 +56,7 @@ async def wallet(
         free_research=latest.free_available,
         owner=access.membership.role == "owner",
         packs=PACKS,
+        checkout_mode=settings.checkout_mode,
         history=history,
         confirmed=bool(payment and payment.kind == "purchase"),
     )
@@ -152,14 +155,20 @@ async def checkout(
     pack = next((p for p in PACKS if p.id == body.pack), None)
     if not pack:
         raise HTTPException(422, "Unknown score pack.")
-    if not settings.stripe_secret_key.startswith(("sk_test_", "rk_test_")) or not settings.stripe_webhook_secret:
-        raise HTTPException(503, "Configure Stripe sandbox credentials to buy test scores.")
-    attempt = uuid5(NAMESPACE_URL, f"personascore/{access.org.id}/{pack.id}/{body.request_id}").hex
+    mode = settings.checkout_mode
+    if mode == "disabled":
+        raise HTTPException(503, "Score purchases are unavailable.")
+    live = mode == "live"
+    # Preserve the sandbox key for existing retries. An old client request must create a separate live intent.
+    namespace = "personascore/live" if live else "personascore"
+    attempt = uuid5(NAMESPACE_URL, f"{namespace}/{access.org.id}/{pack.id}/{body.request_id}").hex
     purchase = await store.purchases.create(
-        access.scope, Purchase(id=f"buy_{attempt}", org_id=access.org.id, cents=pack.cents, scores=pack.scores)
+        access.scope,
+        Purchase(id=f"buy_{attempt}", org_id=access.org.id, cents=pack.cents, scores=pack.scores, live=live),
     )
     root = f"{settings.billing_origin.rstrip('/')}/o/{access.org.id}/billing"
     client = stripe.StripeClient(settings.stripe_secret_key)
+    scores_label = "scores" if live else "sandbox scores"
     params: SessionCreateParams = {
         "mode": "payment",
         "allowed_payment_method_types": ["card"],
@@ -173,17 +182,21 @@ async def checkout(
                 "price_data": {
                     "currency": "usd",
                     "unit_amount": purchase.cents,
-                    "product_data": {"name": f"{purchase.scores} Persona Score sandbox scores"},
+                    "product_data": {"name": f"{purchase.scores} Persona Score {scores_label}"},
                 },
             }
         ],
     }
+    if live:
+        # Keep the advertised USD total even if Adaptive Pricing is enabled on the Stripe account.
+        params["adaptive_pricing"] = {"enabled": False}
+        params["metadata"] = {"org_id": access.org.id, "integration": "personascore"}
     try:
         session = await client.v1.checkout.sessions.create_async(params=params, options={"idempotency_key": purchase.id})
     except stripe.StripeError as exc:
         raise HTTPException(502, "Stripe checkout is unavailable. Try the purchase again.") from exc
-    if session.livemode or not session.url:
-        raise HTTPException(502, "Stripe did not return a sandbox checkout.")
+    if session.livemode != live or not session.url:
+        raise HTTPException(502, "Stripe did not return a checkout in the configured mode.")
     await store.purchases.bind(access.scope, purchase.id, session.id)
     return CheckoutOut(url=session.url)
 
@@ -199,7 +212,7 @@ class PaidSession(BaseModel):
 
     id: str = Field(description="Stripe session id.")
     mode: str = Field(description="Must be a one-time payment.")
-    livemode: bool = Field(description="Must be false for sandbox.")
+    livemode: bool = Field(description="Whether the session belongs to the live Stripe account.")
     payment_status: str = Field(description="Only paid sessions may add scores.")
     currency: str = Field(description="Purchased currency.")
     amount_total: int = Field(description="Paid amount in cents.")
@@ -212,17 +225,23 @@ async def webhook(
     request: Request, settings: Settings = Depends(get_settings), store: Store = Depends(get_store)
 ) -> Response:
     """Fulfill a paid session exactly once even when Stripe redelivers the event."""
-    if not settings.stripe_webhook_secret:
-        raise HTTPException(503, "Stripe sandbox webhook is unconfigured.")
+    mode = settings.checkout_mode
+    if mode == "disabled":
+        raise HTTPException(503, "Stripe Checkout is unconfigured.")
+    live = mode == "live"
     try:
         event = stripe.Webhook.construct_event(
             await request.body(), request.headers.get("stripe-signature", ""), settings.stripe_webhook_secret
         )
-        if event.livemode:
-            raise HTTPException(400, "Expected a sandbox event.")
+        if event.livemode != live:
+            raise HTTPException(400, "Stripe event mode does not match the configured mode.")
         if event.type != "checkout.session.completed":
             return Response(status_code=204)
-        session = PaidSession.model_validate(event.data.object.to_dict())
+        data = event.data.object.to_dict()
+        metadata = data.get("metadata") or {}
+        if live and metadata.get("integration") != "personascore":
+            return Response(status_code=204)
+        session = PaidSession.model_validate(data)
     except (ValueError, ValidationError, stripe.SignatureVerificationError) as e:
         raise HTTPException(400, "Invalid Stripe event.") from e
     if session.payment_status != "paid":
@@ -233,7 +252,8 @@ async def webhook(
         not purchase
         or purchase.session != session.id
         or session.currency != "usd"
-        or session.livemode
+        or purchase.live != live
+        or session.livemode != live
         or session.mode != "payment"
         or session.amount_total != purchase.cents
     ):
