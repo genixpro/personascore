@@ -48,7 +48,11 @@ Exercise an initial read, empty result, failure and retry, and data refresh. Use
 
 On phones, the shell keeps each newly focused control in the main content below the sticky menu bar, so people can see where they are when tabbing in either direction. Check this on Billing by scrolling past a score pack and using Shift+Tab to return to its Buy pack button.
 
+When people follow a link to another screen, focus moves to the main content on desktop and after the phone menu closes. A screen that sets its own focus keeps it. Filter, tab and anchor changes within a screen keep their own focus behavior.
+
 On API keys, move focus to the Save your new key heading when a workspace owner creates or replaces a key. The heading announces the result, and the next Tab reaches the one-time key field, followed by Copy key. The instructions below the heading explain when to save it.
+
+In the development UI kit gallery, the component index sits above the previews on narrow screens. Phone examples use 375 pixels when space permits. Dialogs and their nested controls use the theme of the example that opened them and still overlay the window.
 
 ## Building a screen
 

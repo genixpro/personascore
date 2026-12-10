@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { UNSAFE_PortalProvider } from "react-aria";
 import type { Key } from "react-aria-components";
 import { PRODUCT_NAME } from "@/general/frontend/product";
 import { Segmented, ToggleButton } from "@/general/frontend/ui/controls/ToggleButton";
@@ -48,9 +49,14 @@ export function Gallery() {
   }, []);
   // The themes each example is drawn in, side by side when both are shown.
   const shown: ("light" | "dark")[] = themes === "both" ? ["light", "dark"] : [themes];
+  const [lightOverlays, setLightOverlays] = useState<HTMLDivElement | null>(null);
+  const [darkOverlays, setDarkOverlays] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className="gallery">
+    <div className="gallery" data-ps-theme="light">
+      <a className="skip-link" href="#main">
+        Skip to examples
+      </a>
       <nav className="gallery-index" aria-label="Components">
         <Stack gap="md">
           <Heading level={1} size="lg">
@@ -108,11 +114,13 @@ export function Gallery() {
                         <div
                           key={theme}
                           className="gallery-frame"
-                          data-ps-theme={theme === "dark" ? "dark" : undefined}
+                          data-ps-theme={theme}
                           data-width={width}
                           data-example={`${set.component} / ${ex.name} / ${theme}`}
                         >
-                          {ex.render()}
+                          <UNSAFE_PortalProvider getContainer={() => (theme === "dark" ? darkOverlays : lightOverlays)}>
+                            {ex.render()}
+                          </UNSAFE_PortalProvider>
                         </div>
                       ))}
                     </div>
@@ -123,6 +131,9 @@ export function Gallery() {
           ))}
         </Stack>
       </main>
+      {/* Outside the preview containers, fixed overlays cover the window and inherit their example's tokens. */}
+      <div className="gallery-overlays" data-ps-theme="light" ref={setLightOverlays} />
+      <div className="gallery-overlays" data-ps-theme="dark" ref={setDarkOverlays} />
     </div>
   );
 }

@@ -1196,9 +1196,13 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
     if width <= 900:
         # Reopening the drawer on the projects list starts with its workspace group closed.
         sidebar.get_by_role("button", name="Workspace", exact=True).click()
-    sidebar.get_by_role("link", name="Second workspace", exact=True).click()
+    sidebar.get_by_role("link", name="Second workspace", exact=True).press("Enter")
     page.wait_for_url("**/o/org_other")
     page.get_by_text(other_project["name"], exact=True).wait_for()
+    try:
+        page.wait_for_function("document.activeElement === document.getElementById('main')", timeout=1000)
+    except PlaywrightError:
+        issues.append("keyboard navigation did not move focus to the destination's main content")
     if page.get_by_label("Project name").is_visible():
         issues.append("a new project draft followed the user to another workspace")
 

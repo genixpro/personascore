@@ -7,7 +7,7 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
 import { anchor } from "./examples";
@@ -77,5 +77,17 @@ describe("the UI kit gallery", () => {
     for (const set of exampleSets()) {
       expect(within(index).getByRole("link", { name: set.component }).getAttribute("href")).toBe(`#${anchor(set)}`);
     }
+  });
+
+  it.each(["light", "dark"])("opens a confirmation in the %s example's theme", async (theme) => {
+    const { user } = renderGallery();
+    const frame = document.querySelector<HTMLElement>(`[data-example="ConfirmDialog / Delete / ${theme}"]`)!;
+    const trigger = within(frame).getByRole("button", { name: "Delete project" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Acme launch?" });
+    expect(dialog.closest<HTMLElement>("[data-ps-theme]")?.dataset.psTheme).toBe(theme);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });

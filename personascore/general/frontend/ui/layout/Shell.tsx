@@ -36,6 +36,18 @@ export function Shell({ nav }: { nav?: ReactNode }) {
     setNavPath(location.pathname);
     setNavOpen(false);
   }
+  const mainRef = useRef<HTMLElement>(null);
+  const lastPath = useRef(location.pathname);
+  useEffect(() => {
+    if (lastPath.current === location.pathname) return;
+    lastPath.current = location.pathname;
+    // The drawer closes on this render. Leave time for it to release focus, and keep any focus the new screen set.
+    const frame = requestAnimationFrame(() => {
+      const main = mainRef.current;
+      if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.pathname]);
   // Widening the window past the breakpoint shows the sidebar in place, so the drawer goes.
   useEffect(() => {
     const query = window.matchMedia(NARROW);
@@ -95,7 +107,7 @@ export function Shell({ nav }: { nav?: ReactNode }) {
 
       <aside className="app-side">{sideNav()}</aside>
 
-      <main id="main" tabIndex={-1} className="app-main">
+      <main id="main" tabIndex={-1} className="app-main" ref={mainRef}>
         <Outlet />
       </main>
     </>

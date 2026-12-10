@@ -4,7 +4,7 @@ tokens.json (personascore/general/frontend/styles/) lists every token once, grou
 optional dark-theme value and a note. A value is a literal or `{name}`, a reference to another token,
 which becomes `var(--ps-name)` in CSS. From it this module writes:
 
-- tokens.css: the `:root` custom properties, then the `[data-ps-theme="dark"]` overrides, on screen only.
+- tokens.css: the default and scoped light custom properties, then the dark overrides, on screen only.
 - tokens.gen.ts: the token names as a TypeScript type, and `token(name)` for inline styles.
 
 It also measures the WCAG contrast of every pair listed under `contrast`, in both themes. Output is
@@ -134,7 +134,7 @@ def render_css(tokens: Tokens) -> str:
     # A bare string, not url(): Vite resolves a package specifier in `@import "pkg/file.css"` from node_modules
     # and bundles the stylesheet with the font files it names.
     lines += [f'@import "{url}";' for url in tokens.imports]
-    lines += ["", ":root {"]
+    lines += ["", ':root, [data-ps-theme="light"] {']
     section = None
     for t in tokens.tokens:
         if t.section != section:

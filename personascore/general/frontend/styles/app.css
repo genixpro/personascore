@@ -14,7 +14,7 @@
 }
 
 /* Embedded SVGs follow the selected app theme even when the browser prefers dark. */
-:root:not([data-ps-theme="dark"]) { color-scheme: light; }
+:root:not([data-ps-theme="dark"]), [data-ps-theme="light"] { color-scheme: light; }
 
 /* Widths include padding and border, so a padded control at width: 100% (fields.css) fills its cell
    without overflowing it. */
