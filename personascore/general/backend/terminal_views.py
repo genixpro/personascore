@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from personascore.general.backend.terminal_context import Directory, ProjectId, read_project, read_record, run_foreground
+from personascore.general.backend.terminal_installation import open_project
 from personascore.general.backend.terminal_io import OutPath, Output, OutputOption, Overwrite, write_result
-from personascore.general.backend.terminal_workspace import Workspace
 
 if TYPE_CHECKING:
     import typer
@@ -22,14 +22,14 @@ def register_views[M: ProjectDocument](
 
     def listing(
         *,
-        workspace: Directory,
+        workspace: Directory = None,
         project: ProjectId,
         output: OutputOption = Output.text,
         out: OutPath = None,
         overwrite: Overwrite = False,
     ) -> None:
         async def fetch() -> list[M]:
-            ws = Workspace.open(workspace)
+            ws = await open_project(workspace, project)
             scope = (await read_project(ws, project)).scope
             return await ws.records(collection, model).list(scope)
 
@@ -39,14 +39,14 @@ def register_views[M: ProjectDocument](
     def show(
         identifier: str,
         *,
-        workspace: Directory,
+        workspace: Directory = None,
         project: ProjectId,
         output: OutputOption = Output.text,
         out: OutPath = None,
         overwrite: Overwrite = False,
     ) -> None:
         async def fetch() -> M:
-            ws = Workspace.open(workspace)
+            ws = await open_project(workspace, project)
             scope = (await read_project(ws, project)).scope
             return await read_record(ws, scope, collection, model, identifier)
 

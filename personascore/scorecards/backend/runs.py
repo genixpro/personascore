@@ -80,18 +80,22 @@ async def start_run(
     tier: Tier = "standard",
     quote_id: str | None = None,
     scorecard_ids: list[str],
+    capture: Capture | None = None,
 ) -> tuple[ScoreRun, Job]:
     """Validate and pin the selected revisions, reserve the quote, then enqueue one capture job."""
     scope = project.scope
-    page = url or project.product.url
+    page = capture.url if capture is not None else url or project.product.url
     if not page:
         raise RunRefusedError("Give the address of the page to score.")
-    try:
-        # The same guard the capture applies, run here so a mistyped or private address is refused at once rather
-        # than a minute later inside the job.
-        check_url(page)
-    except UrlRefusedError as e:
-        raise RunRefusedError(str(e)) from e
+    # Local CLI evidence is already captured. Only a new browser fetch needs URL validation here.
+    if capture is not None:
+        if capture.scope != scope or capture.outcome != CaptureOutcome.ok:
+            raise RunRefusedError("Choose a completed capture from this project.")
+    else:
+        try:
+            check_url(page)
+        except UrlRefusedError as e:
+            raise RunRefusedError(str(e)) from e
     try:
         cards = await select_scorecards(store, scope, scorecard_ids)
     except ScoreSelectionError as e:
@@ -131,6 +135,8 @@ async def start_run(
         project_id=scope.project_id,
         job_id=job_id,
         url=page,
+        capture_id=capture.id if capture else None,
+        viewport=Viewport(capture.viewport) if capture else Viewport.desktop,
         tier=tier,
         model=quote.model,
         effort=quote.effort,
@@ -194,6 +200,10 @@ async def _execute(bench: Workbench, scope: ProjectScope, run: ScoreRun, progres
     if not run.capture_id:
         await progress.start("Capturing the page")
     capture = await store.captures.get(scope, run.capture_id) if run.capture_id else None
+    # Replaying a job must grade its original PDF, including when the CLI supplied the evidence.
+    if run.capture_id and capture is None:
+        await progress.fail("The capture pinned to this run was removed.")
+        return
     if capture is None:
         capture = await take_capture(store, files, scope, bench.capturer, url=run.url, viewport=Viewport(run.viewport))
         await store.score_runs.update(scope, run.id, RunPatch(capture_id=capture.id))

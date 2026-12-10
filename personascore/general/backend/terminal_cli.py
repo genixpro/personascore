@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -12,7 +13,10 @@ from pydantic import BaseModel
 from personascore.general.backend import terminal_authoring, terminal_improvement, terminal_optimization
 from personascore.general.backend.config import get_settings
 from personascore.general.backend.llm.runtime import LlmRun
+from personascore.general.backend.store import get_files
+from personascore.general.backend.store.captures import Capture
 from personascore.general.backend.store.committees import Committee, CommitteeMember
+from personascore.general.backend.store.local_records import atomic_write
 from personascore.general.backend.store.personas import Persona
 from personascore.general.backend.store.projects import Product, Project
 from personascore.general.backend.store.research import PersonaResearch
@@ -28,6 +32,7 @@ from personascore.general.backend.terminal_context import (
     run_foreground,
     scope_fields,
 )
+from personascore.general.backend.terminal_installation import Installation, InstalledProject, card_origin, open_project
 from personascore.general.backend.terminal_io import (
     OutPath,
     Output,
@@ -39,15 +44,20 @@ from personascore.general.backend.terminal_io import (
 )
 from personascore.general.backend.terminal_views import register_views
 from personascore.general.backend.terminal_workspace import Workspace
-from personascore.ontology.backend.enums import CardOrigin, CardTemplate, Viewport
+from personascore.ontology.backend.enums import CaptureOutcome, CardTemplate, Viewport
 from personascore.ontology.backend.ids import new_id
 from personascore.ontology.backend.scope import OrgScope
+from personascore.personas.backend import committees, personas
 from personascore.personas.backend.committees import committee_patch
-from personascore.personas.backend.research import research_persona
+from personascore.personas.backend.research import research_persona, start_research
 from personascore.personas.backend.schemas import CommitteeCreate, CommitteeEdit, PersonaCreate
-from personascore.personas.backend.suggestions import suggest_personas
+from personascore.personas.backend.suggestions import start_suggestions, suggest_personas
+from personascore.scorecards.backend.routes import get_run, list_runs
+from personascore.scorecards.backend.runs import start_run
+from personascore.scorecards.backend.schemas import ScorecardRunDetailOut, ScorecardRunOut
 from personascore.scorecards.backend.templates import template_criteria
-from personascore.scorecards.backend.terminal import MAX_PDF_BYTES, DocumentGrade, SavedGrade, grade_document
+from personascore.scorecards.backend.terminal import MAX_PDF_BYTES, DocumentGrade, SavedGrade, grade_document, pdf_pages
+from personascore.sites.backend.capture import capture_folder
 
 if TYPE_CHECKING:
     from personascore.ontology.backend.scope import ProjectScope
@@ -72,7 +82,6 @@ app.add_typer(terminal_improvement.app, name="improve")
 register_views(persona_app, "personas", Persona)
 register_views(persona_app, "research", PersonaResearch, list_name="research-list", show_name="research-show")
 register_views(committee_app, "committees", Committee)
-register_views(score_app, "runs", SavedGrade, show_name=None)
 
 
 def _new_persona(scope: ProjectScope, seed: PersonaCreate) -> Persona:
@@ -95,7 +104,7 @@ def initialize(directory: Annotated[Path, typer.Argument()] = Path.cwd()) -> Non
 def create_project(
     name: str,
     *,
-    workspace: Directory,
+    workspace: Directory = None,
     brief: Path | None = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
@@ -104,11 +113,14 @@ def create_project(
     """Create a project, optionally using a portable product brief."""
     check_output(out, overwrite)
 
-    async def create() -> ProjectFile:
+    async def create() -> Project | ProjectFile:
+        data = read_model(brief, Product) if brief is not None else Product()
+        if workspace is None:
+            return await (await Installation.open()).create(name, data)
+        # Portable project records carry their project ID as both scope and identity.
         ws = Workspace.open(workspace)
         project_id = new_id("proj")
         scope = ws.scope(project_id)
-        data = read_model(brief, Product) if brief is not None else Product()
         record = ProjectFile(id=project_id, org_id=scope.org_id, project_id=scope.project_id, name=name, product=data)
         return await ws.records("projects", ProjectFile).insert(scope, record)
 
@@ -117,10 +129,12 @@ def create_project(
 
 
 @project_app.command("list")
-def list_projects(*, workspace: Directory, output: OutputOption = Output.text) -> None:
+def list_projects(*, workspace: Directory = None, output: OutputOption = Output.text) -> None:
     """List the project records saved in a workspace."""
 
-    async def collect() -> list[ProjectFile]:
+    async def collect() -> list[ProjectFile] | list[Project]:
+        if workspace is None:
+            return await (await Installation.open()).projects()
         ws = Workspace.open(workspace)
         repo = ws.records("projects", ProjectFile)
         projects: list[ProjectFile] = []
@@ -137,8 +151,8 @@ def list_projects(*, workspace: Directory, output: OutputOption = Output.text) -
 
 @project_app.command("show")
 def show_project(
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -146,7 +160,7 @@ def show_project(
     """Read a project and its current product brief."""
 
     async def show() -> Project:
-        return await read_project(Workspace.open(workspace), project)
+        return await read_project(await open_project(workspace, project), project)
 
     write_result(run_foreground(show()), output, out, overwrite)
 
@@ -155,8 +169,8 @@ def show_project(
 def add_persona(
     persona: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -165,9 +179,11 @@ def add_persona(
     check_output(out, overwrite)
 
     async def add() -> Persona:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         seed = read_model(persona, PersonaCreate)
+        if isinstance(ws, InstalledProject):
+            return await personas.add_persona(ws.store, get_settings(), scope, ws.user.uid, seed)
         return await ws.records("personas", Persona).insert(scope, _new_persona(scope, seed))
 
     result = run_foreground(add())
@@ -190,21 +206,28 @@ def suggest(
     async def generate() -> list[BaseModel]:
         listed: list[str] = []
         ws = None
-        if workspace is not None and project is not None and brief is None:
-            ws = Workspace.open(workspace)
+        if project is not None and brief is None:
+            ws = await open_project(workspace, project)
             product_project = await read_project(ws, project)
             # Filter suggestions against the saved roster only when a project has one.
             listed = [p.name for p in await ws.records("personas", Persona).list(product_project.scope)]
         elif brief is not None and workspace is None and project is None:
             product_project = portable_project(brief)
         else:
-            raise ValueError("Supply --brief or use --workspace and --project together.")
+            raise ValueError("Supply --brief or select a saved --project.")
         typer.echo("Generating persona suggestions…", err=True)
-        llm = foreground_llm(ws, product_project.scope)
-        try:
-            results = await suggest_personas(llm, get_settings(), product_project, listed)
-        finally:
-            await llm.aclose()
+        if isinstance(ws, InstalledProject):
+            job = await start_suggestions(ws.store, get_settings(), product_project, ws.user.uid)
+            await ws.wait(job)
+            # Return only the proposal this invocation requested, even if another job completes concurrently.
+            saved = await ws.store.persona_suggestions.latest(product_project.scope)
+            results = saved.candidates if saved and saved.job_id == job.id else []
+        else:
+            llm = foreground_llm(ws, product_project.scope)
+            try:
+                results = await suggest_personas(llm, get_settings(), product_project, listed)
+            finally:
+                await llm.aclose()
         # Emit definitions a developer can pass directly to persona add or persona research.
         if not results:
             raise ValueError("No new personas were suggested.")
@@ -229,7 +252,9 @@ def research(
     check_output(out, overwrite)
 
     async def find() -> PersonaResearch:
-        ws = Workspace.open(workspace) if workspace is not None else None
+        ws = await open_project(workspace, project) if project is not None else None
+        if workspace is not None and project is None:
+            raise ValueError("Pass --project when selecting a workspace.")
         # A saved persona is always looked up inside the selected project.
         if ws is not None and project is not None and persona_id is not None and persona is None and brief is None:
             target = await read_project(ws, project)
@@ -238,7 +263,15 @@ def research(
             target = portable_project(brief)
             role = _new_persona(target.scope, read_model(persona, PersonaCreate))
         else:
-            raise ValueError("Pass --brief and --persona, or --workspace, --project and --persona-id.")
+            raise ValueError("Pass --brief and --persona, or --project and --persona-id.")
+        # A shared project uses its ordinary quota, billing reservation and worker.
+        if isinstance(ws, InstalledProject):
+            job = await start_research(ws.store, get_settings(), role, ws.user.uid)
+            await ws.wait(job)
+            result = await ws.store.research.latest_for(target.scope, role.id)
+            if result is None or result.job_id != job.id:
+                raise ValueError("The research job finished without a saved report.")
+            return result
         # With both inputs resolved, hand off to the same research pipeline used by jobs.
         typer.echo("Researching the persona and checking sources…", err=True)
         llm = foreground_llm(ws, target.scope)
@@ -256,7 +289,7 @@ def research(
     write_result(run_foreground(find()), output, out, overwrite)
 
 
-async def _validate_seats(ws: Workspace, scope: ProjectScope, members: list[CommitteeMember]) -> None:
+async def _validate_seats(ws: Workspace | InstalledProject, scope: ProjectScope, members: list[CommitteeMember]) -> None:
     # A local committee can only refer to saved local personas.
     for member in members:
         if member.persona_id is None:
@@ -269,15 +302,21 @@ def edit_committee(
     committee_id: str,
     definition: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
 ) -> None:
     """Apply a portable partial edit to a saved committee."""
 
     async def edit() -> Committee:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
+        if isinstance(ws, InstalledProject):
+            edited = await committees.edit_committee(ws.store, scope, committee_id, read_model(definition, CommitteeEdit))
+            if edited is None:
+                raise ValueError("That committee was not found.")
+            return edited
+        # A portable folder has no directory registry and can only resolve its own project members.
         current = await read_record(ws, scope, "committees", Committee, committee_id)
 
         async def check_members(members: list[CommitteeMember]) -> None:
@@ -296,8 +335,8 @@ def edit_committee(
 def add_committee(
     committee: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -306,9 +345,12 @@ def add_committee(
     check_output(out, overwrite)
 
     async def add() -> Committee:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         definition = read_model(committee, CommitteeCreate)
+        if isinstance(ws, InstalledProject):
+            return await committees.add_committee(ws.store, scope, ws.user.uid, definition)
+        # Validate every referenced persona before creating a portable committee.
         await _validate_seats(ws, scope, definition.members)
         record = Committee.model_validate(
             {
@@ -338,18 +380,12 @@ def template(
     write_result(card, output, out, overwrite)
 
 
-def _origin(card: CardContent) -> CardOrigin:
-    if card.calibration is not None:
-        return CardOrigin.described
-    return CardOrigin.template if card.template else CardOrigin.blank
-
-
 @scorecard_app.command("add")
 def add_card(
     scorecard: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -358,16 +394,19 @@ def add_card(
     check_output(out, overwrite)
 
     async def add() -> Scorecard:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         card = read_model(scorecard, CardContent)
+        if isinstance(ws, InstalledProject):
+            return await ws.publish_card(card)
+        # Historical portable libraries use opaque revision IDs from the local workspace.
         record = Scorecard.model_validate(
             {
                 **card.model_dump(),
                 **scope_fields(scope),
                 "id": new_id("card"),
                 "lineage": new_id("scl"),
-                "origin": _origin(card),
+                "origin": card_origin(card),
             }
         )
         return await ws.scorecards.insert(scope, record)
@@ -410,6 +449,74 @@ def _summary(result: DocumentGrade, *, run_id: str | None = None) -> str:
     return "\n".join(lines)
 
 
+async def _score_installed(
+    ws: InstalledProject,
+    cards: list[CardContent],
+    evidence: bytes,
+    source: str,
+    viewport: Viewport,
+    *,
+    subject: str | None,
+    local: bool,
+) -> ScorecardRunDetailOut:
+    """Pin the evidence before starting the ordinary scoring job and wallet lifecycle."""
+    pages = pdf_pages(evidence)
+    scope = ws.project.scope
+    capture_id = new_id("cap")
+    key = capture_folder(scope, capture_id) + f"{viewport}.pdf"
+    await get_files().put_bytes(key, evidence, "application/pdf")
+    # A saved local subject must be safe to link and must never expose the operator's filesystem path.
+    label = subject or source
+    page = f"https://local.invalid/{sha256(label.encode()).hexdigest()}" if local or subject else source
+    capture = Capture(
+        id=capture_id,
+        org_id=scope.org_id,
+        project_id=scope.project_id,
+        url=page,
+        viewport=viewport,
+        outcome=CaptureOutcome.ok,
+        pdf_path=key,
+        digest=sha256(evidence).hexdigest(),
+        frames=pages,
+    )
+    await ws.store.captures.insert(scope, capture)
+    await ws.store.events.append(scope.project_id, ["sites"])
+    pinned = [card if isinstance(card, Scorecard) else await ws.publish_card(card, reuse_import=True) for card in cards]
+    run, job = await start_run(
+        ws.store,
+        get_settings(),
+        ws.project,
+        ws.user.uid,
+        None,
+        scorecard_ids=[c.id for c in pinned],
+        capture=capture,
+    )
+    typer.echo(f"Grading evidence for {run.id}…", err=True)
+    await ws.wait(job)
+    return await get_run(run.id, ws.project, ws.store)
+
+
+@score_app.command("list")
+def list_scores(
+    *,
+    project: ProjectId,
+    workspace: Directory = None,
+    output: OutputOption = Output.text,
+    out: OutPath = None,
+    overwrite: Overwrite = False,
+) -> None:
+    """List scoring history from the selected installation or portable directory."""
+
+    async def fetch() -> list[ScorecardRunOut] | list[SavedGrade]:
+        ws = await open_project(workspace, project)
+        if isinstance(ws, InstalledProject):
+            return await list_runs(ws.project, ws.store, None)
+        scope = (await read_project(ws, project)).scope
+        return await ws.records("runs", SavedGrade).list(scope)
+
+    write_result(run_foreground(fetch()), output, out, overwrite)
+
+
 @score_app.command("run")
 def score_run(
     *,
@@ -429,16 +536,16 @@ def score_run(
     """Score one source with one or more local or saved scorecards."""
     check_output(out, overwrite)
 
-    async def score() -> DocumentGrade | SavedGrade:
-        ws = Workspace.open(workspace) if workspace is not None else None
-        if (ws is None) != (project is None):
-            raise ValueError("Pass --workspace and --project together.")
+    async def score() -> DocumentGrade | SavedGrade | ScorecardRunDetailOut:
+        ws = await open_project(workspace, project) if project is not None else None
+        if workspace is not None and project is None:
+            raise ValueError("Pass --project when selecting a workspace.")
         scope = (await read_project(ws, project)).scope if ws is not None and project is not None else None
         # Files and saved revisions can be mixed in a single scoring run.
         cards = [read_model(path, CardContent) for path in scorecard or []]
         for card_id in card or []:
             if ws is None or scope is None:
-                raise ValueError("Saved cards require --workspace and --project.")
+                raise ValueError("Saved cards require --project.")
             revision = await ws.scorecards.get(scope, card_id)
             if revision is None:
                 raise ValueError(f"Scorecard {card_id} was not found.")
@@ -447,6 +554,8 @@ def score_run(
             raise ValueError("Select at least one --scorecard file or saved --card.")
         # Resolve the full selection before reading evidence or calling the provider.
         evidence, source = await _evidence(url, pdf, html, viewport)
+        if isinstance(ws, InstalledProject):
+            return await _score_installed(ws, cards, evidence, source, viewport, subject=subject, local=url is None)
         typer.echo("Grading evidence…", err=True)
         llm = foreground_llm(ws, scope) if ws is not None and scope is not None else LlmRun()
         try:
@@ -475,7 +584,11 @@ def score_run(
         )
         return await ws.records("runs", SavedGrade).insert(scope, saved)
 
+    # Installation mode reports the job, its captured evidence, and each saved evaluation.
     saved = run_foreground(score())
+    if isinstance(saved, ScorecardRunDetailOut):
+        write_result(saved, output, out, overwrite)
+        return
     report = saved.report if isinstance(saved, SavedGrade) else saved
     run_id = saved.id if isinstance(saved, SavedGrade) else None
     write_result(saved, output, out, overwrite, summary=_summary(report, run_id=run_id))
@@ -487,24 +600,42 @@ def score_run(
 def show_run(
     run: str,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
+    evidence_out: Annotated[Path | None, typer.Option(help="Export the captured PDF.")] = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
 ) -> None:
-    """Read a completed terminal run from the workspace."""
+    """Read a scoring run and optionally export its evidence."""
+    check_output(evidence_out, overwrite)
+    check_output(out, overwrite)
+    if out and evidence_out and out.resolve() == evidence_out.resolve():
+        raise typer.BadParameter("Use different destinations for the report and evidence.")
 
-    async def show() -> SavedGrade:
-        ws = Workspace.open(workspace)
+    async def show() -> SavedGrade | ScorecardRunDetailOut:
+        ws = await open_project(workspace, project)
+        if isinstance(ws, InstalledProject):
+            detail = await get_run(run, ws.project, ws.store)
+            # Resolve the artifact through this scoped run; the CLI never takes a storage key as input.
+            if evidence_out:
+                capture = await ws.store.captures.get(ws.project.scope, detail.capture.id) if detail.capture else None
+                if capture is None or capture.pdf_path is None:
+                    raise ValueError("This run has no PDF evidence.")
+                atomic_write(evidence_out, await get_files().get_bytes(capture.pdf_path), overwrite=overwrite)
+            return detail
         scope = (await read_project(ws, project)).scope
         saved = await ws.records("runs", SavedGrade).get(scope, run)
         if saved is None:
             raise ValueError(f"Run {run} was not found.")
+        # Portable records can be edited by hand. Verify the location and hash before reading a file out.
+        if evidence_out:
+            atomic_write(evidence_out, ws.read_evidence(saved.evidence, saved.report.digest), overwrite=overwrite)
         return saved
 
     result = run_foreground(show())
-    write_result(result, output, out, overwrite, summary=_summary(result.report, run_id=result.id))
+    summary = _summary(result.report, run_id=result.id) if isinstance(result, SavedGrade) else None
+    write_result(result, output, out, overwrite, summary=summary)
 
 
 if __name__ == "__main__":

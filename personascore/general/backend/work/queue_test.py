@@ -194,3 +194,22 @@ def test_the_queue_is_chosen_once_from_the_work_backend_setting(monkeypatch, bac
     chosen = work.get_queue()
     assert isinstance(chosen, kind), f"work_backend={backend!r} must give {kind.__name__}, got {type(chosen).__name__}"
     assert work.get_queue() is chosen, "the queue must be chosen once per process"
+
+
+async def test_terminal_command_waits_for_running_worker_cleanup(monkeypatch):
+    """A CLI invocation can wait for settlement and lease release after the job records its final state."""
+    local = work.LocalQueue()
+    finished, release = asyncio.Event(), asyncio.Event()
+
+    async def handler():
+        finished.set()
+        await release.wait()
+
+    monkeypatch.setitem(queue_module._TASKS, "test.queue.cleanup", handler)
+    await local.put(work.Task("test.queue.cleanup", dedupe="current"))
+    await finished.wait()
+    waiting = asyncio.create_task(local.finish_active())
+    await asyncio.sleep(0)
+    assert not waiting.done()
+    release.set()
+    await waiting

@@ -140,8 +140,8 @@ class LocalQueue:
         # Dedupe names of tasks still sleeping until their time, with the asyncio task holding each; see `_run` and
         # `_release` for when a name leaves.
         self._waiting: dict[str, asyncio.Task[None]] = {}
-        # The event loop only keeps weak references to tasks, so running ones are held here.
-        self._running: set[asyncio.Task[None]] = set()
+        # Keep strong references until completion. The flag changes once the scheduled delay has elapsed.
+        self._dispatched: dict[asyncio.Task[None], bool] = {}
 
     async def put(self, task: Task) -> bool:
         """Run the task on this event loop when it is due; False if one with its dedupe name is still waiting."""
@@ -150,13 +150,19 @@ class LocalQueue:
             return False
         # Started at once and left to sleep until due, so `put` returns without waiting for the task to run.
         running = asyncio.create_task(self._run(task), name=f"work-{task.name}")
-        self._running.add(running)
-        running.add_done_callback(self._running.discard)
+        self._dispatched[running] = False
+        running.add_done_callback(self._dispatched.pop)
         if name is not None:
             self._waiting[name] = running
             # A callback, not a `finally` in `_run`: a task cancelled before its first step never enters `_run`.
             running.add_done_callback(lambda done: self._release(name, done))
         return True
+
+    async def finish_active(self) -> None:
+        """Let dispatched handlers finish their writes before a foreground caller closes its storage."""
+        running = [task for task, dispatched in self._dispatched.items() if dispatched]
+        if running:
+            await asyncio.gather(*running)
 
     def _release(self, name: str, holder: asyncio.Task[None]) -> None:
         """Give `name` back if `holder` still holds it: the task started, or ended (cancelled, say) before it did.
@@ -176,8 +182,10 @@ class LocalQueue:
             # a follow-up under the same key. Settle's keys name a time window or a run, so repeats stay rare. A task
             # that ends before this point (cancelled while it waits) gives the name back in `put`'s done callback.
             current = asyncio.current_task()
-            if task.dedupe_name is not None and current is not None:
-                self._release(task.dedupe_name, current)
+            if current is not None:
+                self._dispatched[current] = True
+                if task.dedupe_name is not None:
+                    self._release(task.dedupe_name, current)
             await dispatch(task.name, task.payload)
         # Nobody awaits this task, so an exception would otherwise vanish as "Task exception was never retrieved".
         # There is no retry here; the sweep re-queues projects that are still owed a pass.

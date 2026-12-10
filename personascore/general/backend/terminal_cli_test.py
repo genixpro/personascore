@@ -179,7 +179,9 @@ def test_scoring_then_reading_the_saved_run_preserves_revision_and_evidence(
     card_id = json.loads(added.stdout)["id"]
     result = _invoke("score", "run", "--pdf", str(file), "--card", card_id, *saved_project, "--output", "json")
     saved = json.loads(result.stdout)
-    read = _invoke("score", "show", saved["id"], *saved_project, "--output", "json")
+    copy = tmp_path / "exported.pdf"
+    read = _invoke("score", "show", saved["id"], *saved_project, "--output", "json", "--evidence-out", str(copy))
+    assert copy.read_bytes() == file.read_bytes()
     assert json.loads(read.stdout) == saved
     assert saved["report"]["cards"][0]["revision"] == card_id
     assert (tmp_path / ".personascore" / saved["evidence"]).read_bytes() == file.read_bytes()
@@ -450,3 +452,275 @@ def test_projects_can_be_discovered_from_a_workspace_directory(tmp_path: Path, s
     workspace = saved_project[1]
     listed = _invoke("project", "list", "--workspace", workspace, "--output", "json")
     assert [item["id"] for item in json.loads(listed.stdout)] == [saved_project[-1]]
+
+
+def test_installation_project_shares_identity_and_records_with_web(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A local caller can create a web project without a running HTTP server or portable workspace."""
+    from personascore.general.backend.config import get_settings
+
+    monkeypatch.setenv("DATA_BACKEND", "filesystem")
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path / "records"))
+    monkeypatch.setenv("AUTH_DEV_USER", "operator@example.org")
+    get_settings.cache_clear()
+    try:
+        project = json.loads(_invoke("project", "create", "Shared", "--output", "json").stdout)
+        assert project["created_by"] == "dev:operator@example.org"
+        listed = json.loads(_invoke("project", "list", "--output", "json").stdout)
+        assert [item["id"] for item in listed] == [project["id"]]
+        brief = tmp_path / "brief.json"
+        brief.write_text('{"brief":"Updated from CLI"}')
+        _invoke("project", "set-brief", str(brief), "--project", project["id"])
+        shown = json.loads(_invoke("project", "show", "--project", project["id"], "--output", "json").stdout)
+        assert shown["product"]["brief"] == "Updated from CLI"
+        selected = ["--project", project["id"], "--output", "json"]
+        seed = tmp_path / "persona.yaml"
+        seed.write_text("name: Buyer")
+        persona = json.loads(_invoke("persona", "add", str(seed), *selected).stdout)
+        assert persona["created_by"] == project["created_by"]
+        assert json.loads(_invoke("persona", "show", persona["id"], *selected).stdout) == persona
+        committee = tmp_path / "committee.json"
+        committee.write_text(json.dumps({"name": "Buyers", "members": [{"persona_id": persona["id"], "weight": 1}]}))
+        group = json.loads(_invoke("committee", "add", str(committee), *selected).stdout)
+        committee.write_text('{"name":"Team"}')
+        edited = json.loads(_invoke("committee", "edit", group["id"], str(committee), *selected).stdout)
+        assert edited["name"] == "Team" and edited["members"] == group["members"]
+        fmt = tmp_path / "format.json"
+        _invoke("content-format", "template", "hero", "--out", str(fmt))
+        saved = json.loads(_invoke("content-format", "save", str(fmt), *selected).stdout)
+        assert json.loads(_invoke("content-format", "list", *selected).stdout)[0]["id"] == saved["id"]
+        monkeypatch.setenv("AUTH_DEV_USER", "other@example.org")
+        get_settings.cache_clear()
+        denied = runner.invoke(app, ["project", "show", "--project", project["id"]])
+        assert denied.exit_code == 1
+        assert "not found" in denied.output.lower()
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.mongo
+def test_installation_grades_are_visible_with_their_evidence(installation_environment, tmp_path, monkeypatch):
+    """CLI job submission publishes the same score, PDF and paid job that web clients read."""
+    from personascore.general.backend.config import get_settings
+    from personascore.general.backend.store import get_files
+    from personascore.general.backend.work import LocalQueue
+    from personascore.general.backend.work.queue import set_queue
+    from personascore.scorecards.backend import runs
+
+    for name, value in {
+        **installation_environment,
+        "FILES_ROOT": str(tmp_path / "files"),
+        "AUTH_DEV_USER": "operator@example.org",
+    }.items():
+        monkeypatch.setenv(name, value)
+    get_settings.cache_clear()
+    get_files.cache_clear()
+    set_queue(LocalQueue())
+    try:
+        from personascore.general.backend import terminal_cli
+
+        pdf = _fake_grader(tmp_path, monkeypatch)
+        monkeypatch.setattr(runs, "LlmRun", terminal_cli.LlmRun)
+        project = json.loads(_invoke("project", "create", "Shop", "--output", "json").stdout)
+        selected = ["--project", project["id"], "--output", "json"]
+        path = tmp_path / "card.yaml"
+        _invoke("scorecard", "template", "--out", str(path))
+        card = json.loads(_invoke("scorecard", "add", str(path), *selected).stdout)
+        run = json.loads(_invoke("score", "run", "--pdf", str(pdf), "--card", card["id"], *selected).stdout)
+        assert run["job"]["state"] == "done"
+        assert run["cards"][0]["score"] == 80
+        evidence = tmp_path / "retrieved.pdf"
+        detail = json.loads(_invoke("score", "show", run["id"], "--evidence-out", str(evidence), *selected).stdout)
+        assert detail == run
+        assert evidence.read_bytes() == pdf.read_bytes()
+        from fastapi.testclient import TestClient
+
+        from personascore.general.backend.api.app import create_app
+
+        with TestClient(create_app()) as client:
+            root = f"/api/projects/{project['id']}"
+            assert client.get(f"{root}/score-runs/{run['id']}").json() == detail
+            assert client.get(f"{root}/captures/{detail['capture']['id']}/pdf").content == evidence.read_bytes()
+    finally:
+        get_settings.cache_clear()
+        get_files.cache_clear()
+        set_queue(None)
+
+
+def test_installed_persona_suggestions_are_saved_for_the_web(tmp_path, monkeypatch):
+    """The installation CLI obeys the web brief requirement and leaves the proposal in the project."""
+    import asyncio
+
+    from personascore.general.backend import terminal_cli
+    from personascore.general.backend.config import get_settings
+    from personascore.general.backend.store import Store
+    from personascore.general.backend.store.suggestions import SuggestedPersona
+    from personascore.general.backend.work import LocalQueue
+    from personascore.general.backend.work.queue import set_queue
+    from personascore.ontology.backend.enums import BuyingRole
+    from personascore.ontology.backend.scope import ProjectScope
+    from personascore.personas.backend import suggestions
+
+    monkeypatch.setenv("DATA_BACKEND", "filesystem")
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTH_DEV_USER", "operator@example.org")
+    get_settings.cache_clear()
+    set_queue(LocalQueue())
+
+    async def suggest(*_args):
+        return [SuggestedPersona(id="cand_1", name="Buyer", buying_role=BuyingRole.user, weight=2, reason="Chooses it.")]
+
+    monkeypatch.setattr(terminal_cli, "suggest_personas", suggest)
+    monkeypatch.setattr(suggestions, "suggest_personas", suggest)
+    try:
+        project = json.loads(_invoke("project", "create", "Project", "--output", "json").stdout)
+        args = ["persona", "suggest", "--project", project["id"], "--output", "json"]
+        assert runner.invoke(app, args).exit_code == 1
+        brief = tmp_path / "brief.json"
+        brief.write_text('{"brief":"For busy buyers"}')
+        _invoke("project", "set-brief", str(brief), "--project", project["id"])
+        assert json.loads(_invoke(*args).stdout)[0]["name"] == "Buyer"
+
+        async def saved():
+            return await Store().persona_suggestions.latest(ProjectScope(project["org_id"], project["id"]))
+
+        proposal = asyncio.run(saved())
+        assert proposal is not None and proposal.candidates[0].name == "Buyer"
+    finally:
+        set_queue(None)
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def installation_project(tmp_path, monkeypatch):
+    """A fresh installation with a shared project and a worker running on the CLI's event loop."""
+    from personascore.general.backend.config import get_settings
+    from personascore.general.backend.store import get_files
+    from personascore.general.backend.work import LocalQueue
+    from personascore.general.backend.work.queue import set_queue
+
+    monkeypatch.setenv("DATA_BACKEND", "filesystem")
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path / "records"))
+    monkeypatch.setenv("AUTH_DEV_USER", "buyer@example.org")
+    monkeypatch.setenv("FILES_ROOT", str(tmp_path / "files"))
+    get_files.cache_clear()
+    set_queue(LocalQueue())
+    get_settings.cache_clear()
+    try:
+        yield json.loads(_invoke("project", "create", "Shared", "--output", "json").stdout)
+    finally:
+        get_files.cache_clear()
+        get_settings.cache_clear()
+        set_queue(None)
+
+
+def test_installed_research_informs_a_committee_draft(installation_project, tmp_path, monkeypatch):
+    """Research, rubric drafting and publication bind to the same project records and worker jobs."""
+    from personascore.general.backend.store.research import PersonaResearch
+    from personascore.ontology.backend.enums import CardTemplate
+    from personascore.personas.backend import research
+    from personascore.scorecards.backend import drafts
+    from personascore.scorecards.backend.templates import template_calibration, template_criteria
+
+    options = ["--project", installation_project["id"], "--output", "json"]
+    seed = tmp_path / "role.yaml"
+    seed.write_text("name: Buyer")
+    role = json.loads(_invoke("persona", "add", str(seed), *options).stdout)
+
+    async def research_answer(_llm, settings, persona, project, *, job, **_kwargs):
+        return PersonaResearch(
+            id="res_answer",
+            org_id=project.org_id,
+            project_id=project.id,
+            persona_id=persona.id,
+            job_id=job.id,
+            model=settings.model_analysis,
+            claims=[],
+            created_by=job.created_by,
+            role_summary="Checks evidence before buying.",
+        )
+
+    monkeypatch.setattr(research, "research_persona", research_answer)
+    report = json.loads(_invoke("persona", "research", "--persona-id", role["id"], *options).stdout)
+    assert report["created_by"] == installation_project["created_by"] and report["job_id"]
+    assert json.loads(_invoke("persona", "research-show", report["id"], *options).stdout) == report
+
+    team_file = tmp_path / "team.json"
+    team_file.write_text(json.dumps({"name": "Buyers", "members": [{"persona_id": role["id"], "weight": 2}]}))
+    team = json.loads(_invoke("committee", "add", str(team_file), *options).stdout)
+
+    async def draft_answer(*_args, inputs, **_kwargs):
+        ((persona, saved_research, weight),) = inputs.sources
+        assert (persona.id, saved_research.id, weight) == (role["id"], report["id"], 2)
+        return template_criteria(CardTemplate.first_impression), template_calibration()
+
+    monkeypatch.setattr(drafts, "draft_rubric", draft_answer)
+    rubric = tmp_path / "rubric.json"
+    _invoke("scorecard", "draft", "Evidence", "Assess evidence", "--committee", team["id"], "--out", str(rubric), *options)
+    assert json.loads(rubric.read_text())["source"]["committee_id"] == team["id"]
+    original = json.loads(_invoke("scorecard", "add", str(rubric), *options).stdout)
+    updated = json.loads(_invoke("scorecard", "revise", original["id"], str(rubric), *options).stdout)
+    assert updated["version"] == 2 and updated["lineage"] == original["lineage"]
+    _invoke("scorecard", "archive", updated["id"], *options)
+    assert json.loads(_invoke("scorecard", "list", *options).stdout) == []
+    assert json.loads(_invoke("scorecard", "show", original["id"], *options).stdout) == original
+
+
+def test_installed_optimization_prices_then_persists_imported_rubric_and_ranking(
+    installation_project, tmp_path, monkeypatch
+):
+    """A funded optimization pins the supplied rubric and exposes the same final result on later reads."""
+    import asyncio
+
+    from personascore.general.backend import terminal_cli
+    from personascore.general.backend.store import Store
+    from personascore.ontology.backend.scope import OrgScope
+    from personascore.optimizer.backend import runs
+    from personascore.optimizer.backend.optimizer_testing import hero, scripted
+    from personascore.scorecards.backend import runs as scoring
+
+    options = ["--project", installation_project["id"], "--output", "json"]
+    card, fmt = tmp_path / "card.json", tmp_path / "format.json"
+    _invoke("scorecard", "template", "--out", str(card))
+    _invoke("content-format", "template", "hero", "--out", str(fmt))
+    card_id = json.loads(_invoke("scorecard", "add", str(card), *options).stdout)["id"]
+    format_id = json.loads(_invoke("content-format", "save", str(fmt), *options).stdout)["id"]
+    common = ["optimize", "run", "Pricing", "--format-id", format_id, "--size", "quick", *options]
+    for _ in range(2):
+        refused = runner.invoke(app, [*common, "--scorecard", str(card)])
+        assert refused.exit_code == 1 and "more scores" in refused.stderr
+    # The retry uses one stable, reusable revision in addition to the explicitly added scorecard.
+    stored = json.loads(_invoke("scorecard", "list", *options).stdout)
+    assert len(stored) == 2
+    (imported_id,) = [row["id"] for row in stored if row["id"] != card_id]
+
+    async def fund():
+        store = Store()
+        await store.wallet.post(OrgScope(installation_project["org_id"]), "fund", "grant", 100, grant_reason="test")
+
+    asyncio.run(fund())
+
+    def candidate(headline):
+        item = hero(headline)
+        item["content"]["button_label"] = "Try it"
+        return item
+
+    script = scripted(
+        [[candidate("Better result")], [candidate("Runner up")]],
+        {"Better result": 80, "Runner up": 55},
+        criteria=[criterion["id"] for criterion in json.loads(card.read_text())["criteria"]],
+    )
+    monkeypatch.setattr(runs, "LlmRun", lambda *_args, **_kwargs: script.llm)
+    detail = json.loads(_invoke(*common, "--scorecard", str(card)).stdout)
+    assert detail["checked"] and detail["best_score"] == 80 and detail["job"]["state"] == "done"
+    assert json.loads(_invoke("optimize", "show", detail["id"], *options).stdout) == detail
+    assert detail["scorecards"][0]["card_id"] == imported_id
+    pinned = json.loads(_invoke("scorecard", "show", imported_id, *options).stdout)
+    assert pinned["criteria"] == json.loads(card.read_text())["criteria"]
+
+    # A different serialization and command must still pin exactly the same project revision.
+    item = json.loads(card.read_text())
+    card.write_text(json.dumps(dict(reversed(list(item.items())))))
+    pdf = _fake_grader(tmp_path, monkeypatch)
+    monkeypatch.setattr(scoring, "LlmRun", terminal_cli.LlmRun)
+    scored = json.loads(_invoke("score", "run", "--scorecard", str(card), "--pdf", str(pdf), *options).stdout)
+    assert scored["scorecard_ids"] == [imported_id]

@@ -567,3 +567,33 @@ async def test_sweeper_requeues_each_waiting_run_only_once_per_minute(store, pro
     await runs.resume_grading_batches()
     await runs.resume_grading_batches()
     assert [task.payload["run_id"] for task in queue.named(TASK)] == [run_id, run_id]
+
+
+async def test_a_local_capture_is_pinned_before_worker_dispatch(store, project, files, queue):
+    """Starting from trusted local evidence queues the ordinary billed run with that project capture."""
+    await _two_cards(store)
+    saved = await take_capture(store, files, SCOPE, FakeCapturer(captured()), url="Pricing PDF", viewport=Viewport.phone)
+    run, job = await start_run(store, SETTINGS, project, USER_ID, None, capture=saved, scorecard_ids=["card_1"])
+    assert (run.capture_id, run.url, run.viewport) == (saved.id, saved.url, Viewport.phone)
+    assert job.active and queue.named(TASK)
+
+
+async def test_worker_fails_a_run_if_its_pinned_evidence_was_removed(store, project, files):
+    await _two_cards(store)
+    saved = await take_capture(store, files, SCOPE, FakeCapturer(captured()), url="Local PDF", viewport=Viewport.desktop)
+    run, _ = await start_run(store, SETTINGS, project, USER_ID, None, capture=saved, scorecard_ids=["card_1"])
+    assert await store.captures.delete(SCOPE, saved.id)
+    capturer = FakeCapturer()
+    await execute_run(Workbench(store, files, unreachable(), capturer, SETTINGS), SCOPE, run.id)
+    _, failed = await _job(store, run.id)
+    assert failed.state == JobState.failed
+    assert failed.error == "The capture pinned to this run was removed."
+    assert not capturer.asked
+
+
+async def test_cli_cannot_score_another_projects_pinned_capture(store, project, queue):
+    from personascore.general.backend.store.store_testing import capture
+
+    with pytest.raises(RunRefusedError, match="from this project"):
+        await start_run(store, SETTINGS, project, USER_ID, None, capture=capture(project_id="proj_else"), scorecard_ids=[])
+    assert not queue.named(TASK)

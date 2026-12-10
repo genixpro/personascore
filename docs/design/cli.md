@@ -47,7 +47,34 @@ using that preview.
 
 Workspaces keep versioned JSON records, evidence PDFs, and provider call metadata under
 `.personascore/`. The folder can live anywhere. Its owner decides what to include in version control.
-The terminal uses a foreground invocation and files, and the web app uses MongoDB and its job lifecycle.
+Passing `--workspace` explicitly selects this portable format, including for existing folders.
+
+### Working with the web installation
+
+Omit `--workspace` on persistent commands to read and write the web application's configured data
+directly. Set `ENV=local` and `AUTH_DEV_USER` to the same local developer identity used by the web
+app. New projects go in that user's personal organization. `project list` includes projects from all
+their memberships. A project ID supplied to later commands goes through the web membership check.
+The API server can be stopped while the command runs.
+
+```sh
+./pscore project create "Pricing page" --output json
+./pscore project list --output json
+./pscore project set-brief brief.yaml --project PROJECT_ID
+./pscore persona add buyer.yaml --project PROJECT_ID
+./pscore scorecard add card.yaml --project PROJECT_ID
+./pscore score run --pdf capture.pdf --card CARD_ID --project PROJECT_ID --output json
+./pscore score show RUN_ID --project PROJECT_ID --evidence-out graded.pdf --output json
+```
+
+A command with `--project` and no directory uses the configured filesystem, SQLite, PostgreSQL, or
+MongoDB records and the installation's artifact store. Research, grading, and optimization use the
+installation's job and credit lifecycle. The CLI waits for the job while the web app can display its
+progress. A portable scorecard supplied for persisted grading or optimization is saved as a project
+revision so the result can refer to its exact rubric. Repeating the command with identical rubric content in
+the same project reuses that revision, including after a credit refusal. An explicit `scorecard add`
+creates a new lineage each time. Omitting both `--project` and `--workspace` on
+a command with portable file inputs keeps the one-off, foreground behavior.
 
 ## Authoring and improvement
 
@@ -77,8 +104,7 @@ the same page.
 
 The terminal and web surfaces share the model processing for product reads, persona generation and
 research, rubric calibration, grading, and optimization. The repository layer shares scoped document,
-scorecard revision, and optimization state contracts. Continue moving legacy hosted access methods
-behind typed repository contracts as the web services are migrated.
+scorecard revision, and optimization state contracts. The installation mode uses the same scoped services as the web application.
 
 ## Concurrent development
 

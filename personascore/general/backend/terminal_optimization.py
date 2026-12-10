@@ -23,6 +23,7 @@ from personascore.general.backend.terminal_context import (
     run_foreground,
     scope_fields,
 )
+from personascore.general.backend.terminal_installation import InstalledProject, open_project
 from personascore.general.backend.terminal_io import (
     OutPath,
     Output,
@@ -33,13 +34,15 @@ from personascore.general.backend.terminal_io import (
     write_result,
 )
 from personascore.general.backend.terminal_views import register_views
-from personascore.general.backend.terminal_workspace import Workspace
 from personascore.ontology.backend.enums import CardOrigin, OptimizationSize
 from personascore.ontology.backend.ids import new_id
 from personascore.ontology.backend.stored import now
 from personascore.optimizer.backend.content import check_content
 from personascore.optimizer.backend.foreground import OptimizationReport, optimize_foreground
-from personascore.optimizer.backend.runs import OptimizationRequest
+from personascore.optimizer.backend.routes import get_optimization, replace_format
+from personascore.optimizer.backend.routes import save_format as save_installed_format
+from personascore.optimizer.backend.runs import OptimizationRequest, start_optimization
+from personascore.optimizer.backend.schemas import FormatOut, OptimizationDetailOut
 from personascore.optimizer.backend.templates import TEMPLATES, template
 
 format_app = typer.Typer(no_args_is_help=True, help="Create and validate content formats.")
@@ -94,14 +97,23 @@ def check_format(
 
 @format_app.command("save")
 def save_format(
-    file: Path, *, workspace: Directory, project: ProjectId, replace: str | None = None, output: OutputOption = Output.text
+    file: Path,
+    *,
+    workspace: Directory = None,
+    project: ProjectId,
+    replace: str | None = None,
+    output: OutputOption = Output.text,
 ) -> None:
     """Save a format definition, or explicitly replace a saved one."""
 
-    async def save() -> ContentFormat:
-        ws = Workspace.open(workspace)
+    async def save() -> ContentFormat | FormatOut:
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         content = read_model(file, FormatContent)
+        if isinstance(ws, InstalledProject):
+            if replace is None:
+                return await save_installed_format(content, ws.project, ws.user, ws.store)
+            return await replace_format(replace, content, ws.project, ws.store)
         repo = ws.records("formats", ContentFormat)
         # Creating a format picks a new identity. Editing uses a guarded replacement.
         if replace is None:
@@ -145,14 +157,17 @@ def run(
     """Write and rank candidates for a content format and one or more scorecards."""
     check_output(out, overwrite)
 
-    async def optimize() -> OptimizationReport:
-        ws = Workspace.open(workspace) if workspace is not None else None
+    async def optimize() -> OptimizationReport | OptimizationDetailOut:
+        ws = await open_project(workspace, project) if project is not None else None
+        if workspace is not None and project is None:
+            raise ValueError("Pass --project when selecting a workspace.")
+        # A stored optimization binds its inputs and billing to the selected project.
         if ws is not None and project is not None and brief is None:
             target = await read_project(ws, project)
         elif brief is not None and ws is None and project is None and not card:
             target = portable_project(brief)
         else:
-            raise ValueError("Pass --brief and a --scorecard file, or pass --workspace and --project.")
+            raise ValueError("Pass --brief and a --scorecard file, or select a saved --project.")
         scope = target.scope
         # Pin every rubric as a revision for scoring and include it in the final report.
         selected = [
@@ -167,6 +182,8 @@ def run(
             )
             for path in scorecard or []
         ]
+        if isinstance(ws, InstalledProject):
+            selected = [await ws.publish_card(item.content(), reuse_import=True) for item in selected]
         if ws is not None:
             selected.extend([await read_record(ws, scope, "scorecards", Scorecard, key) for key in card or []])
         if definition is not None and format_id is None:
@@ -185,6 +202,10 @@ def run(
             size=size,
             starting=read_model(starting, ContentFile).root if starting is not None else None,
         )
+        if isinstance(ws, InstalledProject):
+            opt, job = await start_optimization(ws.store, get_settings(), target, ws.user.uid, request)
+            await ws.wait(job)
+            return await get_optimization(opt.id, target, ws.store)
         # Model calls execute in the foreground and use the operator's provider account.
         llm = foreground_llm(ws, scope)
         try:
@@ -196,24 +217,27 @@ def run(
         return result
 
     result = run_foreground(optimize())
-    write_result(result, output, out, overwrite, summary=f"{result.id}  {result.plan.best_score}/100")
+    best = result.plan.best_score if isinstance(result, OptimizationReport) else result.best_score
+    write_result(result, output, out, overwrite, summary=f"{result.id}  {best}/100")
 
 
 @optimize_app.command("show")
 def show(
     optimization: str,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
 ) -> None:
     """Read a completed foreground optimization with its candidates."""
 
-    async def read() -> OptimizationReport:
-        ws = Workspace.open(workspace)
+    async def read() -> OptimizationReport | OptimizationDetailOut:
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
+        if isinstance(ws, InstalledProject):
+            return await get_optimization(optimization, ws.project, ws.store)
         return await read_record(ws, scope, "optimizations", OptimizationReport, optimization)
 
     write_result(run_foreground(read()), output, out, overwrite)

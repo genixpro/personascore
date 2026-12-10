@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -68,6 +69,16 @@ class Workspace:
         folder = self.root / "usage"
         await asyncio.to_thread(folder.mkdir, exist_ok=True)
         await asyncio.to_thread(atomic_write, folder / f"{row.id}.json", row.model_dump_json(indent=2).encode() + b"\n")
+
+    def read_evidence(self, relative: str, digest: str) -> bytes:
+        """Read a managed PDF after verifying its identity and location."""
+        path = (self.root / relative).resolve()
+        if path.parent != (self.root / "evidence").resolve():
+            raise ValueError("The run refers to evidence outside this workspace.")
+        data = path.read_bytes()
+        if sha256(data).hexdigest() != digest:
+            raise ValueError("The stored evidence does not match this run.")
+        return data
 
     def save_evidence(self, digest: str, pdf: bytes) -> Path:
         """Publish captured evidence once before publishing a report that refers to it."""

@@ -23,6 +23,7 @@ from personascore.general.backend.terminal_context import (
     read_record,
     run_foreground,
 )
+from personascore.general.backend.terminal_installation import InstalledProject, open_project
 from personascore.general.backend.terminal_io import (
     OutPath,
     Output,
@@ -35,8 +36,10 @@ from personascore.general.backend.terminal_io import (
 from personascore.general.backend.terminal_workspace import Workspace
 from personascore.ontology.backend.enums import ScorecardSourceKind
 from personascore.ontology.backend.ids import new_id
-from personascore.scorecards.backend.drafts import AuthoringInputs, DraftRequest, draft_rubric
+from personascore.scorecards.backend.drafts import AuthoringInputs, DraftRequest, draft_rubric, start_draft
 from personascore.workspace.backend.analysis import UNREADABLE, read_product
+from personascore.workspace.backend.routes import put_product
+from personascore.workspace.backend.schemas import ProductUpdate
 
 
 class TerminalProgress:
@@ -71,8 +74,8 @@ def register(project: typer.Typer, scorecard: typer.Typer) -> None:
 def set_brief(
     brief: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -81,7 +84,11 @@ def set_brief(
     check_output(out, overwrite)
 
     async def save() -> Product:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
+        if isinstance(ws, InstalledProject):
+            result = await put_product(read_model(brief, ProductUpdate), ws.project, ws.store)
+            return Product.model_validate(result.product.model_dump())
+        # The portable project also holds metadata, so replace its brief with a guarded edit.
         scope = ws.scope(project)
         before = await read_record(ws, scope, "projects", ProjectFile, project)
         after = before.model_copy(update={"product": read_model(brief, Product)})
@@ -122,8 +129,8 @@ def analyze(
 def show_card(
     card: str,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -131,7 +138,7 @@ def show_card(
     """Read a saved revision by ID, including historical revisions."""
 
     async def show() -> Scorecard:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         return await read_record(ws, scope, "scorecards", Scorecard, card)
 
@@ -140,8 +147,8 @@ def show_card(
 
 def list_cards(
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     archived: bool = False,
     output: OutputOption = Output.text,
     out: OutPath = None,
@@ -150,7 +157,7 @@ def list_cards(
     """Read the current revision of each active or archived scorecard."""
 
     async def collect() -> list[Scorecard]:
-        ws = Workspace.open(workspace)
+        ws = await open_project(workspace, project)
         scope = (await read_project(ws, project)).scope
         return await ws.scorecards.list_current(scope, archived=archived)
 
@@ -158,14 +165,19 @@ def list_cards(
     write_result(result, output, out, overwrite, summary="\n".join(f"{card.id}  {card.name}" for card in result))
 
 
-async def _change_card(workspace: Path, project: str, card: str, *, definition: Path | None) -> Scorecard:
-    ws = Workspace.open(workspace)
+async def _change_card(workspace: Path | None, project: str, card: str, *, definition: Path | None) -> Scorecard:
+    ws = await open_project(workspace, project)
     scope = (await read_project(ws, project)).scope
     before = await read_record(ws, scope, "scorecards", Scorecard, card)
     after = read_model(definition, CardContent) if definition else before.content().model_copy(update={"archived": True})
+    # Resolve shared persona and committee references before creating a new immutable revision.
+    if isinstance(ws, InstalledProject) and definition is not None:
+        after = await ws.validate_card(after)
     result = await ws.scorecards.revise(scope, before, after)
     if result is None:
         raise ValueError("The scorecard changed. Specify its current revision.")
+    if isinstance(ws, InstalledProject):
+        await ws.store.events.append(scope.project_id, ["scorecards"])
     return result
 
 
@@ -173,8 +185,8 @@ def revise_card(
     card: str,
     definition: Path,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -188,8 +200,8 @@ def revise_card(
 def archive_card(
     card: str,
     *,
-    workspace: Directory,
     project: ProjectId,
+    workspace: Directory = None,
     output: OutputOption = Output.text,
     out: OutPath = None,
     overwrite: Overwrite = False,
@@ -200,7 +212,7 @@ def archive_card(
     write_result(result, output, out, overwrite, summary=f"{result.id}  {result.name} archived")
 
 
-async def _inputs(ws: Workspace, project: str, committee: str) -> AuthoringInputs:
+async def _inputs(ws: Workspace | InstalledProject, project: str, committee: str) -> AuthoringInputs:
     scope = ws.scope(project)
     roster = await read_record(ws, scope, "committees", Committee, committee)
     all_research = await ws.records("research", PersonaResearch).list(scope)
@@ -233,21 +245,39 @@ def draft(
     check_output(out, overwrite)
 
     async def generate() -> CardContent:
-        ws = Workspace.open(workspace) if workspace is not None else None
+        ws = await open_project(workspace, project) if project is not None else None
+        if workspace is not None and project is None:
+            raise ValueError("Pass --project when selecting a workspace.")
         if ws is not None and project is not None and brief is None:
             target = await read_project(ws, project)
         elif brief is not None and workspace is None and project is None and committee is None:
             target = portable_project(brief)
         else:
-            raise ValueError("Pass --brief, or use --workspace and --project together.")
+            raise ValueError("Pass --brief or select a saved --project.")
         # Resolve optional committee evidence in the workspace before calibration.
         source = ScorecardSource()
         inputs = AuthoringInputs([], [])
-        if committee is not None and ws is not None:
+        if committee is not None:
             source = ScorecardSource(kind=ScorecardSourceKind.committee, committee_id=committee)
-            inputs = await _inputs(ws, target.id, committee)
+            if isinstance(ws, Workspace):
+                inputs = await _inputs(ws, target.id, committee)
         # Drafting emits a proposal, so importing it remains an explicit choice.
         request = DraftRequest(request_id=new_id("draft"), name=name, description=description, source=source)
+        if isinstance(ws, InstalledProject):
+            job = await start_draft(ws.store, get_settings(), target, ws.user.uid, request)
+            await ws.wait(job)
+            saved = await ws.store.scorecard_drafts.for_job(target.scope, job.id)
+            if saved is None or not saved.criteria:
+                raise ValueError("No usable rubric was generated.")
+            return CardContent(
+                name=name,
+                description=description,
+                source=source,
+                shared_versions=saved.shared_versions,
+                criteria=saved.criteria,
+                calibration=saved.calibration,
+            )
+        # Portable proposals keep their complete calibration in the returned file.
         llm = foreground_llm(ws, target.scope)
         try:
             criteria, calibration = await draft_rubric(
