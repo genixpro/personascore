@@ -597,3 +597,37 @@ async def test_cli_cannot_score_another_projects_pinned_capture(store, project, 
     with pytest.raises(RunRefusedError, match="from this project"):
         await start_run(store, SETTINGS, project, USER_ID, None, capture=capture(project_id="proj_else"), scorecard_ids=[])
     assert not queue.named(TASK)
+
+
+async def test_prepared_document_is_graded_without_recapturing_its_source(store, files, project):
+    from personascore.general.backend.store.store_testing import capture
+
+    await _two_cards(store)
+    draft = capture(
+        "cap_doc", url="Pricing.docx", final_url=None, original_path="original", pdf_path="evidence", cover_path="cover"
+    )
+    await store.captures.insert(SCOPE, draft)
+    await files.put_bytes("evidence", b"%PDF prepared document")
+    run, _ = await start_run(store, SETTINGS, project, USER_ID, None, document_id=draft.id, scorecard_ids=["card_1"])
+    llm, seen = replying(*[_grade(60)] * 9, store=store)
+    browser = FakeCapturer(error=AssertionError("A native document must not navigate"))
+    await execute_run(Workbench(store, files, llm, browser, SETTINGS), SCOPE, run.id)
+    assert not browser.asked and seen
+    (prompt,) = [part for part in seen[0][-1].parts if isinstance(part, UserPromptPart)]
+    assert isinstance(prompt.content[1], BinaryContent) and prompt.content[1].data == b"%PDF prepared document"
+    assert (await _job(store, run.id))[1].state == JobState.done
+
+
+async def test_busy_and_unprepared_documents_cannot_reserve_a_scoring_run(store, project):
+    uid = "cap_1234567890abcdef"
+
+    async def submit():
+        await start_run(store, SETTINGS, project, USER_ID, None, document_id=uid, scorecard_ids=["card_1"])
+
+    async with store.leases.hold(f"document:{uid}") as held:
+        assert held
+        with pytest.raises(RunRefusedError, match="busy"):
+            await submit()
+    with pytest.raises(RunRefusedError, match="Prepare the document"):
+        await submit()
+    assert await store.score_runs.count(SCOPE) == 0 and await store.jobs.count(SCOPE) == 0

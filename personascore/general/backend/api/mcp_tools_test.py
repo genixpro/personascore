@@ -21,6 +21,11 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         }
     )
     handoffs = {
+        ("put", "/api/projects/{project_id}/documents/{upload_id}/content"),  # Host or browser transfers binary bytes.
+        ("post", "/api/projects/{project_id}/documents/{upload_id}/transfer"),  # Authenticated transfer handoff.
+        ("get", "/api/projects/{project_id}/documents/{upload_id}/original"),  # Private download.
+        ("get", "/api/projects/{project_id}/documents/{upload_id}/cover"),  # Picker preview.
+        ("get", "/api/projects/{project_id}/score-runs/{run_id}/cover"),  # History preview.
         ("get", "/api/config"),  # Browser bootstrap.
         ("get", "/api/orgs/{org_id}/address"),  # Browser address normalization.
         ("get", "/api/projects/{project_id}/address"),

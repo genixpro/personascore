@@ -214,6 +214,16 @@ class AgentTools:
         log.info("mcp_tool connection=%s tool=%s status=%d", key.id, operation.name, response.status_code)
         # Quote tools return their submitted terms so the caller can copy them into the start tool.
         echoed = supplied.model_dump(mode="json", include=set(operation.echoed_fields))
+        if operation.name == "begin_document_upload" and response.is_success:
+            session = response.json()
+            handoff = result(
+                {
+                    "id": session["id"],
+                    "browser_url": f"{self.settings.agent_origin}/p/{project_ref}/scorecards?upload={session['id']}",
+                }
+            )
+            handoff.meta = {"upload_url": session["upload_url"]}
+            return handoff
         return self.respond(operation, response, echoed)
 
     def respond(
@@ -260,7 +270,9 @@ class AgentTools:
         body = {name: args.pop(name) for name in sorted(operation.body_fields & args.keys())}
         if operation.quote_action:
             body["action"] = operation.quote_action
-            body["subject"] = body.pop("persona_id" if operation.quote_action == "research" else "url", None)
+            body["subject"] = body.pop("document_id", None) or body.pop(
+                "persona_id" if operation.quote_action == "research" else "url", None
+            )
         # Optimization accepts pinned revisions in MCP and uses their storage IDs in the app handler.
         try:
             if operation.resolve_scorecards and project_ref:

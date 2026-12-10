@@ -16,6 +16,7 @@ from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import CaptureOutcome, Viewport
 from personascore.ontology.backend.ids import id_pattern
+from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.stored import StoredId
 
 COLLECTION = "captures"
@@ -30,6 +31,10 @@ class Capture(ProjectDocument):
     viewport: Viewport = Field(description="The screen size it was taken at.")
     outcome: CaptureOutcome = Field(description="How the attempt ended. Only `ok` can be graded.")
     detail: str | None = Field(default=None, description="For a capture that is not `ok`: what happened, for the user.")
+    preparation_version: str | None = Field(default=None, description="Pinned normalization version for native evidence.")
+    original_digest: str | None = Field(default=None, description="SHA-256 of the native original.")
+    original_path: str | None = Field(default=None, description="The validated native document.")
+    cover_path: str | None = Field(default=None, description="Private first-page thumbnail.")
     pdf_path: str | None = Field(default=None, description="Where the PDF of frames is in the file store.")
     text_path: str | None = Field(default=None, description="Where the page's visible text is in the file store.")
     frames: int = Field(default=0, ge=0, description="How many screenshots the PDF holds, one per PDF page.")
@@ -55,3 +60,14 @@ class CaptureRepository(ScopedRepository[Capture]):
 
     def __init__(self, db: Db) -> None:
         super().__init__(db, COLLECTION, Capture)
+
+    async def missing_covers(self, limit: int = 12) -> list[Capture]:
+        """Select a bounded batch of legacy evidence across projects for background migration."""
+        rows = self._coll.find({"outcome": "ok", "cover_path": None, "cover_unavailable": {"$ne": True}}).limit(limit)
+        return [Capture.model_validate(row) async for row in rows]
+
+    async def finish_cover(self, scope: ProjectScope, uid: str, path: str | None) -> None:
+        """Record a completed migration or a permanently missing historical capture."""
+        await self._coll.update_one(
+            {**scope.filter(), "_id": uid}, {"$set": {"cover_path": path, "cover_unavailable": path is None}}
+        )

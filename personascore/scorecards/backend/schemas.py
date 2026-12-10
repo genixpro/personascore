@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from personascore.general.backend.api.schemas import AddressedOut, JobOut, Out
 from personascore.general.backend.llm.artwork import THUMBNAIL_PATTERN
-from personascore.general.backend.store.score_runs import MAX_RUN_CARDS, RunCard
+from personascore.general.backend.store.score_runs import MAX_RUN_CARDS, NativeSource, RunCard, WebSource
 from personascore.general.backend.store.scorecards import Criterion, ScorecardSource, SharedPersonaVersion
 from personascore.general.backend.store.wallet import Tier
 from personascore.ontology.backend.character import PersonaCharacter
@@ -71,6 +71,16 @@ class ScorecardRunOut(AddressedOut):
 
     id: ScoreRunId = Field(description="The run's id.")
     project_id: ProjectId = Field(description="The project it belongs to.")
+    source: NativeSource | WebSource | None = Field(
+        default=None,
+        description="The web address or immutable native file version.",
+        json_schema_extra={"x-response-optional": True},
+    )
+    has_cover: bool = Field(
+        default=False,
+        description="Whether a first-page preview is available.",
+        json_schema_extra={"x-response-optional": True},
+    )
     url: str = Field(description="The page being scored.")
     viewport: Viewport = Field(description="The screen size of the capture.")
     tier: Tier = Field(default="standard", description="Selected grading tier.")
@@ -98,6 +108,9 @@ class RunRequest(BaseModel):
     tier: Tier = Field(default="standard", description="Standard or premium grading.")
     quote_id: str | None = Field(default=None, description="Quoted work to reserve.")
 
+    document_id: str | None = Field(
+        default=None, pattern=r"^cap_[0-9a-f]{16}$", description="Prepared document version to score."
+    )
     url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=URL_MAX)] | None = Field(
         default=None, description="The page to score. Optional: the project's website when left out. http or https only."
     )

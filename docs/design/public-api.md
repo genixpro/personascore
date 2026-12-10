@@ -27,3 +27,20 @@ REST v1 returns slugs and semantic IDs in its existing resource identity fields.
 remain valid input. Pass a returned identifier back as-is and use the workspace and project slugs in
 their path positions. Paginate with the returned cursor. Keep previously issued quote and retry tokens
 unchanged. See [Semantic IDs](semantic-ids.md) for examples and the supported namespaces.
+
+### Native document scoring
+
+Use a project-scoped key with read and run permissions. Under `/api/v1/projects/{project_id}`, POST
+`/documents` with the filename, byte size, and lowercase SHA-256. An optional `Idempotency-Key` UUID binds
+retries to that file. PUT the file bytes to the returned private upload URI using only
+`Content-Type: application/octet-stream`. In local development, a null URI selects the authenticated
+`/documents/{id}/content` route. POST `/documents/{id}/complete`, then GET `/documents/{id}` until ready
+or failed. Price the version through `/quotes` with its ID as the score subject. Submit `/score-runs`
+with `document_id`, the same tier and card revisions, the approved quote ID, and a fresh idempotency key.
+GET `/score-runs/{run_id}/cover` returns the retained WebP thumbnail for a website or document run.
+The run details expose the PDF evidence. The document cover and attachment are available through
+`/documents/{id}/cover` and `/documents/{id}/original`.
+
+MCP exposes begin, complete and status tools plus `quote_document_score` and `start_document_score`.
+A host that transfers bytes can read the session URI from the tool result's private metadata. The ordinary
+tool content contains the version ID and signed-in browser handoff. Use the same document after checkout or retry.

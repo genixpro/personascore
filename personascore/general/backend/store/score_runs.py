@@ -42,11 +42,32 @@ class RunCard(BaseModel):
     error: str | None = Field(default=None, description="Why the card failed to produce a score.")
 
 
+class NativeSource(BaseModel):
+    """Immutable native version and its human-readable name."""
+
+    kind: Literal["document"] = Field(default="document", description="Source kind.")
+    document_id: str = Field(description="Original upload version used to produce the evidence.")
+    filename: str = Field(description="User-supplied native filename.")
+
+
+class WebSource(BaseModel):
+    """Website submitted through the guarded capture pipeline."""
+
+    kind: Literal["web"] = Field(default="web", description="Source kind.")
+    url: str = Field(description="Submitted web page address.")
+
+
 class ScoreRun(ProjectDocument):
     """One request to score a site. `created_at` is when it was asked for."""
 
     id: Annotated[StoredId, id_pattern("run")] = Field(description="The run's id, stored as MongoDB's `_id`.")
+    document: NativeSource | None = Field(default=None, description="Native source version when a file was selected.")
     job_id: JobId = Field(description="The job that carries the run's progress and cost.")
+    has_cover: bool = Field(
+        default=False,
+        description="Whether a first-page preview is available.",
+        json_schema_extra={"x-response-optional": True},
+    )
     url: str = Field(description="The page being scored.")
     viewport: Viewport = Field(default=Viewport.desktop, description="The screen size it is captured and judged at.")
     tier: Tier = Field(default="standard", description="Grading tier used for this run.")
@@ -68,6 +89,7 @@ class ScoreRun(ProjectDocument):
 class RunPatch(BaseModel):
     """Scoring progress recorded as the worker completes evidence and card summaries."""
 
+    has_cover: bool = Field(default=False, description="Whether a first-page preview is available.")
     capture_id: CaptureId | None = Field(default=None, description="The ID of the attached capture.")
     cards: list[RunCard] = Field(default_factory=list, description="The current per-card summaries.")
 
@@ -83,6 +105,7 @@ class ScoreRunRepository(ScopedRepository[ScoreRun]):
         await super().ensure_indexes()
         await self._coll.create_index([("org_id", 1), ("project_id", 1), ("_id", 1)])
         await self._coll.create_index([("org_id", 1), ("project_id", 1), ("scorecard_ids", 1)])
+        await self._coll.create_index([("org_id", 1), ("project_id", 1), ("capture_id", 1)])
 
     async def for_scorecards(self, scope: ProjectScope, scorecard_ids: list[str]) -> list[ScoreRun]:
         """The project's runs graded with any of these scorecard revisions, newest first.
@@ -127,3 +150,11 @@ class ScoreRunRepository(ScopedRepository[ScoreRun]):
         any project's contents.
         """
         return await self._coll.count_documents({**scope.filter(), "created_at": {"$gte": since}})
+
+    async def uses_capture(self, scope: ProjectScope, uid: str) -> bool:
+        """Check ownership before expiring unclaimed preparation artifacts."""
+        return await self._coll.find_one({**scope.filter(), "capture_id": uid}, {"_id": 1}) is not None
+
+    async def mark_cover(self, scope: ProjectScope, uid: str) -> None:
+        """Publish a migrated cover in all history rows sharing this evidence."""
+        await self._coll.update_many({**scope.filter(), "capture_id": uid}, {"$set": {"has_cover": True}})

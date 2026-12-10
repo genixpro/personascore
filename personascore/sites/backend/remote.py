@@ -27,6 +27,7 @@ class CapturePacket(BaseModel):
     detail: str | None = Field(description="Reason for refusal or failure.")
     final_url: str | None = Field(description="Resolved public URL.")
     pdf: bytes | None = Field(description="Captured pages as a PDF.")
+    cover: bytes | None = Field(default=None, description="First captured frame as a WebP thumbnail.")
     text: str = Field(description="Visible page text.")
     frames: int = Field(ge=0, description="Captured frames.")
     frames_skipped: int = Field(ge=0, description="Skipped frames.")
@@ -37,6 +38,14 @@ class CapturePacket(BaseModel):
         return Captured(**{field.name: getattr(self, field.name) for field in fields(Captured)})
 
 
+async def identity_token(origin: str) -> str:
+    """Obtain a short-lived worker identity token bound to one private Cloud Run service."""
+    token = await asyncio.to_thread(fetch_id_token, Request(), origin)
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("Worker identity is unavailable.")
+    return token
+
+
 class RemoteCapturer:
     """Call the configured Cloud Run service with a short-lived, audience-bound worker identity token."""
 
@@ -45,7 +54,7 @@ class RemoteCapturer:
 
     async def capture(self, url: str, viewport: Viewport) -> Captured:
         """Send the target as data, keeping credentials bound to the configured service origin."""
-        token = await asyncio.to_thread(fetch_id_token, Request(), self.origin)
+        token = await identity_token(self.origin)
         async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client:
             response = await client.post(
                 self.origin + "/capture",

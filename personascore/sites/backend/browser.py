@@ -208,14 +208,17 @@ async def photograph(
     page_height = int(await page.evaluate(height_script))
     stops, skipped = frame_stops(page_height, height, max_frames=max_frames)
     frames: list[bytes] = []
+    # The stored cover and printed evidence derive from the same first frame.
     for y in stops:
         await page.evaluate(scroll_script, y)
         frames.append(await page.screenshot(animations="disabled"))
     text = await page.inner_text("body")
+    pdf, cover = await _print(browser, frames, width, height)
     return Captured(
         outcome=CaptureOutcome.ok,
         final_url=page.url,
-        pdf=await _print(browser, frames, width, height),
+        pdf=pdf,
+        cover=cover,
         text=text,
         frames=len(frames),
         frames_skipped=skipped,
@@ -244,7 +247,7 @@ async def _refuse_socket(socket: WebSocketRoute) -> None:
     await socket.close()
 
 
-async def _print(browser: Browser, frames: list[bytes], width: int, height: int) -> bytes:
+async def _print(browser: Browser, frames: list[bytes], width: int, height: int) -> tuple[bytes, bytes]:
     """One PDF with a page per frame, each exactly the size of the screen it was taken at.
 
     The frames are printed from a blank page of our own rather than the site's: its screen styles and sticky
@@ -255,4 +258,13 @@ async def _print(browser: Browser, frames: list[bytes], width: int, height: int)
     style = f"@page{{size:{width}px {height}px;margin:0}}*{{margin:0}}img{{width:100%;display:block;break-after:page}}"
     await printer.set_content(f"<style>{style}</style>{images}")
     await printer.evaluate("() => Promise.all([...document.images].map(i => i.decode()))")
-    return await printer.pdf(prefer_css_page_size=True)
+    cover = await printer.evaluate("""() => {
+        const frame = document.images[0];
+        const scale = 320 / Math.max(frame.naturalWidth, frame.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(frame.naturalWidth * scale);
+        canvas.height = Math.round(frame.naturalHeight * scale);
+        canvas.getContext('2d').drawImage(frame, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/webp', 0.82).split(',')[1];
+    }""")
+    return await printer.pdf(prefer_css_page_size=True), base64.b64decode(cover)

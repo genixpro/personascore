@@ -120,6 +120,7 @@ async def test_service_keys_cannot_access_other_tenants_on_any_public_route(stor
                 run_id="run_elsewhere",
                 job_id="job_elsewhere",
                 capture_id="cap_elsewhere",
+                upload_id="cap_aaaaaaaaaaaaaaaa",
             )
             for method in methods:
                 result = await client.request(
@@ -412,3 +413,22 @@ async def test_workspace_project_cursor_accepts_a_returned_slug(store, project, 
         assert {page["items"][0]["id"] for page in (first, last)} == {"acme-onboarding", "also-a-project"}
         assert last["next_cursor"] is None
         assert (await client.get(path, headers=headers, params={"cursor": "missing-project"})).status_code == 422
+
+
+async def test_read_key_retrieves_a_runs_first_page_without_the_full_pdf(store, files, project, monkeypatch):
+    from personascore.general.backend.store.store_testing import SCOPE, capture, score_run
+
+    await store.captures.insert(SCOPE, capture("cap_retained", cover_path="private/cover"))
+    await store.score_runs.insert(SCOPE, score_run("run_retained", capture_id="cap_retained"))
+    await files.put_bytes("private/cover", b"first page")
+    async with api_client(store, monkeypatch, files=files) as client:
+        key = (await client.post(f"/api/orgs/{ORG_ID}/api-keys", json={"name": "history", "project_id": PROJECT_ID})).json()[
+            "secret"
+        ]
+        path = f"/api/v1/projects/{project.id}/score-runs/run_retained/cover"
+        response = await client.get(path, headers={"Authorization": "Bearer " + key})
+        assert response.status_code == 200 and response.content == b"first page"
+        assert response.headers["content-type"] == "image/webp"
+        unavailable = path.replace("run_retained", "run_missing")
+        assert (await client.get(unavailable, headers={"Authorization": "Bearer " + key})).status_code == 404
+        assert (await client.get(path)).status_code == 401

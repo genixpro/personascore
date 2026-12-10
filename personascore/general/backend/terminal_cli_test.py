@@ -724,3 +724,54 @@ def test_installed_optimization_prices_then_persists_imported_rubric_and_ranking
     monkeypatch.setattr(scoring, "LlmRun", terminal_cli.LlmRun)
     scored = json.loads(_invoke("score", "run", "--scorecard", str(card), "--pdf", str(pdf), *options).stdout)
     assert scored["scorecard_ids"] == [imported_id]
+
+
+def test_native_image_keeps_original_and_cover(tmp_path: Path, saved_project: list[str], monkeypatch: pytest.MonkeyPatch):
+    from PIL import Image
+
+    _fake_grader(tmp_path, monkeypatch)
+    document = tmp_path / "Cover draft.png"
+    Image.new("RGB", (800, 400), "green").save(document)
+    card = tmp_path / "card.yaml"
+    _invoke("scorecard", "template", "--out", str(card))
+    saved = json.loads(
+        _invoke("score", "run", "--file", str(document), "--scorecard", str(card), *saved_project, "--output", "json").stdout
+    )
+    root = tmp_path / ".personascore"
+    assert (root / saved["original"]).read_bytes() == document.read_bytes()
+    with Image.open(root / saved["cover"]) as cover:
+        assert cover.format == "WEBP" and cover.size == (320, 160)
+    assert saved["report"]["pages"] == 1
+
+
+def test_installed_native_cli_records_scanned_original_and_cover(installation_project, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from personascore.general.backend import terminal_cli
+    from personascore.general.backend.api.app import create_app
+    from personascore.scorecards.backend import runs
+    from personascore.sites.backend import document_intake
+
+    pdf = _fake_grader(tmp_path, monkeypatch)
+    monkeypatch.setattr(runs, "LlmRun", terminal_cli.LlmRun)
+
+    async def scanner(data, suffix):
+        assert data == b"Private draft" and suffix == ".txt"
+        return document_intake.Rendered(pdf=pdf.read_bytes(), cover=b"cover", pages=1)
+
+    monkeypatch.setattr(document_intake, "render", scanner)
+    draft = tmp_path / "Pricing.txt"
+    draft.write_bytes(b"Private draft")
+    card = tmp_path / "card.yaml"
+    _invoke("scorecard", "template", "--out", str(card))
+    project = installation_project["id"]
+    run = json.loads(
+        _invoke(
+            "score", "run", "--file", str(draft), "--scorecard", str(card), "--project", project, "--output", "json"
+        ).stdout
+    )
+    assert run["source"]["filename"] == "Pricing.txt" and run["has_cover"] and run["job"]["state"] == "done"
+    with TestClient(create_app()) as client:
+        root = f"/api/projects/{project}"
+        assert client.get(f"{root}/score-runs/{run['id']}/cover").content == b"cover"
+        assert client.get(f"{root}/documents/{run['capture']['id']}/original").content == draft.read_bytes()

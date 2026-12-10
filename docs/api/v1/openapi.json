@@ -93,6 +93,12 @@
             "title": "Id",
             "type": "string"
           },
+          "native": {
+            "default": false,
+            "description": "Whether the evidence is a native document.",
+            "title": "Native",
+            "type": "boolean"
+          },
           "outcome": {
             "$ref": "#/components/schemas/CaptureOutcome",
             "description": "How the attempt ended. Only `ok` has a PDF."
@@ -249,6 +255,73 @@
         "title": "CriterionResultOut",
         "type": "object"
       },
+      "DocumentHandoff": {
+        "description": "Reference to an authenticated file-selection page.",
+        "properties": {
+          "browser_url": {
+            "description": "Signed-in upload page for the person who owns the file.",
+            "title": "Browser Url",
+            "type": "string"
+          },
+          "id": {
+            "description": "Document version to check and score.",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "browser_url"
+        ],
+        "title": "DocumentHandoff",
+        "type": "object"
+      },
+      "DocumentStatus": {
+        "description": "Preparation progress safe to return to a member of the project.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reason preparation failed.",
+            "title": "Detail"
+          },
+          "filename": {
+            "description": "Original display filename.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "description": "Project-scoped document version.",
+            "title": "Id",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Number of printable pages.",
+            "title": "Pages",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Preparation status.",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "state",
+          "detail",
+          "pages"
+        ],
+        "title": "DocumentStatus",
+        "type": "object"
+      },
       "EvidenceKind": {
         "description": "What sort of source a piece of evidence is, which decides how much it can prove.\n\nResearch sorts a source by its site alone, from a fixed list: a known forum or review site is a practitioner\naccount, and everything else is `other` until something better than a guess can place it.",
         "enum": [
@@ -359,6 +432,34 @@
         ],
         "title": "JobState",
         "type": "string"
+      },
+      "NativeSource": {
+        "description": "Immutable native version and its human-readable name.",
+        "properties": {
+          "document_id": {
+            "description": "Original upload version used to produce the evidence.",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "filename": {
+            "description": "User-supplied native filename.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "const": "document",
+            "default": "document",
+            "description": "Source kind.",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "filename"
+        ],
+        "title": "NativeSource",
+        "type": "object"
       },
       "Page_PersonaOut_": {
         "properties": {
@@ -1127,6 +1228,19 @@
         "additionalProperties": false,
         "description": "Start scoring with current revision references from the scorecard listing.",
         "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "pattern": "^cap_[0-9a-f]{16}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prepared document version to score.",
+            "title": "Document Id"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -1549,6 +1663,12 @@
             "title": "Evaluations",
             "type": "array"
           },
+          "has_cover": {
+            "default": false,
+            "description": "Whether a first-page preview is available.",
+            "title": "Has Cover",
+            "type": "boolean"
+          },
           "id": {
             "description": "The run's id.",
             "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
@@ -1583,6 +1703,21 @@
             },
             "title": "Scorecard Ids",
             "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NativeSource"
+              },
+              {
+                "$ref": "#/components/schemas/WebSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The web address or immutable native file version.",
+            "title": "Source"
           },
           "tier": {
             "default": "standard",
@@ -1649,6 +1784,12 @@
             "title": "Created At",
             "type": "string"
           },
+          "has_cover": {
+            "default": false,
+            "description": "Whether a first-page preview is available.",
+            "title": "Has Cover",
+            "type": "boolean"
+          },
           "id": {
             "description": "The run's id.",
             "pattern": "^run:[a-z0-9]+(?:-[a-z0-9]+)*$",
@@ -1683,6 +1824,21 @@
             },
             "title": "Scorecard Ids",
             "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NativeSource"
+              },
+              {
+                "$ref": "#/components/schemas/WebSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The web address or immutable native file version.",
+            "title": "Source"
           },
           "tier": {
             "default": "standard",
@@ -1922,6 +2078,66 @@
         "title": "SuggestedPersonaOut",
         "type": "object"
       },
+      "UploadSession": {
+        "description": "Where a file-capable client may transfer this one document.",
+        "properties": {
+          "id": {
+            "description": "Immutable document version.",
+            "title": "Id",
+            "type": "string"
+          },
+          "upload_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Private resumable transfer URI, or null for local authenticated transfer.",
+            "title": "Upload Url"
+          }
+        },
+        "required": [
+          "id",
+          "upload_url"
+        ],
+        "title": "UploadSession",
+        "type": "object"
+      },
+      "UploadSpec": {
+        "description": "A private native document the caller intends to score.",
+        "properties": {
+          "filename": {
+            "description": "Filename including the native extension.",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the original bytes.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "description": "Exact number of input bytes.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 20971520.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "size",
+          "sha256"
+        ],
+        "title": "UploadSpec",
+        "type": "object"
+      },
       "Viewport": {
         "description": "The screen size a page is captured and judged at.",
         "enum": [
@@ -1930,6 +2146,28 @@
         ],
         "title": "Viewport",
         "type": "string"
+      },
+      "WebSource": {
+        "description": "Website submitted through the guarded capture pipeline.",
+        "properties": {
+          "kind": {
+            "const": "web",
+            "default": "web",
+            "description": "Source kind.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "url": {
+            "description": "Submitted web page address.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "WebSource",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2417,6 +2655,902 @@
         "summary": "Capture Pdf",
         "tags": [
           "sites"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents": {
+      "post": {
+        "description": "Reserve one document and return its transfer destination.",
+        "operationId": "begin_document_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadSession"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Begin",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/handoff": {
+      "post": {
+        "description": "Let a connected agent request a human upload when it has no access to the file.",
+        "operationId": "request_document_handoff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentHandoff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Handoff",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}": {
+      "get": {
+        "description": "Read the original name and preparation status of one version.",
+        "operationId": "get_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Status",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}/complete": {
+      "post": {
+        "description": "Finish transfer and queue preparation. Repeated calls return the same version.",
+        "operationId": "complete_document_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Complete",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}/content": {
+      "put": {
+        "description": "Stream into a bounded local reservation when direct cloud transfer is unavailable.",
+        "operationId": "transfer_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Transfer",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}/cover": {
+      "get": {
+        "description": "Fetch the prepared first-page preview without transferring the full PDF.",
+        "operationId": "document_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Cover",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}/original": {
+      "get": {
+        "description": "Download a scanned native original as an attachment.",
+        "operationId": "download_document_original",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Original",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/documents/{upload_id}/transfer": {
+      "post": {
+        "description": "Reissue a transfer only for the exact file committed by the original reservation.",
+        "operationId": "resume_document_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadSession"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Resume",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -4219,6 +5353,117 @@
           }
         ],
         "summary": "Get Run",
+        "tags": [
+          "scorecards"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/score-runs/{run_id}/cover": {
+      "get": {
+        "description": "Retrieve the retained first page of a website or document evaluation.",
+        "operationId": "get_run_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "Project-scoped run SID.",
+              "examples": [
+                "run:example"
+              ],
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project slug.",
+              "examples": [
+                "example-project"
+              ],
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Supply an active API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The key needs an additional permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "The resource is unavailable within this key's reach."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Check current job, quote and idempotency state."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Correct the request using the documented field types."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
+                }
+              }
+            },
+            "description": "Workspace request budget exhausted. Wait the seconds in Retry-After."
+          }
+        },
+        "security": [
+          {
+            "PersonaScoreKey": []
+          }
+        ],
+        "summary": "Get Run Cover",
         "tags": [
           "scorecards"
         ]

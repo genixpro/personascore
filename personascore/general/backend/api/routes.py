@@ -34,6 +34,7 @@ async def config(request: Request, response: Response, settings: Settings = Depe
     if agent_session:
         response.headers["Cache-Control"] = "no-store"
     return ConfigOut(
+        document_scoring=bool(settings.document_origin or (settings.env == "local" and settings.local_document_port)),
         agent_session=agent_session,
         firebase=FirebaseConfig(
             api_key=settings.firebase_api_key,

@@ -86,7 +86,7 @@ Sign up at **[app.personascore.app](https://app.personascore.app)**, paste a lin
 
 ### Local CLI
 
-Grade an unpublished HTML page, PDF or public URL from your terminal. You need [uv](https://docs.astral.sh/uv/) and Node 22 or later.
+Grade a native document, unpublished HTML page, or public URL from your terminal. Native file scoring uses Poppler, and Office, OpenDocument and text conversion also use Docker. You need [uv](https://docs.astral.sh/uv/) and Node 22 or later.
 
 ```sh
 git clone https://github.com/genixpro/personascore.git
@@ -94,6 +94,7 @@ cd personascore
 ./pscore install
 ./pscore scorecard template --out card.yaml
 ./pscore score run --html dist/index.html --scorecard card.yaml --out report.json
+./pscore score run --file pricing.docx --scorecard card.yaml --out pricing.json
 ```
 
 `./pscore install` creates `.env` and installs the Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both work. Read the [worked example](examples/landing-page/README.md) for a complete walkthrough with a saved report, and the [CLI guide](docs/design/cli.md) for personas, research, workspaces and the optimizer.

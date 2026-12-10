@@ -124,6 +124,8 @@ export interface CandidateOut {
 
 /** One attempt to capture a page: what was asked for and how it ended. The PDF is fetched separately. */
 export interface CaptureOut {
+  /** Whether the evidence is a native document. */
+  native?: boolean;
   /** The capture's id. */
   id: string;
   /** The address that was asked for. */
@@ -362,6 +364,8 @@ export interface CommitteeOut {
 export interface ConfigOut {
   /** Firebase web config to sign in with. */
   firebase: FirebaseConfig;
+  /** Native document intake is configured. */
+  document_scoring?: boolean;
   /** This browser has a delegated Persona Score session cookie. */
   agent_session?: boolean;
   /** Local development only: when set, skip sign-in entirely and act as this email address. */
@@ -621,6 +625,28 @@ export interface DirectoryPage {
   entries: DirectoryEntry[];
   /** Whether the user can moderate submissions. */
   reviewer: boolean;
+}
+
+/** Reference to an authenticated file-selection page. */
+export interface DocumentHandoff {
+  /** Document version to check and score. */
+  id: string;
+  /** Signed-in upload page for the person who owns the file. */
+  browser_url: string;
+}
+
+/** Preparation progress safe to return to a member of the project. */
+export interface DocumentStatus {
+  /** Project-scoped document version. */
+  id: string;
+  /** Original display filename. */
+  filename: string;
+  /** Preparation status. */
+  state: string;
+  /** Reason preparation failed. */
+  detail: string | null;
+  /** Number of printable pages. */
+  pages: number;
 }
 
 /** A proposal of a described card's questions: its job, and the questions once the job is done. */
@@ -921,6 +947,16 @@ export interface MeOut {
 
 /** What a member may do in an organization. */
 export type MemberRole = "owner" | "member";
+
+/** Immutable native version and its human-readable name. */
+export interface NativeSource {
+  /** Source kind. */
+  kind?: "document";
+  /** Original upload version used to produce the evidence. */
+  document_id: string;
+  /** User-supplied native filename. */
+  filename: string;
+}
 
 /** The body of POST /api/projects/{project_id}/personas/wizard: what the creation wizard collects. */
 export interface NewPersona {
@@ -1485,6 +1521,8 @@ export interface ScorecardRunCreate {
   tier?: "standard" | "premium";
   /** Quoted work to reserve. */
   quote_id?: string | null;
+  /** Prepared document version to score. */
+  document_id?: string | null;
   /** The page to score. Optional: the project's website when left out. http or https only. */
   url?: string | null;
   /** Current scorecard revision ids in selection order. */
@@ -1499,6 +1537,10 @@ export interface ScorecardRunDetailOut {
   url_segment?: string | null;
   /** The project it belongs to. */
   project_id: string;
+  /** The web address or immutable native file version. */
+  source?: NativeSource | WebSource | null;
+  /** Whether a first-page preview is available. */
+  has_cover?: boolean;
   /** The page being scored. */
   url: string;
   /** The screen size of the capture. */
@@ -1529,6 +1571,10 @@ export interface ScorecardRunOut {
   url_segment?: string | null;
   /** The project it belongs to. */
   project_id: string;
+  /** The web address or immutable native file version. */
+  source?: NativeSource | WebSource | null;
+  /** Whether a first-page preview is available. */
+  has_cover?: boolean;
   /** The page being scored. */
   url: string;
   /** The screen size of the capture. */
@@ -1709,6 +1755,24 @@ export interface TemplateOut {
 /** A particular form a text field's words must take, checked by code. */
 export type TextFormat = "plain" | "url" | "email";
 
+/** Where a file-capable client may transfer this one document. */
+export interface UploadSession {
+  /** Immutable document version. */
+  id: string;
+  /** Private resumable transfer URI, or null for local authenticated transfer. */
+  upload_url: string | null;
+}
+
+/** A private native document the caller intends to score. */
+export interface UploadSpec {
+  /** Filename including the native extension. */
+  filename: string;
+  /** Exact number of input bytes. */
+  size: number;
+  /** SHA-256 of the original bytes. */
+  sha256: string;
+}
+
 /** The screen size a page is captured and judged at. */
 export type Viewport = "desktop" | "phone";
 
@@ -1728,6 +1792,14 @@ export interface WalletOut {
   history: Activity[];
   /** Whether the requested checkout return has been credited. */
   confirmed: boolean;
+}
+
+/** Website submitted through the guarded capture pipeline. */
+export interface WebSource {
+  /** Source kind. */
+  kind?: "web";
+  /** Submitted web page address. */
+  url: string;
 }
 
 /** The workspace display name shown to members and invitees. */

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -42,6 +43,7 @@ from personascore.general.backend.terminal_io import (
     read_model,
     write_result,
 )
+from personascore.general.backend.terminal_submit import submit
 from personascore.general.backend.terminal_views import register_views
 from personascore.general.backend.terminal_workspace import Workspace
 from personascore.ontology.backend.enums import CaptureOutcome, CardTemplate, Viewport
@@ -58,6 +60,8 @@ from personascore.scorecards.backend.schemas import ScorecardRunDetailOut, Score
 from personascore.scorecards.backend.templates import template_criteria
 from personascore.scorecards.backend.terminal import MAX_PDF_BYTES, DocumentGrade, SavedGrade, grade_document, pdf_pages
 from personascore.sites.backend.capture import capture_folder
+from personascore.sites.backend.document_intake import close_quarantine, prepare_installed
+from personascore.sites.backend.documents import ContainerOfficeRenderer, pdf_cover, prepare_document
 
 if TYPE_CHECKING:
     from personascore.ontology.backend.scope import ProjectScope
@@ -465,6 +469,8 @@ async def _score_installed(
     capture_id = new_id("cap")
     key = capture_folder(scope, capture_id) + f"{viewport}.pdf"
     await get_files().put_bytes(key, evidence, "application/pdf")
+    cover_key = capture_folder(scope, capture_id) + "cover.webp"
+    await get_files().put_bytes(cover_key, await asyncio.to_thread(pdf_cover, evidence), "image/webp")
     # A saved local subject must be safe to link and must never expose the operator's filesystem path.
     label = subject or source
     page = f"https://local.invalid/{sha256(label.encode()).hexdigest()}" if local or subject else source
@@ -476,11 +482,17 @@ async def _score_installed(
         viewport=viewport,
         outcome=CaptureOutcome.ok,
         pdf_path=key,
+        cover_path=cover_key,
         digest=sha256(evidence).hexdigest(),
         frames=pages,
     )
     await ws.store.captures.insert(scope, capture)
     await ws.store.events.append(scope.project_id, ["sites"])
+    return await _grade_installed(ws, cards, capture)
+
+
+async def _grade_installed(ws: InstalledProject, cards: list[CardContent], capture: Capture) -> ScorecardRunDetailOut:
+    """Use the installation's ordinary billing, history and grading lifecycle."""
     pinned = [card if isinstance(card, Scorecard) else await ws.publish_card(card, reuse_import=True) for card in cards]
     run, job = await start_run(
         ws.store,
@@ -489,7 +501,8 @@ async def _score_installed(
         ws.user.uid,
         None,
         scorecard_ids=[c.id for c in pinned],
-        capture=capture,
+        capture=capture if not capture.original_path else None,
+        document_id=capture.id if capture.original_path else None,
     )
     typer.echo(f"Grading evidence for {run.id}…", err=True)
     await ws.wait(job)
@@ -517,12 +530,34 @@ def list_scores(
     write_result(run_foreground(fetch()), output, out, overwrite)
 
 
+score_app.command("submit")(submit)
+
+
+async def _cards_for_run(
+    ws: Workspace | InstalledProject | None, scope: ProjectScope | None, scorecard: list[Path] | None, card: list[str] | None
+) -> list[CardContent]:
+    # Files and saved revisions can be mixed in a single scoring run.
+    cards = [read_model(path, CardContent) for path in scorecard or []]
+    for card_id in card or []:
+        if ws is None or scope is None:
+            raise ValueError("Saved cards require --project.")
+        # Keep each saved selection pinned to a project-owned revision.
+        revision = await ws.scorecards.get(scope, card_id)
+        if revision is None:
+            raise ValueError(f"Scorecard {card_id} was not found.")
+        cards.append(revision)
+    if not cards:
+        raise ValueError("Select at least one --scorecard file or saved --card.")
+    return cards
+
+
 @score_app.command("run")
 def score_run(
     *,
     scorecard: Annotated[list[Path] | None, typer.Option(help="JSON or YAML scorecard file, repeatable.")] = None,
     card: Annotated[list[str] | None, typer.Option(help="Saved revision ID, repeatable.")] = None,
     url: str | None = None,
+    file: Annotated[Path | None, typer.Option(help="Native document, slide deck, spreadsheet, text or image.")] = None,
     pdf: Path | None = None,
     html: Path | None = None,
     viewport: Viewport = Viewport.desktop,
@@ -541,21 +576,22 @@ def score_run(
         if workspace is not None and project is None:
             raise ValueError("Pass --project when selecting a workspace.")
         scope = (await read_project(ws, project)).scope if ws is not None and project is not None else None
-        # Files and saved revisions can be mixed in a single scoring run.
-        cards = [read_model(path, CardContent) for path in scorecard or []]
-        for card_id in card or []:
-            if ws is None or scope is None:
-                raise ValueError("Saved cards require --project.")
-            revision = await ws.scorecards.get(scope, card_id)
-            if revision is None:
-                raise ValueError(f"Scorecard {card_id} was not found.")
-            cards.append(revision)
-        if not cards:
-            raise ValueError("Select at least one --scorecard file or saved --card.")
+        cards = await _cards_for_run(ws, scope, scorecard, card)
         # Resolve the full selection before reading evidence or calling the provider.
-        evidence, source = await _evidence(url, pdf, html, viewport)
+        if file is not None and any(value is not None for value in (url, pdf, html)):
+            raise ValueError("Choose exactly one source.")
+        if isinstance(ws, InstalledProject) and file is not None:
+            # The standalone CLI owns its staging client and event loop.
+            try:
+                capture = await prepare_installed(file, ws.project.scope, ws.store)
+            finally:
+                await close_quarantine()
+            return await _grade_installed(ws, cards, capture)
+        native = await asyncio.to_thread(prepare_document, file, ContainerOfficeRenderer()) if file is not None else None
+        evidence, source = (native.pdf, str(file)) if native else await _evidence(url, pdf, html, viewport)
         if isinstance(ws, InstalledProject):
             return await _score_installed(ws, cards, evidence, source, viewport, subject=subject, local=url is None)
+        # Portable workspaces can grade offline without the shared installation.
         typer.echo("Grading evidence…", err=True)
         llm = foreground_llm(ws, scope) if ws is not None and scope is not None else LlmRun()
         try:
@@ -566,7 +602,7 @@ def score_run(
                 pdf=evidence,
                 source=source,
                 subject=subject,
-                viewport=viewport if pdf is None else None,
+                viewport=viewport if pdf is None and file is None else None,
             )
         finally:
             await llm.aclose()
@@ -575,7 +611,19 @@ def score_run(
         # Publish evidence first so a visible report always has its PDF.
         capture = ws.save_evidence(report.digest, evidence)
         run_id = new_id("run")
+        original = cover = None
+        if native and file:
+            original = str(
+                ws.save_evidence(native.original_digest, native.original, ".original" + file.suffix.lower()).relative_to(
+                    ws.root
+                )
+            )
+        thumbnail = native.cover if native else await asyncio.to_thread(pdf_cover, evidence)
+        cover = str(ws.save_evidence(report.digest, thumbnail, ".webp").relative_to(ws.root))
+        # Only publish the history record once all its artifacts exist.
         saved = SavedGrade(
+            original=original,
+            cover=cover,
             id=run_id,
             org_id=scope.org_id,
             project_id=scope.project_id,

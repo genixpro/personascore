@@ -46,6 +46,7 @@ class Captured:
     frames: int = 0
     frames_skipped: int = 0
     page_height: int | None = None
+    cover: bytes | None = None
 
 
 class Capturer(Protocol):
@@ -103,11 +104,15 @@ async def take_capture(
         got = Captured(outcome=CaptureOutcome.failed, detail=FAILED_DETAIL)
     capture_id = new_id("cap")
     pdf_path = text_path = digest = None
+    cover_path = None
     if got.outcome == CaptureOutcome.ok and got.pdf:
         folder = capture_folder(scope, capture_id)
         pdf_path, text_path = f"{folder}{viewport}.pdf", f"{folder}{viewport}.txt"
         await files.put_bytes(pdf_path, got.pdf, "application/pdf")
         await files.put_bytes(text_path, got.text.encode("utf-8"), "text/plain; charset=utf-8")
+        if got.cover:
+            cover_path = f"{folder}cover.webp"
+            await files.put_bytes(cover_path, got.cover, "image/webp")
         digest = hashlib.sha256(got.pdf).hexdigest()
     capture = Capture(
         id=capture_id,
@@ -124,6 +129,7 @@ async def take_capture(
         frames_skipped=got.frames_skipped if pdf_path else 0,
         page_height=got.page_height,
         digest=digest,
+        cover_path=cover_path,
     )
     await store.captures.insert(scope, capture)
     await store.events.append(scope.project_id, ["sites"])

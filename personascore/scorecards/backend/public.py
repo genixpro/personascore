@@ -17,7 +17,7 @@ from personascore.general.backend.api.public_contract import (
     resolve_scorecard_ids,
 )
 from personascore.general.backend.config import Settings, get_settings
-from personascore.general.backend.store import Store
+from personascore.general.backend.store import FileStore, Store, get_files
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import target
@@ -104,6 +104,23 @@ async def get_run(
 ) -> ScorecardRunDetailOut:
     """Retrieve a score run with its evaluations, evidence and capture. Requires read permission."""
     return await routes.get_run(run_id=run_id, project=project, store=store)
+
+
+@router.get(
+    "/projects/{project_id}/score-runs/{run_id}/cover",
+    operation_id="get_run_cover",
+    dependencies=[Depends(require("read"))],
+    response_class=Response,
+    responses={200: {"content": {"image/webp": {}}}},
+)
+async def get_run_cover(
+    run_id: str,
+    project: Project = Depends(key_project),
+    store: Store = Depends(get_store),
+    files: FileStore = Depends(get_files),
+) -> Response:
+    """Retrieve the retained first page of a website or document evaluation."""
+    return await routes.run_cover(run_id, project, store, files)
 
 
 class ScorecardChoice(BaseModel):

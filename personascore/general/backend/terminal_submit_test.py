@@ -1,0 +1,82 @@
+"""Hosted CLI upload, quote approval and retry semantics with an offline service."""
+
+import hashlib
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from personascore.general.backend.terminal_submit import _submit
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(("price", "shortfall", "allowed"), [(2, 0, True), (3, 0, False), (2, 1, False)])
+def test_hosted_submit_pins_the_file_and_refuses_over_budget(tmp_path, price, shortfall, allowed):
+    from json import loads
+
+    file = tmp_path / "proposal.md"
+    file.write_bytes(b"# Pricing")
+    calls = []
+
+    def handle(req):
+        calls.append(req)
+        if req.url.path == "/documents":
+            assert loads(req.content)["sha256"] == hashlib.sha256(file.read_bytes()).hexdigest()
+            return httpx.Response(200, json={"id": "doc", "upload_url": None})
+        if req.url.path.endswith("/content"):
+            assert req.content == file.read_bytes()
+            return httpx.Response(204)
+        if req.url.path.endswith("/complete"):
+            return httpx.Response(200, json={"state": "ready"})
+        if req.url.path == "/quotes":
+            assert loads(req.content)["subject"] == "doc"
+            return httpx.Response(201, json={"maximum": price, "shortfall": shortfall, "id": "q"})
+        if req.url.path == "/score-runs":
+            assert loads(req.content)["document_id"] == "doc"
+            return httpx.Response(201, json={"id": "run_1"})
+        return httpx.Response(200, json={"state": "waiting"})
+
+    with httpx.Client(transport=httpx.MockTransport(handle), base_url="https://ps.invalid") as client:
+        retry = uuid4()
+        if allowed:
+            assert _submit(client, file, ["card"], "standard", retry, maximum=2)["id"] == "run_1"
+            assert calls[-1].headers["Idempotency-Key"] == str(retry)
+        else:
+            with pytest.raises(ValueError, match="maximum"):
+                _submit(client, file, ["card"], "standard", retry, maximum=2)
+            assert all(req.url.path != "/score-runs" for req in calls)
+
+
+def test_cloud_cli_finishes_existing_object_after_a_lost_upload_acknowledgment(tmp_path, monkeypatch):
+    from personascore.general.backend import terminal_submit as cli
+
+    file = tmp_path / "draft.txt"
+    file.write_bytes(b"draft")
+    url = "https://storage.example/transfer"
+    received = []
+
+    def storage(dest, *, content, headers, timeout):
+        assert dest == url and "Authorization" not in headers and content.read() == b"draft"
+        return httpx.Response(412, request=httpx.Request("PUT", url))
+
+    monkeypatch.setattr(cli.httpx, "put", storage)
+
+    def handle(req):
+        received.append(req.url.path)
+        responses = {
+            "/documents": {"id": "doc", "upload_url": url},
+            "/documents/doc": {"state": "waiting"},
+            "/documents/doc/complete": {"state": "ready"},
+            "/quotes": {"id": "q", "maximum": 1, "shortfall": 0},
+            "/score-runs": {"id": "run_existing"},
+        }
+        return httpx.Response(200, json=responses[req.url.path])
+
+    with httpx.Client(
+        base_url="https://api.example",
+        headers={"Authorization": "Bearer project-key"},
+        transport=httpx.MockTransport(handle),
+    ) as client:
+        assert _submit(client, file, ["card"], "standard", uuid4(), maximum=1)["id"] == "run_existing"
+    assert received.count("/documents/doc/complete") == 1

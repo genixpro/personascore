@@ -269,6 +269,23 @@ class GcsFileStore:
         meta = await self.storage.download_metadata(self.bucket, path)
         return int(meta["size"])
 
+    async def generation(self, path: str) -> str:
+        """Identify the exact quarantined object selected for preparation."""
+        return str((await self.storage.download_metadata(self.bucket, path))["generation"])
+
+    async def version_bytes(self, path: str, generation: str, size: int) -> bytes:
+        """Read only the reserved generation and its declared byte range."""
+        url = "https://storage.googleapis.com/storage/v1/b/" + urllib.parse.quote(self.bucket, safe="")
+        url += "/o/" + urllib.parse.quote(path, safe="")
+        response = await self._client().get(
+            url,
+            params={"alt": "media", "generation": generation},
+            headers={"Authorization": f"Bearer {await self._access_token()}", "Range": f"bytes=0-{size - 1}"},
+            timeout=120,
+        )
+        response.raise_for_status()
+        return response.content
+
     async def read_range(self, path: str, start: int, length: int) -> bytes:
         """An HTTP range request; Cloud Storage answers a range past the end with what there is."""
         if length <= 0:
@@ -355,7 +372,7 @@ class GcsFileStore:
         url = UPLOAD_API.format(bucket=urllib.parse.quote(self.bucket, safe=""))
         r = await self._client().post(
             url,
-            params={"uploadType": "resumable", "name": path},
+            params={"uploadType": "resumable", "name": path, **({"ifGenerationMatch": "0"} if size is not None else {})},
             json={"name": path, "contentType": content_type},
             headers=headers,
         )

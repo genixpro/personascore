@@ -27,9 +27,16 @@ COPY --from=wheel /wheel /wheel
 RUN uv pip install --no-deps /wheel/*.whl && env -u PYTHONDONTWRITEBYTECODE MCP_ORIGIN=https://build.invalid python -c 'import sys; from personascore.general.backend.api.app import app; assert "anthropic" not in sys.modules; from personascore.general.backend.worker import main'
 
 FROM base AS worker
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -r /var/lib/apt/lists/*
 COPY --from=app-deps /app/.venv /app/.venv
 USER 65532:65532
 CMD ["python", "-m", "personascore.general.backend.worker", "--sweep"]
+
+FROM base AS document-renderer
+COPY --from=app-deps /app/.venv /app/.venv
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -r /var/lib/apt/lists/*
+USER 65532:65532
+CMD ["sh", "-c", "exec uvicorn personascore.sites.backend.document_service:app --host 0.0.0.0 --port \"${PORT:-8080}\""]
 
 FROM worker AS runtime
 COPY --from=web /src/dist ./dist

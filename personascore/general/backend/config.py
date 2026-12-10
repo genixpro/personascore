@@ -211,6 +211,13 @@ class Settings(BaseSettings):
     region: str = Field(default="us-central1", description="Google Cloud region of the work queue and the worker job.")
 
     # page capture (see personascore.sites.backend.browser)
+    document_origin: str | None = Field(
+        default=None, pattern=r"^https://[a-z0-9.-]+[.]run[.]app$", description="Private scanner and renderer origin."
+    )
+    local_document_port: int | None = Field(
+        default=None, ge=1, le=65535, description="Loopback renderer port in local development."
+    )
+    quarantine_bucket: str | None = Field(default=None, description="Private unscanned document bucket.")
     capture_origin: str | None = Field(
         default=None,
         pattern=r"^https://[a-z0-9-]+[.]([a-z0-9-]+[.])?run[.]app$",

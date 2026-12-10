@@ -22,6 +22,7 @@ from personascore.personas.backend.public_schemas import PersonaDetailOut, Perso
 from personascore.personas.backend.schemas import PersonaCreate, PersonaSuggestionsOut
 from personascore.scorecards.backend.public import ScorecardChoice
 from personascore.scorecards.backend.schemas import ScorecardRunDetailOut, ScorecardRunOut
+from personascore.sites.backend.document_intake import DocumentHandoff, DocumentStatus, UploadSpec
 from personascore.workspace.backend.schemas import AnalysisCreate, ProductSetupOut, ProductUpdate, ProjectCreate, ProjectOut
 
 
@@ -140,6 +141,32 @@ class QuoteWebsiteScore(NewJob):
         description="Distinct current revision IDs from list_scorecards in evaluation order. Retain each @revision suffix.",
         examples=[["scorecard:first-impression@2"]],
     )
+
+
+class DocumentUploadInput(NewJob, UploadSpec):
+    """Reserve an upload for a file-capable host or an authenticated browser."""
+
+
+class DocumentInput(ProjectInput):
+    """Select a document version inside the project."""
+
+    upload_id: str = Field(pattern="^cap_[a-f0-9]{16}$", description="Document version returned by begin_document_upload.")
+
+
+class DocumentScore(NewJob):
+    """Price a prepared immutable document against exact scorecard revisions."""
+
+    document_id: str = Field(pattern="^cap_[a-f0-9]{16}$", description="Ready document version.")
+    scorecard_ids: list[ScorecardRevisionSid] = Field(
+        min_length=1, max_length=MAX_RUN_CARDS, description="Current scorecard revisions."
+    )
+    tier: Tier = Field(default="standard", description="Grading tier.")
+
+
+class StartDocumentScore(DocumentScore):
+    """Approve the maximum quoted for this document and selection."""
+
+    quote_id: str = Field(min_length=1, description="Quote accepted by the caller.")
 
 
 class StartWebsiteScore(QuoteWebsiteScore):
@@ -418,6 +445,65 @@ def operations() -> dict[str, Operation]:
             _PROJECT + "/scorecards",
             ScorecardChoices,
             response_list="scorecards",
+        ),
+        Operation(
+            "request_document_upload",
+            "Request a document",
+            "Get a signed-in browser link when the host cannot access the file. Poll get_document_status afterwards.",
+            NewJob,
+            "POST",
+            _PROJECT + "/documents/handoff",
+            DocumentHandoff,
+        ),
+        Operation(
+            "begin_document_upload",
+            "Upload a document",
+            "Reserve a native upload. Use the browser link or the host's private transfer metadata.",
+            DocumentUploadInput,
+            "POST",
+            _PROJECT + "/documents",
+            DocumentHandoff,
+            frozenset({"filename", "size", "sha256"}),
+        ),
+        Operation(
+            "get_document_status",
+            "Check document",
+            "Check preparation before quoting.",
+            DocumentInput,
+            "GET",
+            _PROJECT + "/documents/{upload_id}",
+            DocumentStatus,
+        ),
+        Operation(
+            "complete_document_upload",
+            "Finish document upload",
+            "Submit transferred bytes for scanning and preparation.",
+            DocumentInput,
+            "POST",
+            _PROJECT + "/documents/{upload_id}/complete",
+            DocumentStatus,
+        ),
+        Operation(
+            "quote_document_score",
+            "Quote document scoring",
+            "Price the ready document against selected scorecards.",
+            DocumentScore,
+            "POST",
+            _PROJECT + "/quotes",
+            QuoteOut,
+            frozenset({"document_id", "tier", "scorecard_ids"}),
+            quote_action="score",
+        ),
+        Operation(
+            "start_document_score",
+            "Score a document",
+            "Start the quoted document score. Reuse the request ID on retry.",
+            StartDocumentScore,
+            "POST",
+            _PROJECT + "/score-runs",
+            ScorecardRunOut,
+            frozenset({"document_id", "tier", "scorecard_ids", "quote_id"}),
+            destructive=True,
         ),
         Operation(
             "quote_website_score",

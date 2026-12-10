@@ -22,7 +22,9 @@ async def test_unconnected_agent_discovers_the_authorization_server(store, monke
 
 
 @asynccontextmanager
-async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, settings=None, files=None, **reach):
+async def connected_agent(
+    store, org_id, monkeypatch, *, browser_auth=False, settings=None, files=None, staging=None, **reach
+):
     """Connect a registered client to the real ASGI stack using the owner's explicit grant."""
     import base64
     import hashlib
@@ -47,12 +49,17 @@ async def connected_agent(store, org_id, monkeypatch, *, browser_auth=False, set
     monkeypatch.setattr(storage, "get_db", lambda: store.db)
     if settings:
         monkeypatch.setattr(wiring, "get_settings", lambda: settings)
-    if files:
+    if files or staging:
 
         class TestAgentTools(mcp_server.AgentTools):
             def __init__(self, agent_settings):
                 super().__init__(agent_settings)
-                self.api.dependency_overrides[get_files] = lambda: files
+                from personascore.sites.backend.document_routes import quarantine
+
+                if files:
+                    self.api.dependency_overrides[get_files] = lambda: files
+                if staging:
+                    self.api.dependency_overrides[quarantine] = lambda: staging
 
         monkeypatch.setattr(mcp_server, "AgentTools", TestAgentTools)
     app = wiring.create_app()
@@ -833,3 +840,30 @@ async def test_agent_billing_can_read_history_and_start_sandbox_checkout(store, 
         )
         assert checkout["url"] == "https://checkout.stripe.test/local"
         assert (await call(session, "get_workspace_billing", **key))["balance"] == wallet["balance"]
+
+
+async def test_agent_upload_exposes_transfer_capability_only_in_host_metadata(store, project, monkeypatch):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    secret = "https://storage.example/private-session"
+
+    async def begin(*args):
+        return secret
+
+    staging = SimpleNamespace(begin_upload=begin)
+    async with connected_agent(
+        store, project.org_id, monkeypatch, staging=staging, project_id=project.id, grants=["read", "run"]
+    ) as (session, _, _, _):
+        params = {"request_id": str(uuid4()), "project_id": "acme-onboarding"}
+        received = await session.call_tool(
+            "begin_document_upload", {**params, "filename": "draft.md", "sha256": "a" * 64, "size": 10}
+        )
+        assert not received.is_error, received.content
+        assert received.meta == {"upload_url": secret} and secret not in str(received.content)
+        uid = received.structured_content["id"]
+        assert received.structured_content["browser_url"].endswith("?upload=" + uid)
+        status = await session.call_tool("get_document_status", {"project_id": params["project_id"], "upload_id": uid})
+        assert status.structured_content["state"] == "waiting"
+        human = await session.call_tool("request_document_upload", params)
+        assert not human.is_error and human.structured_content["id"] != uid

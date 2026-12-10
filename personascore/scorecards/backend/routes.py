@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from personascore.general.backend.api.schemas import job_out
 from personascore.general.backend.config import Settings, get_settings
-from personascore.general.backend.store import Store
+from personascore.general.backend.store import FileStore, Store, get_files
 from personascore.general.backend.store.evaluations import Evaluation
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import reference
-from personascore.general.backend.store.score_runs import ScoreRun
+from personascore.general.backend.store.score_runs import ScoreRun, WebSource
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
 from personascore.general.backend.tenancy.references import addressed
 from personascore.general.backend.tenancy.scope import load_project
@@ -68,6 +68,8 @@ async def run_out(store: Store, scope: ProjectScope, run: ScoreRun, job: Job) ->
         id=run.id,
         project_id=run.project_id,
         url=run.url,
+        source=run.document or WebSource(url=run.url),
+        has_cover=run.has_cover,
         viewport=run.viewport,
         tier=run.tier,
         passing_score=run.passing_score,
@@ -135,6 +137,7 @@ async def start(
             project,
             user.uid,
             body.url,
+            document_id=body.document_id,
             tier=body.tier,
             quote_id=body.quote_id,
             scorecard_ids=body.scorecard_ids,
@@ -160,4 +163,23 @@ async def get_run(
         **(await run_out(store, scope, run, job)).model_dump(),
         capture=capture_out(capture) if capture else None,
         evaluations=[evaluation_out(evaluations[card_id]) for card_id in run.scorecard_ids if card_id in evaluations],
+    )
+
+
+@router.get(_RUNS + "/{run_id}/cover", response_class=Response)
+async def run_cover(
+    run_id: str,
+    project: Project = Depends(load_project),
+    store: Store = Depends(get_store),
+    files: FileStore = Depends(get_files),
+) -> Response:
+    """Read the cover stored with this project's immutable evidence."""
+    run = await store.score_runs.get(project.scope, run_id)
+    capture = await store.captures.get(project.scope, run.capture_id) if run and run.capture_id else None
+    if capture is None or capture.cover_path is None:
+        raise HTTPException(404, "This run has no cover.")
+    return Response(
+        await files.get_bytes(capture.cover_path),
+        media_type="image/webp",
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
     )

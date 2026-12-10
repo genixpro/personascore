@@ -60,6 +60,8 @@ class SavedGrade(ProjectDocument):
     """A completed terminal report and the managed PDF it grades."""
 
     report: DocumentGrade = Field(description="Scoring result with its pinned rubric and evidence.")
+    original: str | None = Field(default=None, description="Native upload retained in this workspace.")
+    cover: str | None = Field(default=None, description="First-page cover retained in this workspace.")
     evidence: str = Field(description="Path to the capture relative to the workspace's managed directory.")
 
 

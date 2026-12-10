@@ -15,11 +15,12 @@ from personascore.general.backend.api.reference import EXAMPLES, render
 from personascore.general.backend.config import REPO_ROOT
 from personascore.personas.backend.public import router as personas
 from personascore.scorecards.backend.public import router as scores
+from personascore.sites.backend.document_routes import document_router
 from personascore.sites.backend.public import router as captures
 from personascore.workspace.backend.public import router as projects
 
 GUIDE = Path(__file__).with_name("developers.html")
-PUBLIC = (projects, personas, scores, captures, jobs)
+PUBLIC = (projects, personas, scores, captures, jobs, document_router(public=True))
 
 
 @cache

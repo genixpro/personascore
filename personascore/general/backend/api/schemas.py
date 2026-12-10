@@ -63,6 +63,9 @@ class ConfigOut(Out):
     model_config = ConfigDict(json_schema_extra=optional_response_fields)
 
     firebase: FirebaseConfig = Field(description="Firebase web config to sign in with.")
+    document_scoring: bool = Field(
+        default=False, description="Native document intake is configured.", json_schema_extra={"x-response-optional": True}
+    )
     agent_session: bool = Field(
         default=False,
         description="This browser has a delegated Persona Score session cookie.",

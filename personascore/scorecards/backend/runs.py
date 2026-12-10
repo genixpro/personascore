@@ -27,7 +27,7 @@ from personascore.general.backend.store.evaluations import CriterionResult, Eval
 from personascore.general.backend.store.jobs import Job
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.references import reference
-from personascore.general.backend.store.score_runs import RunCard, RunPatch, ScoreRun
+from personascore.general.backend.store.score_runs import NativeSource, RunCard, RunPatch, ScoreRun
 from personascore.general.backend.store.score_selection import ScoreSelectionError, select_scorecards
 from personascore.general.backend.store.scorecards import Scorecard
 from personascore.general.backend.store.wallet import Tier
@@ -77,6 +77,46 @@ async def start_run(
     uid: str,
     url: str | None,
     *,
+    document_id: str | None = None,
+    tier: Tier = "standard",
+    quote_id: str | None = None,
+    scorecard_ids: list[str],
+    capture: Capture | None = None,
+) -> tuple[ScoreRun, Job]:
+    """Keep preparation alive until the new run owns its immutable evidence."""
+    if document_id is None:
+        return await _start_run(
+            store, settings, project, uid, url, tier=tier, quote_id=quote_id, scorecard_ids=scorecard_ids, capture=capture
+        )
+    async with store.leases.hold(f"document:{document_id}") as held:
+        if held is None:
+            raise RunRefusedError("Document preparation is busy. Try again.")
+        if url or capture:
+            raise RunRefusedError("Choose either a document or a web page.")
+        # Only a released native capture may satisfy the submitted document ID.
+        prepared = await store.captures.get(project.scope, document_id)
+        if prepared is None or prepared.original_path is None:
+            raise RunRefusedError("Prepare the document in this project before scoring it.")
+        return await _start_run(
+            store,
+            settings,
+            project,
+            uid,
+            url,
+            capture=prepared,
+            tier=tier,
+            quote_id=quote_id,
+            scorecard_ids=scorecard_ids,
+        )
+
+
+async def _start_run(
+    store: Store,
+    settings: Settings,
+    project: Project,
+    uid: str,
+    url: str | None,
+    *,
     tier: Tier = "standard",
     quote_id: str | None = None,
     scorecard_ids: list[str],
@@ -111,7 +151,14 @@ async def start_run(
         )
     run_id = new_id("run")
     quote = await reserve(
-        store, settings, scope, "score", page, tier=tier, quote_id=quote_id, scorecard_ids=[card.id for card in cards]
+        store,
+        settings,
+        scope,
+        "score",
+        capture.id if capture and capture.original_path else page,
+        tier=tier,
+        quote_id=quote_id,
+        scorecard_ids=[card.id for card in cards],
     )
     # The quote id doubles as the job id (billing/usage.py), so the hold and the job settle together.
     job_id = quote.id
@@ -137,6 +184,8 @@ async def start_run(
         url=page,
         capture_id=capture.id if capture else None,
         viewport=Viewport(capture.viewport) if capture else Viewport.desktop,
+        document=NativeSource(document_id=capture.id, filename=capture.url) if capture and capture.original_path else None,
+        has_cover=bool(capture and capture.cover_path),
         tier=tier,
         model=quote.model,
         effort=quote.effort,
@@ -206,7 +255,9 @@ async def _execute(bench: Workbench, scope: ProjectScope, run: ScoreRun, progres
         return
     if capture is None:
         capture = await take_capture(store, files, scope, bench.capturer, url=run.url, viewport=Viewport(run.viewport))
-        await store.score_runs.update(scope, run.id, RunPatch(capture_id=capture.id))
+        await store.score_runs.update(
+            scope, run.id, RunPatch(capture_id=capture.id, has_cover=capture.cover_path is not None)
+        )
     # Retain the original capture for every stage, including after a worker restart.
     if capture.outcome != CaptureOutcome.ok or capture.pdf_path is None:
         await progress.fail(capture.detail or "The page could not be captured.")

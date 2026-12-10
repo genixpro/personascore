@@ -26,6 +26,7 @@ from personascore.personas.backend import characters, research, suggestions
 from personascore.scorecards.backend import avatars as scorecard_avatars
 from personascore.scorecards.backend import drafts as scorecard_drafts
 from personascore.scorecards.backend import runs as scoring_runs
+from personascore.sites.backend import document_intake, document_maintenance
 from personascore.workspace.backend import analysis
 
 # Modules that register tasks with @work.task or sweepers with @work.sweeper must be imported here, as well as by
@@ -33,6 +34,8 @@ from personascore.workspace.backend import analysis
 # UnknownTaskError. Add each module's import here as it gains background work.
 TASK_MODULES = (
     jobs,
+    document_intake,
+    document_maintenance,
     characters,
     research,
     suggestions,
@@ -86,6 +89,7 @@ async def _work(task: str | None, payload: dict[str, object]) -> None:
     # store's HTTP sessions with them. Only the Cloud Storage store has sessions to close (the local one and test
     # fakes have no `close`), so it is looked up rather than added to the FileStore protocol.
     finally:
+        await document_intake.close_quarantine()
         await close_clients()
         close_files = getattr(files, "close", None)
         if close_files is not None:

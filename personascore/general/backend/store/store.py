@@ -45,6 +45,7 @@ from personascore.general.backend.store.suggestions import (
     ScorecardDraftRepository,
 )
 from personascore.general.backend.store.teams import Teams
+from personascore.general.backend.store.uploads import UploadRepository
 from personascore.general.backend.store.users import UserRepository
 from personascore.general.backend.store.wallet import QuoteRepository, WalletRepository
 from personascore.general.backend.work.leases import Leases
@@ -124,6 +125,7 @@ class Store:
         self.product_analyses = ProductAnalysisRepository(self.db)
         self.persona_suggestions = PersonaSuggestionsRepository(self.db)
         self.scorecard_drafts = ScorecardDraftRepository(self.db)
+        self.uploads = UploadRepository(self.db)
         self.captures = CaptureRepository(self.db)
         self.scorecards = ScorecardRepository(self.db)
         # The icon each scorecard is recognised by, one per lineage (scorecard_avatars.py).
@@ -181,6 +183,7 @@ class Store:
             self.personas,
             self.committees,
             self.captures,
+            self.uploads,
             self.scorecards,
             self.scorecard_avatars,
             self.evaluations,

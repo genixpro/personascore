@@ -42,6 +42,7 @@ from personascore.personas.backend.directory import router as directory_router
 from personascore.personas.backend.editorial import seed_directory
 from personascore.personas.backend.routes import router as personas_router
 from personascore.scorecards.backend.routes import router as scorecards_router
+from personascore.sites.backend.document_routes import document_router
 from personascore.sites.backend.routes import router as sites_router
 from personascore.workspace.backend.routes import router as workspace_router
 from personascore.workspace.backend.team import router as team_router
@@ -142,6 +143,7 @@ def create_app() -> FastAPI:
     app.include_router(committees_router)
     app.include_router(directory_router)
     app.include_router(sites_router)
+    app.include_router(document_router(public=False))
     app.include_router(scorecards_router)
     app.include_router(optimizer_router)
 

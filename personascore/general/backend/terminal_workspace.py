@@ -80,11 +80,11 @@ class Workspace:
             raise ValueError("The stored evidence does not match this run.")
         return data
 
-    def save_evidence(self, digest: str, pdf: bytes) -> Path:
+    def save_evidence(self, digest: str, pdf: bytes, suffix: str = ".pdf") -> Path:
         """Publish captured evidence once before publishing a report that refers to it."""
         folder = self.root / "evidence"
         folder.mkdir(exist_ok=True)
-        path = folder / f"{digest}.pdf"
+        path = folder / f"{digest}{suffix}"
         try:
             atomic_write(path, pdf)
         except FileExistsError:

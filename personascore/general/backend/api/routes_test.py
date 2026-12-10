@@ -40,6 +40,7 @@ async def test_config_carries_what_the_web_app_needs_to_sign_in(monkeypatch: pyt
     assert response.status_code == 200
     assert response.json() == {
         "agent_session": False,
+        "document_scoring": False,
         "firebase": {"api_key": "key", "auth_domain": "pscore.example", "project_id": "pscore-proj", "app_id": "app-1"},
         "auth_dev_user": None,
         "events_origin": "https://events.example",

@@ -136,3 +136,16 @@ In the terminal, `./pscore test` (including edit and commit profiles) and the ba
 coverage stage of `./pscore check` use at most four pytest workers per invocation.
 On smaller machines pytest can choose fewer. Set `PYTEST_XDIST_AUTO_NUM_WORKERS=2`
 to reduce the count further for a busy machine.
+
+## Scoring a native document
+
+Use `./pscore score run --file proposal.docx --scorecard card.yaml` for a native draft.
+Office, OpenDocument, and UTF-8 text inputs use the pinned Gotenberg LibreOffice image through Docker.
+Install Poppler for PDF rendering. Markdown is scored as plain source text. Images use Poppler for the cover preview. Saved runs include private workspace paths for the native original and cover.
+
+For hosted History, set `PERSONASCORE_API_KEY` to a project-scoped key with read and run grants.
+Use `./pscore score submit --file proposal.docx --project PROJECT --card 'scorecard:first-impression@1' --max-scores 2 --output json`.
+Without a maximum the terminal asks for approval after displaying the quote. Reuse the printed
+`--request-id` after an interruption. Progress goes to stderr and the created run goes to stdout.
+
+With `--project` and the installation database, `score run --file` uses the installation’s configured scanner and publishes the original, scored pages and cover into shared History. A portable `--workspace` uses the local renderer.

@@ -17,6 +17,7 @@ from personascore.general.backend.api import app as app_module
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import FileStore, Store, get_files
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
+from personascore.sites.backend.document_routes import quarantine
 
 TEST_USER = User(uid=USER_ID, email="t@example.com", name="Tess Tester", email_verified=True)
 OTHER_USER = User(uid="user_other", email="o@example.com", name="Otto Other", email_verified=True)
@@ -35,6 +36,7 @@ async def api_client(
     user: User = TEST_USER,
     settings: Settings | None = None,
     files: FileStore | None = None,
+    staging: FileStore | None = None,
 ) -> AsyncIterator[httpx.AsyncClient]:
     """A client whose every request is made by `user`, against `store`, under `settings` (defaults if None).
 
@@ -50,5 +52,6 @@ async def api_client(
     app.dependency_overrides[current_user] = lambda: user
     app.dependency_overrides[get_settings] = lambda: chosen
     app.dependency_overrides[get_files] = (lambda: files) if files is not None else _no_files
+    app.dependency_overrides[quarantine] = (lambda: staging) if staging is not None else _no_files
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client
