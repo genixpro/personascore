@@ -1,9 +1,9 @@
-"""Where a rendered screen's headings, buttons, links and fields sit, and how that differs from the reference.
+"""Where a rendered screen's headings, buttons, links and fields sit, and how that differs from the last version.
 
-The screenshot comparison (browser_driver.matches) must tolerate anti-aliasing noise, so it passes any change under
-0.1% of the screen's pixels: on 2026-12-09 it let "Try again" move 340px along an error card. Positions carry no
-rendering noise, so this second comparison can be tight. Each scene keeps one `<scene>.layout.json` beside its
-screenshots, holding the landmarks at each width; both themes must match it, since a theme changes colour, not place.
+The screenshot comparison (browser_driver.pixel_change) must tolerate anti-aliasing noise, so it passes any change
+under 0.1% of the screen's pixels: on 2026-12-09 it let "Try again" move 340px along an error card. Positions carry
+no rendering noise, so this second comparison can be tight. The last version's landmarks are kept with its cached
+captures, one `<scene>-<theme>-<width>.json` beside each screenshot.
 
 A landmark is named by its accessible text, so a relabelled button reads as one gone and one new.
 """
@@ -94,20 +94,14 @@ def _axis(delta: int, positive: str, negative: str) -> list[str]:
     return [f"{abs(delta)}px {positive if delta > 0 else negative}"]
 
 
-def write_layout(path: Path, layouts: dict[int, list[Landmark]]) -> None:
-    """Store a scene's landmarks by viewport width, one landmark to a line so a review diff reads clearly."""
-    lines = ["{"]
-    for i, (width, marks) in enumerate(sorted(layouts.items())):
-        lines.append(f'  "{width}": [')
-        lines.extend(f"    {json.dumps(asdict(m))}{',' if j < len(marks) - 1 else ''}" for j, m in enumerate(marks))
-        lines.append("  ]" + ("," if i < len(layouts) - 1 else ""))
-    lines.append("}")
-    path.write_text("\n".join(lines) + "\n")
+def write_marks(path: Path, marks: list[Landmark]) -> None:
+    """Store one capture's landmarks, one to a line."""
+    path.write_text("[\n" + ",\n".join(f"  {json.dumps(asdict(m))}" for m in marks) + "\n]\n")
 
 
-def read_layout(path: Path) -> dict[int, list[Landmark]] | None:
-    """A scene's stored landmarks by width, or None when it has no layout reference yet."""
+def read_marks(path: Path) -> list[Landmark]:
+    """One capture's stored landmarks; none when the capture kept none."""
     if not path.is_file():
-        return None
-    stored = cast(dict[str, list[dict[str, object]]], json.loads(path.read_text()))
-    return {int(width): [Landmark(**cast(dict[str, int], m)) for m in marks] for width, marks in stored.items()}
+        return []
+    stored = cast(list[dict[str, object]], json.loads(path.read_text()))
+    return [Landmark(**cast(dict[str, int], m)) for m in stored]

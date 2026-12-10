@@ -273,7 +273,7 @@ def format_command() -> None:
 @app.command()
 def check(
     no_review: Annotated[bool, typer.Option("--no-review", help="Skip the advisory agent design review.")] = False,
-    snapshots: Annotated[bool, typer.Option("--snapshots", help="Also compare UI screenshot references.")] = False,
+    snapshots: Annotated[bool, typer.Option("--snapshots", help="Also compare every screen with the last version.")] = False,
     tighten: Annotated[bool, typer.Option("--tighten", help="Raise coverage floors and lower findings.")] = False,
 ) -> None:
     """Everything a change must pass before it is committed: lint, then all tests."""
@@ -340,7 +340,7 @@ def check(
                     coverage.tighten(env.REPO_ROOT, measured)
     if snapshots or os.environ.get("GITHUB_ACTIONS") == "true" or browser.touches_ui(gates.changed(env.REPO_ROOT)):
         failed += run_steps(
-            [("browser accessibility and layout", lambda: browser.run(snapshots=snapshots, design_review=not no_review))]
+            [("browser accessibility and layout", lambda: browser.run(compare=snapshots, design_review=not no_review))]
         )
     finish(failed, "Check")
 

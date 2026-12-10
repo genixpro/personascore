@@ -41,7 +41,7 @@ def test_a_misspelt_option_step_or_status_is_refused(options):
 
 
 def test_scene_names_are_unique():
-    """Each name is the file name of four reference images, so two scenes may not share one."""
+    """Each name labels the scene's captures and its changes in the report, so two scenes may not share one."""
     with pytest.raises(ValueError, match="twice"):
         parse_scenes('[["a", "/", "x"], ["a", "/b", "y"]]')
 

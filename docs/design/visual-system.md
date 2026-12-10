@@ -8,7 +8,7 @@ Keep the shell and page heading usable during reads. Give the waiting region an 
 
 ## Acceptance checks
 
-Exercise an initial read, empty result, failure and retry, and data refresh. Use fixture data for UI tests and reference images. Verify the accessible name and state of every control and respect reduced-motion preferences.
+Exercise an initial read, empty result, failure and retry, and data refresh. Use fixture data for UI tests and the browser gate. Verify the accessible name and state of every control and respect reduced-motion preferences.
 
 ## Building a screen
 
@@ -60,9 +60,10 @@ component in `general/frontend/ui/`, a test beside it, gallery examples in both 
 tables above. FormCard, ItemList, Stat, Filters and FormActions were added this way on 2026-12-09. A screen built
 from a one-off composition is the next screen to drift.
 
-**Before pushing,** run `./pscore ui audit` and `./pscore check --snapshots`. Look at each changed screenshot in
-both themes and at phone width, and give the screen's fixtures in `browser_driver.py` at least one populated row,
+**Before pushing,** run `./pscore ui audit` and `./pscore check --snapshots`. Look at each screen it reports as
+changed since the last version (before, after and diff images in `.local/ui-diffs/`) in both themes and at phone
+width, and give the screen's fixtures in `browser_driver.py` at least one populated row,
 so the audit sees the rows and not only the empty state.
 
 
-Use the shared screen header with breadcrumb navigation. Include loading, error and action states in the screenshot fixtures. The snapshot gate checks control positions against the recorded layout.
+Use the shared screen header with breadcrumb navigation. Include loading, error and action states in the screenshot fixtures. The snapshot gate compares each screen and its control positions with the last version.

@@ -33,6 +33,15 @@ jobs:
           npm install --global pnpm@12.25.1
           ./pscore install
           ./pscore check --snapshots
+      # Every screen compared with the last version (the parent commit on main, trunk on a pull request): a report of
+      # what changed, with before, after and diff images, to look at rather than a pass or fail.
+      - name: Keep the screens changed since the last version
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-diffs
+          path: .local/ui-diffs
+          if-no-files-found: ignore
 
   images:
     runs-on: ubuntu-24.04

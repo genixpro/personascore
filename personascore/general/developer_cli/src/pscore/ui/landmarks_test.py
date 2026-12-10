@@ -6,7 +6,7 @@ screen. Positions carry no rendering noise, so these comparisons are tight.
 
 import pytest
 
-from pscore.ui.landmarks import TOLERANCE_PX, Landmark, landmark_changes, read_layout, write_layout
+from pscore.ui.landmarks import TOLERANCE_PX, Landmark, landmark_changes, read_marks, write_marks
 
 pytestmark = pytest.mark.unit
 
@@ -51,9 +51,9 @@ def test_repeated_names_are_matched_in_order():
     assert landmark_changes([first, second], [first, lower]) == ["button 'Revoke' moved 60px down"]
 
 
-def test_a_layout_reads_back_as_written(tmp_path):
-    """References are JSON by width, one file per scene, shared by both themes."""
-    path = tmp_path / "team.layout.json"
-    write_layout(path, {390: [RETRY], 1440: [RETRY, LINK]})
-    assert read_layout(path) == {390: [RETRY], 1440: [RETRY, LINK]}
-    assert read_layout(tmp_path / "missing.layout.json") is None
+def test_a_capture_s_landmarks_read_back_as_written(tmp_path):
+    """The last version's landmarks are cached with its screenshot and compared on a later run."""
+    path = tmp_path / "team-light-1440.json"
+    write_marks(path, [RETRY, LINK])
+    assert read_marks(path) == [RETRY, LINK]
+    assert read_marks(tmp_path / "missing.json") == []

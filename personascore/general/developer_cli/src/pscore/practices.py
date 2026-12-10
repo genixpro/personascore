@@ -29,28 +29,17 @@ def placements(root: Path) -> dict[str, str]:
 VIEW_SEPARATOR = "--"
 
 
-def missing_references(root: Path, extra: frozenset[str] = frozenset()) -> list[str]:
-    """Require both themes and viewports for each destination and each `extra` scene; home redirects to projects."""
-    return [
-        f"{name}-{theme}-{width}.png"
-        for name in sorted((placements(root).keys() - {"home"}) | extra)
-        for theme in ("dark", "light")
-        for width in (1440, 390)
-        if not (root / "docs/ui-snapshots" / f"{name}-{theme}-{width}.png").is_file()
-    ]
-
-
 def coverage_problems(root: Path, scenes: list[str]) -> list[str]:
-    """What the screens and their browser scenes lack, screens and scenes first, then references.
+    """What the screens and their browser scenes lack, as screen and scene names.
 
-    Every screen needs a scene of its own name; a `<screen>--<view>` scene must name a registered screen; and
-    every scene needs its four references.
+    Every screen needs a scene of its own name, and a `<screen>--<view>` scene must name a registered screen. The
+    browser gate captures each scene in both themes and at both widths and compares it with the last version
+    (pscore/ui/baseline.py), so no reference images are kept.
     """
     expected = placements(root).keys() - {"home"}
     cases = set(scenes)
-    views = frozenset(c for c in cases if VIEW_SEPARATOR in c)
     orphans = {c for c in cases - expected if c.split(VIEW_SEPARATOR, 1)[0] not in expected}
-    return sorted((expected - cases) | orphans) + missing_references(root, views - orphans)
+    return sorted((expected - cases) | orphans)
 
 
 @design.command(name="placements")
@@ -65,8 +54,8 @@ def check() -> None:
     cases = [scene.name for scene in load_scenes()]
     problems = coverage_problems(env.REPO_ROOT, cases)
     if problems:
-        raise typer.BadParameter("Screen or screenshot missing: " + ", ".join(problems))
-    typer.echo(f"{len(cases)} screens and views have a browser case and four reference images each.")
+        raise typer.BadParameter("Screen or browser case missing: " + ", ".join(problems))
+    typer.echo(f"{len(cases)} screens and views each have a browser case.")
 
 
 def grounding_rate(rows: list[dict]) -> float:

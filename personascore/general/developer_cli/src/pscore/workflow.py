@@ -40,7 +40,7 @@ def install_hooks() -> int:
 
 @ui.command()
 def review() -> None:
-    """Run the browser gate and request design feedback on changed captures."""
+    """Run the browser gate and request design feedback on the screens changed since the last version."""
     raise typer.Exit(browser.run(design_review=True))
 
 
@@ -52,9 +52,13 @@ def audit() -> None:
 
 
 @ui.command()
-def snapshot(update: bool = typer.Option(False, "--update", help="Write new screenshot references.")) -> None:
-    """Compare the reference screens in both themes or update intended differences."""
-    raise typer.Exit(browser.run(snapshots=True, update=update))
+def snapshot(
+    base: str | None = typer.Option(
+        None, "--base", help="The version to compare with; by default where this work leaves origin/main."
+    ),
+) -> None:
+    """Compare every screen, in both themes and at both widths, with the last version, and report what changed."""
+    raise typer.Exit(browser.run(compare=True, base=base))
 
 
 ANALYSES = {

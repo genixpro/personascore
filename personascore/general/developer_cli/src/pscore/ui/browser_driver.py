@@ -8,7 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Browser, Page, Route, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Route, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
 
 # This file runs as a script in the app's environment (browser.py), where the CLI package is not installed. Its own
 # source tree goes on the path so it shares the visual system's rules with the CLI and their unit tests.
@@ -22,14 +23,13 @@ from pscore.ui.design_rules import (
     design_findings,
     stale_allowances,
 )
-from pscore.ui.landmarks import LANDMARK_SCRIPT, Landmark, landmark_changes, read_layout, write_layout
+from pscore.ui.landmarks import LANDMARK_SCRIPT, Landmark, landmark_changes, read_marks, write_marks
 from pscore.ui.scenes import Scene, load_scenes
 
 ROOT = Path(__file__).resolve().parents[6]
-# Chromium uses the host's font rasterizer and system fallbacks. Keep Linux CI references beside the macOS set.
-REFERENCES = ROOT / "docs/ui-snapshots"
-if sys.platform == "linux":
-    REFERENCES = REFERENCES / "linux"
+# How long the last version gets to show a scene before the scene counts as new: a screen it did not have, or one
+# whose readiness text or steps have since changed.
+BASE_TIMEOUT_MS = 10_000
 # Each readiness marker belongs to the loaded screen rather than its navigation or loading skeleton.
 SCENES = load_scenes()
 PROJECT = {
@@ -812,52 +812,111 @@ _COMPARE = """async ([a, b, strong, faint]) => {
 }"""
 
 
-def matches(page: Page, expected: Path, image: bytes) -> bool:
-    """Use the upstream two-threshold pixel comparison to tolerate antialiasing noise."""
-    if not expected.exists():
-        return False
-    reference = expected.read_bytes()
-    if reference == image:
-        return True
-    urls = ["data:image/png;base64," + base64.b64encode(png).decode() for png in (reference, image)]
+def pixel_change(page: Page, before: bytes, after: bytes) -> tuple[str, bytes | None] | None:
+    """How two captures differ beyond rendering noise, in words with a diff image, or None when they match."""
+    if before == after:
+        return None
+    urls = ["data:image/png;base64," + base64.b64encode(png).decode() for png in (before, after)]
     result = page.evaluate(_COMPARE, [*urls, CHANNEL_TOLERANCE, FAINT_TOLERANCE])
-    if (
-        result["same_size"]
-        and result["changed"] <= result["total"] * MAX_CHANGED
-        and result["faint"] <= result["total"] * MAX_FAINT
-    ):
-        return True
-    folder = ROOT / ".local/ui-diffs"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / expected.name).write_bytes(image)
-    if result["diff"]:
-        (folder / f"{expected.stem}.diff.png").write_bytes(base64.b64decode(result["diff"].split(",", 1)[1]))
-    return False
+    diff = base64.b64decode(result["diff"].split(",", 1)[1]) if result["diff"] else None
+    if not result["same_size"]:
+        return "the screenshot changed size", diff
+    if result["changed"] <= result["total"] * MAX_CHANGED and result["faint"] <= result["total"] * MAX_FAINT:
+        return None
+    share = (result["changed"] + result["faint"]) / result["total"]
+    return f"{share:.1%} of pixels changed", diff
 
 
-def layout_path(scene: str) -> Path:
-    """The scene's landmark reference, beside its screenshots and shared by both themes."""
-    return REFERENCES / f"{scene}.layout.json"
+class Comparison:
+    """The last version's captures, taken now or reused from `cache`, and what changed in this version against them.
 
+    Writes each changed screen's before, after and diff images, and a report.md listing every change, to `report`.
+    """
 
-def layout_findings(scene: str, width: int, marks: list[Landmark]) -> list[str]:
-    """How the landmarks differ from the scene's reference at this width, as audit lines; a missing one is a line."""
-    stored = read_layout(layout_path(scene))
-    if stored is None or width not in stored:
-        return [f"no layout reference at {width}px; run `pscore ui snapshot --update` and review it"]
-    changes = landmark_changes(stored[width], marks)
-    if not changes:
-        return []
-    # A long list means one cause, such as a taller header, shifted everything; the first few name it.
-    shown = "; ".join(changes[:5]) + (f"; and {len(changes) - 5} more" if len(changes) > 5 else "")
-    return [f"layout changed: {shown}"]
+    def __init__(self, browser: Browser, base_build: Path | None, cache: Path, report: Path, base_name: str) -> None:
+        self.browser = browser
+        self.base_build = base_build
+        self.cache = cache
+        self.report = report
+        self.base_name = base_name
+        # Captured afresh unless an earlier run left a complete set for this version.
+        self.reuse = (cache / "complete").is_file()
+        cache.mkdir(parents=True, exist_ok=True)
+        report.mkdir(parents=True, exist_ok=True)
+        self.changes: list[str] = []
+        self.context: BrowserContext | None = None
 
+    def open(self, width: int, theme: str) -> None:
+        """Start the last version's browser context for one width and theme, unless its captures are reused."""
+        if not self.reuse and self.base_build:
+            self.context = new_context(self.browser, width, theme, self.base_build)
 
-def save_for_review(expected: Path, image: bytes) -> None:
-    """Keep a capture whose pixels or landmarks changed in .local/ui-diffs, for the person reviewing the change."""
-    folder = ROOT / ".local/ui-diffs"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / expected.name).write_bytes(image)
+    def close(self) -> None:
+        """End the last version's context for the width and theme just checked."""
+        if self.context:
+            self.context.close()
+            self.context = None
+
+    def before(self, scene: Scene, label: str) -> tuple[bytes, list[Landmark]] | None:
+        """The last version's capture of `scene`, or None when it could not show the scene."""
+        image, marks, missing = self.cache / f"{label}.png", self.cache / f"{label}.json", self.cache / f"{label}.new"
+        if not self.reuse and self.context:
+            page = self.context.new_page()
+            page.set_default_timeout(BASE_TIMEOUT_MS)
+            hold_loading_scene(page, scene.name)
+            try:
+                stage(page, scene)
+                page.get_by_text(scene.ready, exact=True).first.wait_for()
+                page.evaluate("document.fonts.ready")
+                image.write_bytes(page.screenshot(animations="disabled"))
+                write_marks(marks, [Landmark(**mark) for mark in page.evaluate(LANDMARK_SCRIPT)])
+            except PlaywrightError:
+                missing.write_text("")
+            finally:
+                page.close()
+        if not image.is_file():
+            return None
+        return image.read_bytes(), read_marks(marks)
+
+    def compare(self, page: Page, scene: Scene, label: str, review_dir: Path | None) -> None:
+        """Capture this version of the open scene and record how it differs from the last version's."""
+        after = page.screenshot(animations="disabled")
+        marks = [Landmark(**mark) for mark in page.evaluate(LANDMARK_SCRIPT)]
+        before = self.before(scene, label)
+        if before is None:
+            self.changes.append(f"{label}: new, not shown by {self.base_name}")
+            (self.report / f"{label}.after.png").write_bytes(after)
+            if review_dir:
+                (review_dir / f"{label}.png").write_bytes(after)
+            return
+        pixels = pixel_change(page, before[0], after)
+        moved = landmark_changes(before[1], marks)
+        if pixels is None and not moved:
+            return
+        words = ([pixels[0]] if pixels else []) + (
+            # A long list means one cause, such as a taller header, shifted everything; the first few name it.
+            ["; ".join(moved[:5]) + (f"; and {len(moved) - 5} more" if len(moved) > 5 else "")] if moved else []
+        )
+        self.changes.append(f"{label}: {'; '.join(words)}")
+        (self.report / f"{label}.before.png").write_bytes(before[0])
+        (self.report / f"{label}.after.png").write_bytes(after)
+        if pixels and pixels[1]:
+            (self.report / f"{label}.diff.png").write_bytes(pixels[1])
+        if review_dir:
+            (review_dir / f"{label}.png").write_bytes(after)
+
+    def finish(self) -> None:
+        """Mark a fresh set of captures complete for reuse, then write and print the report."""
+        if not self.reuse:
+            (self.cache / "complete").write_text("")
+        lines = [f"# Screens changed since {self.base_name}", ""]
+        lines += [f"- {change}" for change in self.changes] or ["No screen changed."]
+        (self.report / "report.md").write_text("\n".join(lines) + "\n")
+        print(f"Screens changed since {self.base_name}: {len(self.changes) or 'none'}")
+        for change in self.changes:
+            print(f"  {change}")
+        if self.changes:
+            print(f"Before, after and diff images: {self.report}")
 
 
 def hold_loading_scene(page: Page, name: str) -> None:
@@ -886,60 +945,35 @@ def hold_loading_scene(page: Page, name: str) -> None:
         page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
 
 
-def capture(
-    page: Page,
-    scene: str,
-    label: str,
-    width: int,
-    *,
-    snapshots: bool,
-    update: bool,
-    review_dir: Path | None,
-    layouts: dict[str, dict[int, list[Landmark]]],
+def new_context(browser: Browser, width: int, theme: str, build: Path) -> BrowserContext:
+    """A browser context at one width and theme that serves `build` and the fixture API."""
+    context = browser.new_context(
+        viewport={"width": width, "height": 920},
+        reduced_motion="reduce",
+        locale="en-US",
+        timezone_id="UTC",
+        service_workers="block",
+    )
+    context.add_init_script(f"localStorage.setItem('personascore-theme','{theme}')")
+    context.route("**/*", lambda route: serve(route, build))
+    return context
+
+
+def review(
+    browser: Browser, build: Path, *, comparison: Comparison | None = None, review_dir: Path | None = None
 ) -> list[str]:
-    """Photograph the scene and compare its pixels and landmarks with the references, or record them on update.
+    """Check every screen within each viewport and theme, waiting for loaded content before measurement.
 
-    Returns the audit lines for a screenshot that differs or landmarks that moved. With only `review_dir` (a design
-    review without --snapshots) a changed capture is kept for review and nothing fails.
+    With a `comparison`, each screen is also captured and compared with the last version's. What changed is a
+    report, not a failure: an intended change needs nothing recorded, and only the checks here fail the gate.
     """
-    expected = REFERENCES / f"{label}.png"
-    image = page.screenshot(animations="disabled")
-    marks = [Landmark(**mark) for mark in page.evaluate(LANDMARK_SCRIPT)]
-    if update:
-        expected.parent.mkdir(exist_ok=True)
-        expected.write_bytes(image)
-        layouts.setdefault(scene, {}).setdefault(width, marks)
-        return []
-    pixels = matches(page, expected, image)
-    moved = layout_findings(scene, width, marks)
-    if not pixels or moved:
-        save_for_review(expected, image)
-        if review_dir:
-            (review_dir / expected.name).write_bytes(image)
-    if not snapshots:
-        return []
-    return ([f"{label}: screenshot differs from {expected}"] if not pixels else []) + [
-        f"{label}: {finding}" for finding in moved
-    ]
-
-
-def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, review_dir: Path | None = None) -> list[str]:
-    """Compare screens within each viewport and theme, waiting for loaded content before measurement."""
     failures: list[str] = []
     broken: set[tuple[str, str]] = set()
-    # Each scene's landmarks by width: recorded from the first theme on --update, else compared with the reference.
-    layouts: dict[str, dict[int, list[Landmark]]] = {}
     for width in (390, 1440):
         for theme in ("light", "dark"):
-            context = browser.new_context(
-                viewport={"width": width, "height": 920},
-                reduced_motion="reduce",
-                locale="en-US",
-                timezone_id="UTC",
-                service_workers="block",
-            )
-            context.add_init_script(f"localStorage.setItem('personascore-theme','{theme}')")
-            context.route("**/*", lambda route: serve(route, build))
+            context = new_context(browser, width, theme, build)
+            if comparison:
+                comparison.open(width, theme)
             reference = None
             for scene in SCENES:
                 name = scene.name
@@ -953,19 +987,8 @@ def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, revi
                 if metrics["overflow"] or (reference and reference != metrics):
                     failures.append(f"{label}: layout {metrics}, expected same geometry as {reference} and no overflow")
                 reference = metrics
-                if snapshots or review_dir:
-                    failures.extend(
-                        capture(
-                            page,
-                            name,
-                            label,
-                            width,
-                            snapshots=snapshots,
-                            update=update,
-                            review_dir=review_dir,
-                            layouts=layouts,
-                        )
-                    )
+                if comparison:
+                    comparison.compare(page, scene, label, review_dir)
                 if "--loading" in name:
                     heading = page.get_by_role("heading", level=1).first
                     before = heading.bounding_box()
@@ -974,9 +997,11 @@ def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, revi
                     if name.startswith("personas--") and heading.bounding_box() != before:
                         failures.append(f"{label}: roster heading moved as its data arrived")
                 page.close()
+            if comparison:
+                comparison.close()
             context.close()
-    for name, by_width in layouts.items():
-        write_layout(layout_path(name), by_width)
+    if comparison:
+        comparison.finish()
     failures.extend(stale_allowances(broken))
     return failures
 
@@ -985,15 +1010,27 @@ def main() -> int:
     """Print every screen failure before returning a failing status."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--snapshots", action="store_true")
-    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--compare-cache", type=Path, help="The last version's captures, reused when complete.")
+    parser.add_argument("--base-build", type=Path, help="The last version's build, when its captures are not cached.")
+    parser.add_argument("--base-name", default="the last version")
+    parser.add_argument("--report", type=Path, default=ROOT / ".local/ui-diffs")
     parser.add_argument("--review-dir", type=Path)
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        failures = review(
-            browser, args.build.resolve(), snapshots=args.snapshots, update=args.update, review_dir=args.review_dir
+        comparison = (
+            # Resolved as the build is, since serve() only answers for assets inside the build's real path.
+            Comparison(
+                browser,
+                args.base_build.resolve() if args.base_build else None,
+                args.compare_cache,
+                args.report,
+                args.base_name,
+            )
+            if args.compare_cache
+            else None
         )
+        failures = review(browser, args.build.resolve(), comparison=comparison, review_dir=args.review_dir)
         browser.close()
     for failure in failures:
         print(failure)
