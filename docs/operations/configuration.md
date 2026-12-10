@@ -12,6 +12,7 @@ Operators configure the API, worker and local product CLI from the same installa
 `config init` creates `personascore.toml` with the local preset and a commented schema reference. It refuses to overwrite an existing file. `config show` reports the effective value and source of each setting. It reports credential and connection fields as set or unset. `config validate` checks configuration offline. `doctor` also reports which model roles have their required settings. Use `doctor --api` when credentials for a hosted worker are held in a separate environment.
 
 See the [settings reference](settings-reference.md) for section names, environment variables and field descriptions. See [self-hosting](self-hosting.md) for deployment and account setup.
+If an installation is already running and a task fails, start with the [operator runbook](troubleshooting.md).
 
 ## Set a value
 

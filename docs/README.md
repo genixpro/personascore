@@ -2,7 +2,7 @@
 
 ## Use the app
 
-- [Open Persona Score](https://app.personascore.app) or [read a worked scoring example](../examples/landing-page/README.md).
+- [Score your first hosted project](guides/first-project.md) or [read a worked scoring example](../examples/landing-page/README.md).
 - [Understand grading agreement and research confidence](design/grading-agreement.md).
 - [Read the product design](design/v1.md), including [content optimization](design/content-optimization.md).
 
@@ -27,6 +27,8 @@ See [public API design](design/public-api.md) for native document submission and
 
 - [Compare deployments and run your own instance](operations/self-hosting.md).
 - [Configure the installation](operations/configuration.md) and look up fields in the [settings reference](operations/settings-reference.md).
+- [Troubleshoot a deployment and rehearse a restore](operations/troubleshooting.md).
+- [Understand where drafts, research and scoring evidence go](operations/data-lifecycle.md).
 - [Deploy native document intake](../ops/document-intake/README.md).
 - [Read the dated Google Cloud dependency audit](operations/gcp-dependencies.md).
 

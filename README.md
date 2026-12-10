@@ -84,7 +84,7 @@ ChatGPT and Claude connect to the same endpoint. To have a coding agent connect 
 
 ### Hosted
 
-Sign up at **[app.personascore.app](https://app.personascore.app)**, paste a link, and get a score. No setup, prompts or code.
+Sign up at **[app.personascore.app](https://app.personascore.app)** and follow [your first project](docs/guides/first-project.md) from buyer research to scoring and comparing a revision.
 
 ### Local CLI
 

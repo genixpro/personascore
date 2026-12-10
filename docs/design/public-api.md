@@ -42,7 +42,8 @@ or failed. Price the version through `/quotes` with its ID as the score subject.
 with `document_id`, the same tier and card revisions, the approved quote ID, and a fresh idempotency key.
 GET `/score-runs/{run_id}/cover` returns the retained WebP thumbnail for a website or document run.
 The run details expose the PDF evidence. The document cover and attachment are available through
-`/documents/{id}/cover` and `/documents/{id}/original`.
+`/documents/{id}/cover` and `/documents/{id}/original`. See the [data lifecycle guide](../operations/data-lifecycle.md)
+for preparation, retention and evidence downloads.
 
 MCP exposes begin, complete and status tools plus `quote_document_score` and `start_document_score`.
 A host that transfers bytes can read the session URI from the tool result's private metadata. The ordinary

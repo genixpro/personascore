@@ -5,7 +5,9 @@ Use this guide to choose an installation and configure the API and worker. See t
 
 Jump to [deployment choices](#compare-installations), [models](#choose-model-access), [sign-in](#choose-sign-in),
 [Compose](#run-a-team-installation-on-one-server), [records and backups](#choose-record-storage),
-[hosted operations](#operate-a-hosted-instance), or [release checks](#check-a-release).
+[hosted operations](#operate-a-hosted-instance), or [release checks](#check-a-release). For incidents and
+restore drills, see [troubleshooting and recovery](troubleshooting.md). For provider transfers and
+retained evidence, see [where Persona Score data goes](data-lifecycle.md).
 
 ## Compare installations
 
@@ -93,6 +95,7 @@ run the same checks. PostgreSQL tests require a disposable `personascore_*` data
 `PSCORE_TEST_POSTGRESQL_URL` and permission to create isolated schemas.
 
 Stop writers while taking a coordinated backup of records and artifacts. Copy the filesystem backend's data directory, use SQLite's `.backup` command, use `pg_dump` for PostgreSQL, or use `mongodump` for MongoDB. Restore into a separate location using the same backend, restore the artifacts, and verify a saved project and its evidence before directing clients there.
+For Compose, follow the [tested PostgreSQL and artifact restore procedure](troubleshooting.md#back-up-and-rehearse-a-compose-restore).
 
 ## Operate a hosted instance
 
