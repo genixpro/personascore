@@ -174,7 +174,22 @@
   [
     "project-overview",
     "/p/proj_demo",
-    "Dashboards for shops."
+    "Your scores will appear here"
+  ],
+  [
+    "project-overview--scored",
+    "/p/proj_loop",
+    "Latest results"
+  ],
+  [
+    "project-overview--panel",
+    "/p/proj_loop",
+    "Not researched yet"
+  ],
+  [
+    "project-overview--pages",
+    "/p/proj_loop",
+    "Score again"
   ],
   [
     "personas",

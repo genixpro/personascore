@@ -148,7 +148,7 @@ The Dockerfile builds `runtime`, `worker` and `capture` targets. The [operator g
 | Page capture | Playwright Chromium in an isolated service behind a public-network proxy |
 | Integrations | Remote MCP server with OAuth, versioned REST API, API keys |
 
-Source is organized by domain and then layer under [`personascore/`](personascore): `personas` (research, sharing, directory), `sites` (capture), `scorecards` and `optimizer` (grading and drafts), `workspace` (projects and access) and `general` (auth, storage, models, jobs, the API and the web shell). See the [product overview](docs/design/v1.md) and the [scoring architecture map](docs/engineering/architecture.md).
+Source is organized by domain and then layer under [`personascore/`](personascore): `personas` (research, sharing, directory), `sites` (capture), `scorecards` and `optimizer` (grading and drafts), `insights` (the project overview, which summarizes them), `workspace` (projects and access) and `general` (auth, storage, models, jobs, the API and the web shell). See the [product overview](docs/design/v1.md) and the [scoring architecture map](docs/engineering/architecture.md).
 
 ## Develop
 

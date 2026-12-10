@@ -1,4 +1,0 @@
-/* The project overview's own styles; everything else on the screen comes from the kit. */
-
-/* The brief is prose a person typed: keep its line breaks, and break a pasted long address instead of scrolling. */
-.project-brief { white-space: pre-line; overflow-wrap: anywhere; }

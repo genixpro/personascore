@@ -12,26 +12,32 @@ import "./ViewSwitch.css";
 /** The two layouts of a collection: cards in a grid, or one row per item. */
 export type CollectionView = "grid" | "list";
 
-/** The view remembered under `key`. Anything but an explicit "list" (nothing stored, an unknown value) is the grid. */
-function stored(key: string): CollectionView {
+/** The choice remembered under `key`, when it is one of `choices`; otherwise (nothing stored, an unknown value) the fallback. */
+function stored<T extends string>(key: string, choices: readonly T[], fallback: T): T {
   // localStorage can throw (blocked storage, some private modes), not just return null.
   try {
-    return localStorage.getItem(key) === "list" ? "list" : "grid";
+    const value = localStorage.getItem(key);
+    return choices.find((choice) => choice === value) ?? fallback;
   } catch {
-    return "grid";
+    return fallback;
   }
 }
 
 /**
- * The chosen view and a setter that also remembers it under `key` (one key per screen, such as
- * "personascore-scorecards-view"). The key is read once, on the first render.
+ * One of a few named choices and a setter that also remembers it under `key`, for a switch between views of the
+ * same things that is not Grid and List (the project overview's Scores, Panel and Pages). The key and the
+ * choices are read once, on the first render.
  */
-export function useStoredView(key: string): [CollectionView, (view: CollectionView) => void] {
+export function useStoredChoice<T extends string>(
+  key: string,
+  choices: readonly T[],
+  fallback: T,
+): [T, (choice: T) => void] {
   // An initialiser function, so storage is read only on the first render.
-  const [view, setView] = useState<CollectionView>(() => stored(key));
+  const [choice, setChoice] = useState<T>(() => stored(key, choices, fallback));
   const choose = useCallback(
-    (next: CollectionView) => {
-      setView(next);
+    (next: T) => {
+      setChoice(next);
       try {
         localStorage.setItem(key, next);
       } catch {
@@ -40,7 +46,17 @@ export function useStoredView(key: string): [CollectionView, (view: CollectionVi
     },
     [key],
   );
-  return [view, choose];
+  return [choice, choose];
+}
+
+const VIEWS = ["grid", "list"] as const;
+
+/**
+ * The chosen view and a setter that also remembers it under `key` (one key per screen, such as
+ * "personascore-scorecards-view"). Anything but a stored "list" is the grid.
+ */
+export function useStoredView(key: string): [CollectionView, (view: CollectionView) => void] {
+  return useStoredChoice(key, VIEWS, "grid");
 }
 
 export interface ViewSwitchProps {

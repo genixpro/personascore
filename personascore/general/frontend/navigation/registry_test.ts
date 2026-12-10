@@ -33,7 +33,7 @@ describe("collectScreens", () => {
 });
 
 describe("SCREENS", () => {
-  it("holds the workspace's screens, then a project's personas, scores and one scoring run", () => {
+  it("holds the workspace's screens, then a project's personas, scoring and improvement, then its overview", () => {
     expect(
       SCREENS.map((s) => s.path),
       "each module's addresses, in the order the modules are registered",
@@ -49,7 +49,6 @@ describe("SCREENS", () => {
       "/invite/:token",
       "/o/:org/judges",
       "/o/:org/billing",
-      "/p/:project",
       "/directory",
       "/directory/:key",
       "/directory/review",
@@ -67,6 +66,7 @@ describe("SCREENS", () => {
       "/p/:project/improve/optimize",
       "/p/:project/improve/optimize/new/:step?",
       "/p/:project/improve/optimize/:optimization",
+      "/p/:project",
     ]);
   });
 });

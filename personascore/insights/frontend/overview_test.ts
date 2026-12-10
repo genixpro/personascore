@@ -1,0 +1,232 @@
+// @module-tag unit
+/**
+ * What the project overview makes of a project's records (docs/design/project-overview.md): the path to a first
+ * score, the fixed order of what is next, and the three groupings of the latest scores.
+ */
+import { describe, expect, it } from "vitest";
+import type { LoopOut } from "@/general/frontend/backend_api/types";
+import { optimization } from "@/optimizer/frontend/optimizer_testing";
+import { persona } from "@/personas/frontend/personas_testing";
+import { cardListing, job, runCard, scoreRun } from "@/scorecards/frontend/scorecards_testing";
+import { overviewOf, type Records } from "./overview";
+
+const NONE: Records = { personas: [], cards: [], runs: [], loops: [], optimizations: [] };
+
+function loop(overrides: Partial<LoopOut> = {}): LoopOut {
+  return { id: "loop_1", goal: "Make pricing clearer", baseline: "run_1", outcome: null, ...overrides };
+}
+
+/** A finished run of `card_1` on the pricing page with one score; `at` orders it among the others. */
+function scored(id: string, at: string, score: number, spread = 3, url = "https://acme.example/pricing") {
+  return scoreRun({
+    id,
+    url,
+    created_at: at,
+    cards: [runCard({ score, low: score - spread, high: score + spread })],
+  });
+}
+
+const kinds = (records: Partial<Records>) => overviewOf({ ...NONE, ...records }).next.map((item) => item.kind);
+
+describe("the path to a first score", () => {
+  const stepsOf = (records: Partial<Records>) => {
+    const { steps, nextStep } = overviewOf({ ...NONE, ...records });
+    return { done: steps.filter((step) => step.done).map((step) => step.id), nextStep };
+  };
+
+  it("starts an empty project at adding a persona", () => {
+    const overview = overviewOf(NONE);
+    expect(overview.scored, "nothing is scored").toBe(false);
+    expect(overview.steps.map((step) => step.id)).toEqual(["persona", "research", "scorecard", "score"]);
+    expect(stepsOf({})).toEqual({ done: [], nextStep: "persona" });
+  });
+
+  it("marks each step done by what the project holds", () => {
+    expect(stepsOf({ personas: [persona()] }), "a persona, not yet researched").toEqual({
+      done: ["persona"],
+      nextStep: "research",
+    });
+    expect(stepsOf({ personas: [persona({ researched_at: "2026-03-06T11:00:00Z" })] })).toEqual({
+      done: ["persona", "research"],
+      nextStep: "scorecard",
+    });
+  });
+
+  it("asks a project with a scorecard to score a page, whatever the earlier steps say", () => {
+    expect(stepsOf({ cards: [cardListing()] })).toEqual({ done: ["scorecard"], nextStep: "score" });
+    expect(stepsOf({ cards: [cardListing({ archived: true })] }).nextStep, "an archived card is not one").toBe(
+      "persona",
+    );
+  });
+
+  it("ends at the first finished score, not at a run that failed or is still working", () => {
+    const failed = scoreRun({ job: job({ state: "failed" }), cards: [runCard({ score: null })] });
+    const running = scoreRun({ id: "run_2", job: job({ state: "running" }), cards: [runCard({ score: null })] });
+    const working = overviewOf({ ...NONE, cards: [cardListing()], runs: [failed, running] });
+    expect(working.scored).toBe(false);
+    expect(working.active?.id, "the run in progress is offered to watch").toBe("run_2");
+    expect(overviewOf({ ...NONE, runs: [scoreRun()] }).scored).toBe(true);
+  });
+});
+
+describe("what is next", () => {
+  const baseline = scored("run_1", "2026-03-07T09:00:00Z", 62);
+  const revision = scored("run_2", "2026-03-09T09:00:00Z", 84);
+
+  it("puts work in progress first, then decisions, then the rest in the design's order", () => {
+    const records: Records = {
+      personas: [
+        persona({ id: "pers_new", name: "Buyer" }),
+        persona({ id: "pers_lone", name: "Finance lead", researched_at: "2026-03-06T11:00:00Z" }),
+      ],
+      cards: [cardListing(), cardListing({ id: "card_2", lineage: "scl_2", name: "Home page" })],
+      runs: [
+        scoreRun({ id: "run_live", url: "https://acme.example/live", job: job({ state: "running" }) }),
+        scoreRun({
+          id: "run_bad",
+          url: "https://acme.example/broken",
+          created_at: "2026-03-10T09:00:00Z",
+          job: job({ state: "failed", error: "The page did not load." }),
+          cards: [runCard({ score: null })],
+        }),
+        revision,
+        baseline,
+        scoreRun({
+          id: "run_home",
+          url: "https://acme.example",
+          created_at: "2026-03-08T09:00:00Z",
+          scorecard_ids: ["card_2"],
+          cards: [runCard({ card_id: "card_2", lineage: "scl_2", name: "Home page", score: 55, low: 50, high: 60 })],
+        }),
+      ],
+      loops: [loop(), loop({ id: "loop_2", baseline: "run_home", goal: "Sharper headline" })],
+      optimizations: [optimization()],
+    };
+    expect(overviewOf(records).next.map((item) => item.kind)).toEqual([
+      "scoring",
+      "optimizing",
+      "decide",
+      "rescore",
+      "failed",
+      "research",
+      "scorecard",
+    ]);
+  });
+
+  it("asks for the decision once the loop's page has a later score, and for that score before", () => {
+    const waiting = overviewOf({ ...NONE, runs: [baseline], loops: [loop()] }).next[0];
+    expect(waiting.kind).toBe("rescore");
+    const decide = overviewOf({ ...NONE, runs: [revision, baseline], loops: [loop()] }).next[0];
+    expect(decide.kind).toBe("decide");
+    if (decide.kind !== "decide") throw new Error("expected a decision");
+    expect([decide.baseline.id, decide.revision.id], "the latest later score is the revision").toEqual([
+      "run_1",
+      "run_2",
+    ]);
+  });
+
+  it("does not count another page, a decided loop or an earlier run as the loop's revision", () => {
+    const elsewhere = scored("run_other", "2026-03-09T09:00:00Z", 90, 3, "https://acme.example/about");
+    expect(kinds({ runs: [elsewhere, baseline], loops: [loop()] })[0], "another page's score").toBe("rescore");
+    const decided = loop({ outcome: { revision: "run_2", decision: "keep" } });
+    expect(kinds({ runs: [revision, baseline], loops: [decided] }), "a decided loop asks nothing").not.toContain(
+      "decide",
+    );
+  });
+
+  it("offers the lowest latest score below 90, unless an open loop already starts from it", () => {
+    const cards = [cardListing(), cardListing({ id: "card_2", lineage: "scl_2", name: "Home page" })];
+    const home = scoreRun({
+      id: "run_home",
+      url: "https://acme.example",
+      created_at: "2026-03-08T09:00:00Z",
+      scorecard_ids: ["card_2"],
+      cards: [runCard({ card_id: "card_2", lineage: "scl_2", name: "Home page", score: 71, low: 68, high: 74 })],
+    });
+    const weakest = overviewOf({ ...NONE, cards, runs: [home, baseline] }).next[0];
+    if (weakest.kind !== "weakest") throw new Error(`expected the weakest score, got ${weakest.kind}`);
+    expect(weakest.tile.card.name, "62 is lower than 71").toBe("Pricing page");
+    expect(kinds({ cards, runs: [home, baseline], loops: [loop()] }), "the loop covers the pricing page").toEqual([
+      "rescore",
+      "weakest",
+    ]);
+    const next = overviewOf({ ...NONE, cards, runs: [home, baseline], loops: [loop()] }).next[1];
+    expect(next.kind === "weakest" && next.tile.card.name, "so the next lowest is offered").toBe("Home page");
+    const strong = scored("run_1", "2026-03-07T09:00:00Z", 93);
+    expect(kinds({ cards: [cardListing()], runs: [strong] }), "a 93 needs no work").toEqual([]);
+  });
+
+  it("offers a failed page only while the failure is that page's latest run", () => {
+    const failed = scoreRun({
+      id: "run_bad",
+      url: "https://acme.example/pricing",
+      created_at: "2026-03-06T09:00:00Z",
+      job: job({ state: "failed" }),
+      cards: [runCard({ score: null })],
+    });
+    expect(kinds({ runs: [baseline, failed] }), "scored since").not.toContain("failed");
+    expect(kinds({ runs: [{ ...failed, created_at: "2026-03-08T09:00:00Z" }, baseline] })).toContain("failed");
+  });
+});
+
+describe("the latest results", () => {
+  const cards = [
+    cardListing({ source_personas: [{ persona_id: "pers_1", persona_ref: null, name: "Head of Product" }] as never }),
+    cardListing({ id: "card_2", lineage: "scl_2", name: "Home page" }),
+  ];
+  const runs = [
+    scored("run_3", "2026-03-09T09:00:00Z", 84),
+    scored("run_2", "2026-03-08T09:00:00Z", 70, 3, "https://acme.example/about"),
+    scored("run_1", "2026-03-07T09:00:00Z", 62),
+  ];
+  const overview = overviewOf({
+    ...NONE,
+    personas: [persona(), persona({ id: "pers_2", name: "Buyer" })],
+    cards,
+    runs,
+  });
+
+  it("gives each active scorecard its latest score and the one before it on the same page", () => {
+    const [pricing, home] = overview.scores;
+    expect([pricing.latest?.run.id, pricing.previous?.run.id], "run_2 graded another page").toEqual(["run_3", "run_1"]);
+    expect(home.latest, "never scored").toBeNull();
+    const archived = overviewOf({ ...NONE, cards: [cardListing({ archived: true })], runs });
+    expect(archived.scores, "an archived card has no tile").toEqual([]);
+  });
+
+  it("follows a scorecard across its revisions by its lineage", () => {
+    const edited = scoreRun({
+      id: "run_4",
+      url: "https://acme.example/pricing",
+      created_at: "2026-03-10T09:00:00Z",
+      scorecard_ids: ["card_1b"],
+      cards: [runCard({ card_id: "card_1b", version: 2, score: 88, low: 85, high: 91 })],
+    });
+    const tile = overviewOf({ ...NONE, cards, runs: [edited, ...runs] }).scores[0];
+    expect(tile.latest?.run.id).toBe("run_4");
+  });
+
+  it("groups scorecards under the personas they were built from", () => {
+    const [head, buyer] = overview.panel;
+    expect(head.scores.map((tile) => tile.card.name)).toEqual(["Pricing page"]);
+    expect(head.weakest?.latest?.score).toBe(84);
+    expect([buyer.scores, buyer.weakest], "a persona no scorecard was built from").toEqual([[], null]);
+  });
+
+  it("groups scores by page, newest page first, each card with its change on that page", () => {
+    expect(overview.pages.map((page) => page.name)).toEqual(["acme.example/pricing", "acme.example/about"]);
+    const [pricing] = overview.pages;
+    expect([pricing.scores[0].latest.score, pricing.scores[0].previous?.score]).toEqual([84, 62]);
+    expect(pricing.run.id, "the page's newest run").toBe("run_3");
+  });
+
+  it("names a document by its file, and keeps two uploads of one file name apart", () => {
+    const upload = (id: string, document: string) =>
+      scoreRun({ id, url: "deck.pdf", source: { kind: "document", document_id: document, filename: "deck.pdf" } });
+    const pages = overviewOf({ ...NONE, runs: [upload("run_a", "doc_1"), upload("run_b", "doc_2")] }).pages;
+    expect(pages.map((page) => [page.name, page.document])).toEqual([
+      ["deck.pdf", true],
+      ["deck.pdf", true],
+    ]);
+  });
+});

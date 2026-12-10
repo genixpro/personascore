@@ -11,9 +11,6 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { keys } from "@/general/frontend/backend_api/client";
 import { newQueryClient, renderWithProviders } from "@/general/frontend/ui/testing";
-import { personasHref } from "@/personas/frontend/links";
-import { scoringHref } from "@/scorecards/frontend/links";
-import { projectSectionHref } from "@/workspace/frontend/links";
 import { ProjectNav } from "./ProjectNav";
 
 /** Render the nav at `path`, with project proj_1 ("Acme") in org_1 and the organisation's `projects` cached. */
@@ -127,14 +124,5 @@ describe("ProjectNav", () => {
       linksAt("/p/a%3Fb/personas").map(([, href]) => href),
       "the id from the address is encoded again in each link",
     ).toEqual(["/p/a%3Fb", "/p/a%3Fb/personas", "/p/a%3Fb/scorecards", "/p/a%3Fb/improve"]);
-  });
-});
-
-describe("the workspace's section addresses", () => {
-  it("are the addresses the personas and scorecards modules register their screens at", () => {
-    // The workspace may not import those modules, so it builds these addresses itself (workspace/frontend/links.ts);
-    // this is what fails if either side is renamed without the other.
-    expect(projectSectionHref("proj_1", "personas"), "the overview's link to personas").toBe(personasHref("proj_1"));
-    expect(projectSectionHref("proj_1", "scorecards"), "the overview's link to Scoring").toBe(scoringHref("proj_1"));
   });
 });

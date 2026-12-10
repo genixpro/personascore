@@ -807,6 +807,10 @@ def stage(page: Page, scene: Scene) -> None:
     if scene.name == "personas" or scene.name.startswith("personas--"):
         view = "list" if scene.name.endswith("-list") else "grid"
         page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
+    if scene.name in ("project-overview--panel", "project-overview--pages"):
+        # The overview remembers its lens as Grid and List are remembered, so a stored choice opens that lens.
+        lens = scene.name.rsplit("--", 1)[1]
+        page.add_init_script(f"localStorage.setItem('personascore-overview-lens','{lens}')")
     for path, status in scene.fail.items():
         # A page's own route wins over the context's fixtures, so only this scene sees the failure.
         page.route(_at(path), _failing(status))
@@ -864,6 +868,8 @@ def serve(route: Route, build: Path) -> None:
         "/api/projects/proj_demo/score-runs/run_done/cover",
         "/api/projects/proj_demo/score-runs/run_panel/cover",
         "/api/projects/proj_demo/score-runs/run_active/cover",
+        # The overview's Pages lens shows the cover of each page's latest score.
+        "/api/projects/proj_loop/score-runs/run_rev/cover",
     }:
         route.fulfill(path=Path(__file__).with_name("evidence-cover.webp"), content_type="image/webp")
     elif url.path in API:

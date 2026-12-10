@@ -39,6 +39,10 @@ function fakeServer(extra: Record<string, (call: ApiCall) => Response | Promise<
     "GET /api/persona-directory": () => json({ reviewer: false, entries: [] }),
     "GET /api/projects/proj_1/committees": () => json([]),
     "GET /api/projects/proj_1/score-runs": () => json([]),
+    // The overview also reads these: no scorecard yet, nothing being improved.
+    "GET /api/projects/proj_1/scorecards": () => json([]),
+    "GET /api/projects/proj_1/loops": () => json([]),
+    "GET /api/projects/proj_1/optimizations": () => json([]),
     ...extra,
   });
 }
@@ -100,7 +104,10 @@ describe("the app", () => {
       "the project's overview opened",
     ).toBeTruthy();
     expect(address(), "at the project's address").toBe("/p/proj_1");
-    expect(screen.getByRole("region", { name: "Next steps" }), "with its next steps").toBeTruthy();
+    expect(
+      await screen.findByRole("region", { name: "Get your first score" }),
+      "with a new project's steps to its first score",
+    ).toBeTruthy();
   });
 
   it("shows the sidebar during a cold project address lookup", async () => {

@@ -5,7 +5,8 @@
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
-import { useStoredView, ViewSwitch } from "./ViewSwitch";
+import { Button } from "./Button";
+import { useStoredChoice, useStoredView, ViewSwitch } from "./ViewSwitch";
 
 const KEY = "personascore-test-view";
 
@@ -55,5 +56,35 @@ describe("ViewSwitch", () => {
     expect(screen.getByText("showing grid")).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "List" }));
     expect(screen.getByText("showing list")).toBeTruthy();
+  });
+});
+
+const LENSES = ["scores", "panel", "pages"] as const;
+
+/** A screen with three named views of the same things, remembered under one key. */
+function Lenses() {
+  const [lens, setLens] = useStoredChoice(KEY, LENSES, "scores");
+  return (
+    <>
+      <Button onPress={() => setLens("pages")}>Pages</Button>
+      <p>showing {lens}</p>
+    </>
+  );
+}
+
+describe("useStoredChoice", () => {
+  it("starts at the fallback and remembers a choice across a fresh mount", async () => {
+    const first = renderWithProviders(<Lenses />);
+    expect(screen.getByText("showing scores")).toBeTruthy();
+    await first.user.click(screen.getByRole("button", { name: "Pages" }));
+    first.unmount();
+    renderWithProviders(<Lenses />);
+    expect(screen.getByText("showing pages")).toBeTruthy();
+  });
+
+  it("ignores a stored value that is not one of the choices", () => {
+    localStorage.setItem(KEY, "list");
+    renderWithProviders(<Lenses />);
+    expect(screen.getByText("showing scores"), "another switch's value is not a lens").toBeTruthy();
   });
 });

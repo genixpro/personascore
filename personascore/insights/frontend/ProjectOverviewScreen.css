@@ -1,0 +1,31 @@
+/* The project overview. Only what the kit's Panel, Grid, Stack and Inline do not. */
+
+/* The brief keeps the line breaks it was written with, and a long unbroken word wraps inside the card. */
+.project-brief { max-width: 70ch; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Next up: the words take the room, and a decision's two scores sit beside them (under them when narrow). */
+.overview-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-lg); }
+.overview-next-words { flex: 1 1 22rem; min-width: 0; }
+.overview-next-words p { max-width: 60ch; margin: 0; }
+.overview-decision { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
+.overview-side { flex: 1; }
+/* A featured card sets its figures in the display face at headline size; a score mark already has its own size,
+   which keeps the dial, the figure and the diamond in proportion. */
+.overview-next .measure .fig { font: inherit; }
+
+/* Steps and tiles: equal heights along a row, and names that wrap instead of widening their card. */
+.overview-steps, .overview-tiles { list-style: none; margin: 0; padding: 0; align-items: stretch; }
+.overview-step p { margin: 0; }
+.overview-step[data-state="done"] h3, .overview-step[data-state="upcoming"] h3 { color: var(--ps-text-muted); }
+.overview-tile { overflow-wrap: anywhere; }
+.overview-tile h3 { min-width: 0; }
+.overview-page-name { min-width: 0; }
+/* A row of a tile: a card's name and its score, divided from the row above by a hairline. */
+.overview-row { padding-block-start: var(--ps-space-xs); border-top: var(--ps-hairline); }
+
+@container main (max-width: 640px) {
+  /* Stacked, the steps before the next one would push it off the screen, so the quiet ones keep only their
+     name and status. */
+  .overview-step:not([data-state="current"]) { padding-block: var(--ps-space-sm); }
+  .overview-step:not([data-state="current"]) p { display: none; }
+}

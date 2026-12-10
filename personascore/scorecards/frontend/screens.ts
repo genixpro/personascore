@@ -8,7 +8,7 @@ import type { ScreenEntry } from "@/general/frontend/navigation/types";
 // Each screen loads on first visit, in a chunk of its own (navigation/lazyScreen.tsx).
 const ScoreRunScreen = lazyScreen(() => import("./ScoreRunScreen"), "ScoreRunScreen");
 
-// Both sit under the project's own address (`/p/:project`, the workspace's overview), so the sidebar's project
+// Both sit under the project's own address (`/p/:project`, the project's overview), so the sidebar's project
 // links and these addresses share one prefix. links.ts builds the addresses.
 export const scorecardsScreens: readonly ScreenEntry[] = [
   {

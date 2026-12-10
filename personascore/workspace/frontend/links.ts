@@ -12,15 +12,3 @@ export function orgHref(orgId: string): string {
 export function projectHref(projectId: string): string {
   return `/p/${encodeURIComponent(projectId)}`;
 }
-
-/**
- * The parts of a project that other modules show, by the last segment of their address. The workspace sits beside
- * those modules and may not import them (the layer rule), so it cannot use their own `links.ts`; the names here
- * are kept equal to their routes by a test in the wiring (general/frontend/ProjectNav_test.tsx).
- */
-export type ProjectSection = "personas" | "scorecards";
-
-/** The address of one of a project's sections: its personas, or Scoring (its scorecards). */
-export function projectSectionHref(projectId: string, section: ProjectSection): string {
-  return `${projectHref(projectId)}/${section}`;
-}

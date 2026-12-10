@@ -10,14 +10,18 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { insightsScreens } from "@/insights/frontend/screens";
 import { workspaceScreens } from "./screens";
 import { project } from "./workspace_testing";
 
 const LIST = "GET /api/orgs/org_1/projects";
 const CREATE = "POST /api/orgs/org_1/projects";
 
-/** Open the projects screen of `org_1`. */
-const renderProjects = () => renderScreens(workspaceScreens, "/o/org_1");
+/**
+ * Open the projects screen of `org_1`. The project's overview, where a row and a new project lead, is the insights
+ * module's screen, so it is routed here as the app routes it.
+ */
+const renderProjects = () => renderScreens([...workspaceScreens, ...insightsScreens], "/o/org_1");
 
 describe("ProjectsScreen", () => {
   it("lists the organisation's projects with name, product URL and created date, in the API's order", async () => {

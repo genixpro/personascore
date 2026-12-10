@@ -1,11 +1,13 @@
-/** The workspace module's screens: the way in, an organisation's projects, and one project's overview. */
+/**
+ * The workspace module's screens: the way in, an organisation's projects and its settings. A project's overview
+ * (`/p/:project`) summarizes the modules above this one, so the insights module registers it.
+ */
 import { lazyScreen } from "@/general/frontend/navigation/lazyScreen";
 import type { ScreenEntry } from "@/general/frontend/navigation/types";
 
 // Each screen loads on first visit, in a chunk of its own (navigation/lazyScreen.tsx).
 const HomeRedirect = lazyScreen(() => import("./HomeRedirect"), "HomeRedirect");
 const ProjectsScreen = lazyScreen(() => import("./ProjectsScreen"), "ProjectsScreen");
-const ProjectOverviewScreen = lazyScreen(() => import("./ProjectOverviewScreen"), "ProjectOverviewScreen");
 
 export const workspaceScreens: readonly ScreenEntry[] = [
   // The app's root has no page of its own: it sends the user to their first organisation's projects.
@@ -41,6 +43,4 @@ export const workspaceScreens: readonly ScreenEntry[] = [
   },
   { id: "judges", path: "/o/:org/judges", component: lazyScreen(() => import("./JudgesScreen"), "JudgesScreen") },
   { id: "billing", path: "/o/:org/billing", component: lazyScreen(() => import("./BillingScreen"), "BillingScreen") },
-  // Where a project opens: what it is about and what to do next.
-  { id: "project-overview", path: "/p/:project", component: ProjectOverviewScreen },
 ];

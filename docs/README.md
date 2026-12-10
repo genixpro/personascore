@@ -4,7 +4,7 @@
 
 - [Score your first hosted project](guides/first-project.md) or [read a worked scoring example](../examples/landing-page/README.md).
 - [Understand grading agreement and research confidence](design/grading-agreement.md).
-- [Read the product design](design/v1.md), including [content optimization](design/content-optimization.md).
+- [Read the product design](design/v1.md), including [content optimization](design/content-optimization.md) and the [project overview](design/project-overview.md).
 
 ## Use the CLI
 
