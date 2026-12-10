@@ -42,6 +42,7 @@ jobs:
         with:
           node-version: '24'
       - run: |
+          sudo apt-get update && sudo apt-get install --yes poppler-utils
           pipx install uv==0.13.9
           npm install --global pnpm@12.25.1
           ./pscore install
@@ -81,6 +82,7 @@ jobs:
         with:
           node-version: '24'
       - run: |
+          sudo apt-get update && sudo apt-get install --yes poppler-utils
           pipx install uv==0.13.9
           npm install --global pnpm@12.25.1
           ./pscore install
