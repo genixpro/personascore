@@ -104,3 +104,53 @@ def test_cloud_cli_finishes_existing_object_after_a_lost_upload_acknowledgment(t
     ) as client:
         assert _submit(client, file, ["card"], "standard", uuid4(), maximum=1)["id"] == "run_existing"
     assert received.count("/documents/doc/complete") == 1
+
+
+@pytest.fixture
+def submission_command(monkeypatch):
+    from typer.testing import CliRunner
+
+    from personascore.general.backend import terminal_submit as cli
+    from personascore.general.backend.terminal_cli import app
+
+    monkeypatch.setenv("PERSONASCORE_ORIGIN", "https://team.invalid")
+    monkeypatch.setenv("PERSONASCORE_API_KEY", "synthetic-project-key")
+    submitted = MagicMock(return_value={"id": "run_1"})
+    monkeypatch.setattr(cli.httpx, "Client", MagicMock())
+    monkeypatch.setattr(cli, "_submit", submitted)
+
+    def invoke(*flags):
+        return CliRunner().invoke(
+            app, ["score", "submit", "--file", "example.pdf", "--project", "study", "--card", "rubric", *flags]
+        )
+
+    return invoke, submitted
+
+
+def test_score_submit_writes_machine_readable_output_and_requires_overwrite(tmp_path, submission_command):
+    import json
+
+    invoke, submitted = submission_command
+    output = tmp_path / "run.json"
+    output.write_text("keep existing output")
+    existing = invoke("--out", str(output))
+    assert existing.exit_code == 2
+    assert "Output already exists" in existing.stderr
+    assert output.read_text() == "keep existing output"
+    submitted.assert_not_called()
+
+    replaced = invoke("--out", str(output), "--overwrite")
+    assert replaced.exit_code == 0, replaced.output
+    assert replaced.stdout == ""
+    assert json.loads(output.read_text()) == {"id": "run_1"}
+    submitted.assert_called_once()
+
+
+@pytest.mark.parametrize("maximum", ["nan", "inf", "-inf"])
+def test_score_submit_refuses_nonfinite_charge_limits(maximum, submission_command):
+    invoke, submitted = submission_command
+    result = invoke(f"--max-scores={maximum}")
+    assert result.exit_code == 2
+    assert "--max-scores" in result.stderr
+    assert "finite" in result.stderr
+    submitted.assert_not_called()

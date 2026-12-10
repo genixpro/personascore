@@ -25,7 +25,8 @@ def test_remote_command_catalog_matches_web_routes():
     spec.loader.exec_module(module)
     paths = create_app().openapi()["paths"]
     missing = []
-    for name, (verb, route) in module.OPERATIONS.items():
+    for name, (verb, route, description) in module.OPERATIONS.items():
+        assert description.strip(), name
         candidates = (path for path, methods in paths.items() if verb.lower() in methods)
         if not any(re.fullmatch(re.sub(r"{\w+}", "[^/]+", path), route) for path in candidates):
             missing.append(name)

@@ -5,31 +5,13 @@ from pathlib import Path
 import typer
 
 from pscore import env, remote, remote_session
-from pscore.remote_catalog import OPERATIONS
-
-_PRODUCT_GROUPS = {
-    "workspace": "List hosted workspaces or initialize a portable directory.",
-    "project": "Create and inspect projects.",
-    "account": "Create and reset local accounts.",
-    "doctor": "Inspect operator settings and model capabilities.",
-    "persona": "Generate and save project personas.",
-    "committee": "Create and inspect persona committees.",
-    "scorecard": "Create and save scorecards.",
-    "content-format": "Create and validate content formats.",
-    "improve": "Review and record decisions for comparable scores.",
-    "optimize": "Write and judge improved content.",
-    "score": "Score public pages or local files and inspect results.",
-}
+from pscore.remote_catalog import GROUP_HELP, LOCAL_ACTIONS, SHARED
 
 
 def register(app: typer.Typer) -> None:
     """Expose product groups through the same executable as developer commands."""
     remote.register(app)
-    groups = {
-        **dict.fromkeys((name.split()[0] for name in OPERATIONS), "Use the connected installation."),
-        **_PRODUCT_GROUPS,
-    }
-    for name, help_text in groups.items():
+    for name, help_text in GROUP_HELP.items():
         app.command(
             name,
             help=help_text,
@@ -41,11 +23,25 @@ def register(app: typer.Typer) -> None:
 def _dispatch(context: typer.Context) -> None:
     """Pass the original arguments through to the backend product commands."""
     group = context.info_name or ""
-    if group not in _PRODUCT_GROUPS or (
-        not remote.local(group, context.args) and remote_session.config()["active"] != "local"
-    ):
-        remote.dispatch(group, context.args)
+    args = context.args
+    if group in {"account", "doctor"}:
+        _dispatch_local(group, args)
         return
+    if not args or args[0] in {"-h", "--help"}:
+        remote.group_help(group)
+        return
+    command = f"{group} {args[0]}"
+    if command in LOCAL_ACTIONS or (
+        args[0] in SHARED.get(group, set())
+        and (remote.local(command, args[1:]) or remote_session.config()["active"] == "local")
+    ):
+        _dispatch_local(group, args)
+        return
+    remote.dispatch(group, args)
+
+
+def _dispatch_local(group: str, args: list[str]) -> None:
+    """Use the backend environment for a portable or direct installation command."""
     cmd = [
         "uv",
         "run",
@@ -56,7 +52,7 @@ def _dispatch(context: typer.Context) -> None:
         "-P",
         "-m",
         "personascore.general.backend.terminal_cli",
-        context.info_name or "",
-        *context.args,
+        group,
+        *args,
     ]
     raise typer.Exit(env.run(cmd, cwd=Path.cwd()))

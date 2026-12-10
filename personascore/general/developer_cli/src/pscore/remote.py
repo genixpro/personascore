@@ -6,7 +6,7 @@ import re
 import tempfile
 import webbrowser
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
 from uuid import UUID, uuid4
 
@@ -15,7 +15,7 @@ import typer
 import yaml
 
 from pscore import remote_session as session
-from pscore.remote_catalog import OPERATIONS
+from pscore.remote_catalog import GROUP_HELP, LOCAL_ACTIONS, OPERATIONS, SHARED
 from pscore.remote_jobs import ProjectClient, job_options
 from pscore.remote_login import login
 
@@ -41,10 +41,15 @@ def list_contexts() -> None:
 
 
 @contexts.command()
-def use(name: str, org: str | None = None, project: str | None = None) -> None:
+def use(
+    name: Annotated[str | None, typer.Argument(help="Installation URL or local. Defaults to the active context.")] = None,
+    org: Annotated[str | None, typer.Option(help="Workspace ID from pscore workspace list.")] = None,
+    project: Annotated[str | None, typer.Option(help="Project ID from pscore project list.")] = None,
+) -> None:
     """Select an installation and optionally a workspace and project."""
-    host = session.origin(name) if name != "local" else name
-    known = session.config()["hosts"].get(host)
+    before = session.config()
+    host = before["active"] if name is None else name if name == "local" else session.origin(name)
+    known = before["hosts"].get(host)
     if host != "local" and known is None:
         raise typer.BadParameter(f"Connect with pscore login --host {host}.")
     selected = dict(known or {})
@@ -66,14 +71,15 @@ def use(name: str, org: str | None = None, project: str | None = None) -> None:
 def _select(host: str, selected: dict[str, Any], org: str | None, project: str | None) -> None:
     bearer = session.token(host, selected["key"])
     if org:
-        memberships = session.request(host, "GET", "/api/me", token=bearer).json()["orgs"]
+        memberships = session.response_json(host, session.request(host, "GET", "/api/me", token=bearer))["orgs"]
         workspace = next((item for item in memberships if org in (item["id"], item.get("url_segment"))), None)
         if workspace is None:
             raise typer.BadParameter("Choose a workspace from pscore workspace list.")
         if selected.get("org") != workspace["id"]:
             selected.update(org=workspace["id"], project=None)
     if project:
-        record = session.request(host, "GET", "/api/projects/" + _segment(project), token=bearer).json()
+        response = session.request(host, "GET", "/api/projects/" + _segment(project), token=bearer)
+        record = session.response_json(host, response)
         if selected.get("org") and record["org_id"] != selected["org"]:
             raise typer.BadParameter("Select the project's workspace with --org.")
         selected.update(org=record["org_id"], project=record["id"])
@@ -81,7 +87,12 @@ def _select(host: str, selected: dict[str, Any], org: str | None, project: str |
 
 def logout() -> None:
     """Disconnect this terminal from the current installation."""
-    host, profile = session.active()
+    before = session.config()
+    host = before["active"]
+    if host == "local":
+        typer.echo("No hosted terminal session is active.")
+        return
+    profile = before["hosts"][host]
     with session.lock():
         cfg = session.config()
         if cfg["active"] != host or cfg["hosts"][host]["key"] != profile["key"]:
@@ -105,28 +116,19 @@ def _has(args: list[str], flag: str) -> bool:
     return any(arg == flag or arg.startswith(flag + "=") for arg in args)
 
 
-def local(group: str, args: list[str]) -> bool:
-    """An explicit folder or foreground-only invocation retains the original runtime."""
-    command = (group, args[0] if args else "")
-    if (
-        group in {"doctor", "account"}
-        or _has(args, "--workspace")
-        or command
-        in {
-            ("workspace", "init"),
-            ("score", "submit"),
-            ("content-format", "template"),
-            ("scorecard", "template"),
-        }
-    ):
+def local(command: str, args: list[str]) -> bool:
+    """Keep explicit portable and foreground-only invocations in the local runtime."""
+    if _has(args, "--workspace"):
         return True
     if _has(args, "--project"):
         return False
-    if command in {("persona", "suggest"), ("persona", "research"), ("optimize", "run"), ("scorecard", "draft")}:
+    if command in {"persona suggest", "persona research", "optimize run", "scorecard draft", "project analyze"}:
         return _has(args, "--brief")
-    if command == ("score", "run"):
-        return _has(args, "--scorecard") and not _has(args, "--card")
-    return command in {("project", "analyze"), ("content-format", "check")} and not _has(args, "--data")
+    if command == "score run":
+        hosted_options = ("--data", "--card", "--document-id", "--max-scores", "--quote-id", "--request-id")
+        return _has(args, "--scorecard") and not any(_has(args, option) for option in hosted_options)
+    # Local checking takes both a definition and a content file.
+    return command == "content-format check" and len(args) >= 2 and all(not arg.startswith("-") for arg in args[:2])
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -163,51 +165,86 @@ FILES = {
     "content-format check",
 }
 BINARY = {"score cover", "score evidence", "document original", "document cover"}
+BODYLESS_WRITES = {
+    "api-key rotate",
+    "document complete",
+    "document handoff",
+    "document upload",
+    "persona character",
+    "persona import",
+    "persona suggest",
+    "scorecard avatar",
+    "team join",
+}
 
 
-def _parser(command: str, route: str, method: str) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog=f"pscore {command}", description=f"{method} {route}", allow_abbrev=False)
-    parser.add_argument("--output", choices=["json", "text", "yaml"], default="text")
-    parser.add_argument("--out", type=Path)
-    parser.add_argument("--overwrite", action="store_true")
-    parser.add_argument("--query", action="append", default=[], metavar="NAME=VALUE")
+def _parser(command: str, route: str, method: str, description: str) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=f"pscore {command}", description=description, epilog=f"Hosted API: {method} {route}.", allow_abbrev=False
+    )
+    _output_options(parser, command)
+    if command not in {"document upload", "agent consent"}:
+        parser.add_argument(
+            "--query", action="append", default=[], metavar="NAME=VALUE", help="Add a query parameter. Repeat to add more."
+        )
     if "{org}" in route:
-        parser.add_argument("--org")
+        parser.add_argument("--org", metavar="ID", help="Workspace ID. Defaults to the current context.")
     if "{project}" in route:
-        parser.add_argument("--project")
+        parser.add_argument("--project", metavar="ID", help="Project ID. Defaults to the current context.")
     for key in re.findall(r"{(\w+)}", route):
         if key not in {"project", "org"}:
             if command == "persona research":
-                parser.add_argument("--persona-id", dest=key, required=True)
+                parser.add_argument("--persona-id", dest=key, metavar="ID", required=True, help="Persona ID to research.")
             else:
-                parser.add_argument(key)
-    if method in {"POST", "PUT", "PATCH"}:
-        parser.add_argument("--data", type=Path, help="Read the request body from a JSON or YAML file.")
+                parser.add_argument(key, help=f"{key.title()} ID.")
+    if method in {"POST", "PUT", "PATCH"} and command not in BODYLESS_WRITES:
+        parser.add_argument("--data", type=Path, metavar="FILE", help="Read the request body from a JSON or YAML file.")
     for field in FIELDS.get(command, []):
-        parser.add_argument(field, nargs="?")
+        parser.add_argument(field, nargs="?", help=f"{field.capitalize()} for the request.")
     if command in FILES:
-        parser.add_argument("definition", nargs="?", type=Path)
+        parser.add_argument("definition", nargs="?", type=Path, help="Path to a JSON or YAML definition.")
     _product_options(parser, command)
     return parser
+
+
+def _output_options(parser: argparse.ArgumentParser, command: str) -> None:
+    if command == "agent consent":
+        return
+    if command not in BINARY:
+        parser.add_argument(
+            "--output",
+            choices=["text", "json", "yaml"],
+            help="Set the output format. By default, print text, or save JSON or YAML based on the output filename.",
+        )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        metavar="FILE",
+        required=command in BINARY,
+        help="Write the downloaded file here." if command in BINARY else "Write output to a file. Defaults to stdout.",
+    )
+    parser.add_argument("--overwrite", action="store_true", help="Allow replacing an existing output file.")
 
 
 def _product_options(parser: argparse.ArgumentParser, command: str) -> None:
     job_options(parser, command)
     if command == "document upload":
-        parser.add_argument("file", type=Path)
-        parser.add_argument("--request-id", type=UUID)
+        parser.add_argument("file", type=Path, help="Local file to upload (up to 20 MiB).")
+        parser.add_argument("--request-id", type=UUID, metavar="UUID", help="Reuse this submission ID when retrying.")
     if command == "document handoff":
-        parser.add_argument("--request-id", type=UUID, required=True)
+        parser.add_argument(
+            "--request-id", type=UUID, metavar="UUID", required=True, help="Submission ID to reuse when retrying."
+        )
     if command == "score show":
-        parser.add_argument("--evidence-out", type=Path)
+        parser.add_argument("--evidence-out", type=Path, metavar="FILE", help="Save the captured evidence PDF.")
     if command == "scorecard list":
-        parser.add_argument("--archived", action="store_true")
+        parser.add_argument("--archived", action="store_true", help="List archived scorecards.")
     if command == "content-format save":
-        parser.add_argument("--replace")
+        parser.add_argument("--replace", metavar="ID", help="Replace this saved format instead of creating one.")
     if command == "project create":
-        parser.add_argument("--brief", type=Path)
+        parser.add_argument("--brief", type=Path, metavar="FILE", help="Read a portable brief from JSON or YAML.")
     if command == "scorecard draft":
-        parser.add_argument("--committee")
+        parser.add_argument("--committee", metavar="ID", help="Ground the rubric in this committee and its research.")
 
 
 def _segment(value: str) -> str:
@@ -217,7 +254,11 @@ def _segment(value: str) -> str:
 
 
 def _body(command: str, args: argparse.Namespace) -> dict[str, Any] | None:
-    file = getattr(args, "data", None) or getattr(args, "definition", None)
+    request_file = getattr(args, "data", None)
+    definition = getattr(args, "definition", None)
+    if request_file and definition:
+        raise typer.BadParameter("Choose either a positional definition file or --data.")
+    file = request_file or definition
     data = _read(file) if file else {}
     for name in FIELDS.get(command, []):
         if value := getattr(args, name):
@@ -227,16 +268,12 @@ def _body(command: str, args: argparse.Namespace) -> dict[str, Any] | None:
         data.update(brief)
         if "url" in data:
             data["product_url"] = data.pop("url")
-    if command == "score run":
-        for name in ("url", "document_id"):
-            if value := getattr(args, name):
-                data[name] = value
     if command == "scorecard draft":
         data.setdefault("request_id", str(uuid4()))
         data.setdefault("source", {"kind": "committee", "committee_id": args.committee} if args.committee else {})
     if command == "scorecard archive":
         data.setdefault("archived", True)
-    return data or None
+    return data if data or file or command == "project analyze" else None
 
 
 def _display(result: object, style: str) -> str:
@@ -251,17 +288,37 @@ def _display(result: object, style: str) -> str:
     return json.dumps(result, indent=2, ensure_ascii=False)
 
 
+def _actions(group: str) -> dict[str, str]:
+    prefix = group + " "
+    return {
+        name.removeprefix(prefix): description
+        for name, description in ({key: value[2] for key, value in OPERATIONS.items()} | LOCAL_ACTIONS).items()
+        if name.startswith(prefix)
+    }
+
+
+def group_help(group: str) -> None:
+    """Show actions and their availability without loading an installation."""
+    actions = _actions(group)
+    width = max(map(len, actions))
+    typer.echo(f"Usage: pscore {group} ACTION [OPTIONS]\n\n{GROUP_HELP[group]}\n\nActions")
+    for name, description in actions.items():
+        availability = ""
+        if f"{group} {name}" in LOCAL_ACTIONS:
+            availability = " (local CLI)"
+        elif name not in SHARED.get(group, set()):
+            availability = " (hosted)"
+        typer.echo(f"  {name:<{width}}  {description}{availability}")
+    typer.echo(f"\nRun pscore {group} ACTION --help for the options for that action.")
+
+
 def dispatch(group: str, arguments: list[str]) -> None:
     """Resolve a named command and let the hosted endpoint enforce its normal policy."""
-    names = [name.split()[1] for name in OPERATIONS if name.startswith(group + " ")]
-    if not arguments or arguments[0] in {"-h", "--help"}:
-        typer.echo(f"Hosted {group} commands: " + ", ".join(names))
-        return
-    command = group + " " + arguments[0]
+    command = f"{group} {arguments[0]}"
     if command not in OPERATIONS:
-        raise typer.BadParameter(f"Unknown hosted command {command}. Available: {', '.join(names)}")
-    method, route = OPERATIONS[command]
-    args = _parser(command, route, method).parse_args(arguments[1:])
+        raise typer.BadParameter(f"Unknown action '{arguments[0]}'. Run pscore {group} --help.")
+    method, route, description = OPERATIONS[command]
+    args = _parser(command, route, method, description).parse_args(arguments[1:])
     host, profile = session.active()
     try:
         execute(command, args, host, profile)
@@ -271,13 +328,14 @@ def dispatch(group: str, arguments: list[str]) -> None:
 
 def execute(command: str, args: argparse.Namespace, host: str, profile: dict[str, Any]) -> None:
     """Bind command options to the chosen account before running a hosted operation."""
-    method, route = OPERATIONS[command]
+    method, route, _ = OPERATIONS[command]
     values = vars(args)
     path_values = {}
     for key in re.findall(r"{(\w+)}", route):
         value = values.get(key) or profile.get(key)
         if not value:
-            raise typer.BadParameter(f"Select a {key} with --{key} or pscore context use.")
+            label = "workspace" if key == "org" else key
+            raise typer.BadParameter(f"Select a {label} with --{key} ID or pscore context use.")
         path_values[key] = _segment(value)
     params = _query(args)
     _destinations(command, args)
@@ -289,7 +347,7 @@ def execute(command: str, args: argparse.Namespace, host: str, profile: dict[str
     project = ProjectClient(host, profile["key"], path_values["project"]) if "project" in path_values else None
     if command == "document upload" and project:
         identifier = project.upload(args.file, args.request_id or uuid4())
-        _output(command, project.send("GET", "/documents/" + _segment(identifier)), args)
+        _output(command, project.send("GET", "/documents/" + _segment(identifier)), args, host)
         return
     body = _body(command, args)
     if command in {"score run", "optimize run", "persona research"} and project:
@@ -313,27 +371,35 @@ def execute(command: str, args: argparse.Namespace, host: str, profile: dict[str
         json=body,
     )
     if command == "score show" and args.evidence_out and project:
-        capture = response.json().get("capture")
+        detail = session.response_json(host, response)
+        if not isinstance(detail, dict):
+            raise session.unexpected_reply(host)
+        capture = detail.get("capture")
         if not capture:
             raise typer.BadParameter("This run has no PDF evidence yet.")
         evidence = project.send("GET", "/captures/" + _segment(capture["id"]) + "/pdf")
         _publish(args.evidence_out, evidence.content, args.overwrite)
-    _output(command, response, args)
+    _output(command, response, args, host)
 
 
-def _output(command: str, response: httpx.Response, args: argparse.Namespace) -> None:
+def _output(command: str, response: httpx.Response, args: argparse.Namespace, host: str) -> None:
     if not response.content:
         return
     if command in BINARY:
         payload = response.content
     else:
-        result = response.json()
+        result = session.response_json(host, response)
         if command == "workspace list":
+            if not isinstance(result, dict) or not isinstance(result.get("orgs"), list):
+                raise session.unexpected_reply(host)
             result = result["orgs"]
-        if command == "billing checkout" and urlsplit(result["url"]).scheme == "https":
-            webbrowser.open(result["url"])
-        style = args.output
-        if args.out and style == "text":
+        if command == "billing checkout":
+            if not isinstance(result, dict) or not isinstance(result.get("url"), str):
+                raise session.unexpected_reply(host)
+            if urlsplit(result["url"]).scheme == "https":
+                webbrowser.open(result["url"])
+        style = args.output or "text"
+        if args.out and args.output is None:
             style = "yaml" if args.out.suffix.lower() in {".yml", ".yaml"} else "json"
         payload = (_display(result, style) + "\n").encode()
     if args.out:
@@ -342,9 +408,15 @@ def _output(command: str, response: httpx.Response, args: argparse.Namespace) ->
         typer.echo(payload.decode(), nl=False)
 
 
-def _check_output(path: Path | None, overwrite: bool) -> None:
-    if path and (not path.parent.is_dir() or path.is_dir() or (path.exists() and not overwrite)):
-        raise typer.BadParameter(f"Choose an available output file, or pass --overwrite to replace {path}.")
+def _check_output(path: Path | None, overwrite: bool, option: str) -> None:
+    if path is None:
+        return
+    if not path.parent.is_dir():
+        raise typer.BadParameter(f"Output directory does not exist: {path.parent}", param_hint=option)
+    if path.is_dir():
+        raise typer.BadParameter(f"Choose a file path. {path} is a directory.", param_hint=option)
+    if path.exists() and not overwrite:
+        raise typer.BadParameter(f"{path} already exists. Use --overwrite to replace it.", param_hint=option)
 
 
 def _publish(path: Path, payload: bytes, overwrite: bool) -> None:
@@ -362,17 +434,17 @@ def _publish(path: Path, payload: bytes, overwrite: bool) -> None:
 
 
 def _destinations(command: str, args: argparse.Namespace) -> None:
-    _check_output(args.out, args.overwrite)
-    if command in BINARY and not args.out:
-        raise typer.BadParameter("Choose an output path with --out.")
+    if command == "agent consent":
+        return
+    _check_output(args.out, args.overwrite, "--out")
     if evidence := getattr(args, "evidence_out", None):
-        _check_output(evidence, args.overwrite)
+        _check_output(evidence, args.overwrite, "--evidence-out")
         if args.out and args.out.resolve() == evidence.resolve():
             raise typer.BadParameter("Choose different destinations for the report and its evidence.")
 
 
 def _query(args: argparse.Namespace) -> list[tuple[str, str]]:
-    parts = [item.partition("=") for item in args.query]
+    parts = [item.partition("=") for item in getattr(args, "query", [])]
     if any(not key or not separator for key, separator, _ in parts):
         raise typer.BadParameter("Pass query parameters as --query NAME=VALUE.")
     params = [(key, value) for key, _, value in parts]

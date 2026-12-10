@@ -5,7 +5,9 @@ import hashlib
 import secrets
 import time
 import webbrowser
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import Annotated
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import typer
@@ -50,45 +52,74 @@ def authorization(host: str, verifier: str) -> str:
             self.request.settimeout(2)
             super().setup()
 
-    with HTTPServer(("127.0.0.1", 0), Callback) as server:
+    try:
+        listener = HTTPServer(("127.0.0.1", 0), Callback)
+    except OSError:
+        raise typer.BadParameter("Cannot listen on 127.0.0.1. Allow local loopback connections and try again.") from None
+    with listener as server:
         server.timeout = 1
         url = host + "/cli-login?" + urlencode({"port": server.server_port, "state": state, "challenge": challenge})
         typer.echo(f"Open this address on this computer to approve your terminal:\n{url}", err=True)
-        webbrowser.open(url)
+        with suppress(OSError, webbrowser.Error):
+            webbrowser.open(url)
         deadline = time.monotonic() + 180
         while not code and not cancelled and time.monotonic() < deadline:
             server.handle_request()
     if cancelled:
         raise typer.BadParameter("Sign-in cancelled.")
     if not code:
-        raise typer.BadParameter("Sign-in timed out. Run pscore login to try again.")
+        raise typer.BadParameter(f"Sign-in timed out. Run pscore login --host {host} and approve it on this computer.")
     return code
 
 
-def login(host: str = session.HOSTED) -> None:
+def _profile(host: str, access: str) -> dict[str, str | None]:
+    me = session.response_json(host, session.request(host, "GET", "/api/me", token=access))
+    try:
+        if not isinstance(me, dict):
+            raise session.unexpected_reply(host)
+        uid, account, orgs = me["uid"], me["email"] or me["uid"], me["orgs"]
+        if isinstance(uid, str) and isinstance(account, str) and isinstance(orgs, list):
+            org = orgs[0]["id"] if len(orgs) == 1 else None
+            if org is None or isinstance(org, str):
+                return {"uid": uid, "account": account, "org": org, "project": None}
+    except (KeyError, TypeError):
+        pass
+    raise session.unexpected_reply(host)
+
+
+def login(host: Annotated[str, typer.Option(help="Installation URL. HTTPS except on loopback.")] = session.HOSTED) -> None:
     """Sign in through the browser and select this installation."""
     host = session.origin(host)
+    session.config()
     verifier = secrets.token_urlsafe(48)
     code = authorization(host, verifier)
-    pair = session.request(host, "POST", "/api/cli/exchange", json={"code": code, "verifier": verifier}).json()
-    me = session.request(host, "GET", "/api/me", token=pair["access_token"]).json()
-    with session.lock():
-        cfg = session.config()
-        account_key = host + "/" + pair["access_token"].split(".")[1]
-        try:
+    credentials = session.request(host, "POST", "/api/cli/exchange", json={"code": code, "verifier": verifier})
+    pair = session.response_pair(host, credentials)
+    account_key = host + "/" + pair["access_token"].split(".")[1]
+    stored = False
+    try:
+        profile = _profile(host, pair["access_token"])
+        with session.lock():
+            cfg = session.config()
+            previous = cfg["hosts"].get(host)
             session.remember(account_key, pair)
-            if previous := cfg["hosts"].get(host):
-                session.disconnect(host, previous["key"])
-        except typer.BadParameter:
+            stored = True
+            cfg["hosts"][host] = {"key": account_key, **profile}
+            cfg["active"] = host
+            session.save(cfg)
+            if previous and previous["key"] != account_key:
+                try:
+                    session.disconnect(host, previous["key"])
+                except typer.BadParameter:
+                    typer.echo(
+                        "Remove the previous session in Connected terminals in the web app. Automatic disconnect failed.",
+                        err=True,
+                    )
+    except typer.BadParameter:
+        with suppress(typer.BadParameter):
             session.request(host, "POST", "/api/cli/disconnect", json={"refresh_token": pair["refresh_token"]})
-            raise
-        cfg["hosts"][host] = {
-            "key": account_key,
-            "account": me["email"] or me["uid"],
-            "uid": me["uid"],
-            "org": me["orgs"][0]["id"] if len(me["orgs"]) == 1 else None,
-            "project": None,
-        }
-        cfg["active"] = host
-        session.save(cfg)
-    typer.echo(f"Connected {cfg['hosts'][host]['account']} to {host}.")
+        if stored:
+            with suppress(typer.BadParameter):
+                session.forget(account_key)
+        raise
+    typer.echo(f"Connected {profile['account']} to {host}.")

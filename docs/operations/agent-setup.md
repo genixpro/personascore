@@ -63,15 +63,24 @@ says so, add `~/.local/bin` to the person's `PATH`. Check the install with `psco
 
 For interactive CLI use, run `pscore login` and have the person approve the terminal in their browser. If the
 browser does not open, give them the URL printed by the CLI and have them open it on the same computer.
-Use `pscore auth status` and `pscore workspace list` to check the account and accessible workspaces. When more
-than one workspace is listed, use `pscore context use https://app.personascore.app --org WORKSPACE` to select
-the intended workspace before running `pscore project list`. These checks start no jobs. See the
-[hosted CLI guide](../design/cli.md#personal-hosted-sessions) for credential storage and disconnection.
+Run `pscore auth status` and `pscore workspace list` to check the account and accessible workspaces.
+If several workspaces are listed, select the intended workspace before checking its projects.
 
-For unattended document submissions, use a project API key with read and run grants. Have the person issue it
-in **Workspace → API keys** and save it in the job's secret store. The
-[native document CLI guide](../design/cli.md#scoring-a-native-document) explains `pscore score submit`,
-spending limits and retries. The [configuration guide](configuration.md) covers unattended client settings.
+```sh
+pscore context use --org WORKSPACE
+pscore project list
+```
+
+Use the workspace ID from `pscore workspace list`. These checks start no jobs. On Linux, the CLI needs an unlocked Secret
+Service or another configured keyring to store the session. See the
+[hosted CLI guide](../design/cli.md#personal-hosted-sessions) for context selection and logout.
+
+When the person asks to score a draft, use `pscore score run --file DRAFT --project PROJECT --card SCORECARD`.
+Without `--max-scores` it shows the price and asks before spending credits. For an explicitly requested
+unattended workflow, have the person issue a project key with read and run grants in **Workspace → API keys**.
+Use `pscore score submit` with the key stored as `PERSONASCORE_API_KEY` in the job's secret store
+or as a mounted secret. See the [native document CLI guide](../design/cli.md#scoring-a-native-document)
+for spending limits and retries, and the [configuration guide](configuration.md) for client settings.
 
 ## 4. Optional: run the app on this machine
 

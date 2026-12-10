@@ -86,6 +86,22 @@ ChatGPT and Claude connect to the same endpoint. To have a coding agent connect 
 
 Sign up at **[app.personascore.app](https://app.personascore.app)** and follow [your first project](docs/guides/first-project.md) from buyer research to scoring and comparing a revision.
 
+### Hosted CLI
+
+On macOS or Linux, install the CLI, sign in to the same account in your browser, and list your workspaces.
+
+```sh
+curl -fsSL https://personascore.app/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+pscore login
+pscore auth status
+pscore workspace list
+```
+
+If you belong to several workspaces, select one with `pscore context use --org WORKSPACE`,
+then run `pscore project list`. From a source checkout, use the same commands with `./pscore`.
+See the [hosted CLI guide](docs/design/cli.md#personal-hosted-sessions) for other workflows.
+
 ### Local CLI
 
 Install Git, [uv](https://docs.astral.sh/uv/), and Node 22.12 or later with npm. On Linux, see the [CLI guide](docs/design/cli.md#install-from-the-website) for browser prerequisites. From a fresh clone, generate a rubric and read a saved example without model credentials.
@@ -109,10 +125,6 @@ cat examples/landing-page/report.json
 ```
 
 The live command sends the capture and rubric to the configured provider and uses that account's quota. Open `.local/first-grade.json` to inspect the result. See the [worked example](examples/landing-page/README.md) for how to read it and the [CLI guide](docs/design/cli.md#scoring-a-native-document) for native files.
-
-### Hosted CLI
-
-Run `./pscore login` and approve the terminal in your browser. Use `./pscore auth status`, `./pscore workspace list`, and `./pscore project list` to check where the terminal can work. The [hosted CLI guide](docs/design/cli.md#personal-hosted-sessions) explains how to switch workspaces and installations.
 
 ### Local web app
 

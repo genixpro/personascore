@@ -2,7 +2,7 @@
 """Submit a local draft to a hosted project using its private upload and quoted scoring APIs."""
 
 import hashlib
-import json
+import math
 import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -11,10 +11,17 @@ from uuid import UUID, uuid4, uuid5
 
 import httpx
 import typer
-import yaml
+from pydantic import JsonValue, RootModel
 from pydantic_settings import SettingsError
 
-from personascore.general.backend.terminal_io import Output, OutputOption
+from personascore.general.backend.terminal_io import (
+    OutPath,
+    Output,
+    OutputOption,
+    Overwrite,
+    check_output,
+    write_result,
+)
 from personascore.general.backend.terminal_settings import SubmitSettings
 from personascore.sites.backend.documents import FORMATS, MAX_BYTES
 
@@ -34,20 +41,25 @@ def submit(
     file: Annotated[Path, typer.Option(help="Native file to upload.")],
     project: Annotated[str, typer.Option(help="Hosted project slug.")],
     card: Annotated[list[str], typer.Option(help="Published scorecard revision, repeatable.")],
-    max_scores: Annotated[
-        float | None, typer.Option(min=0, help="Maximum approved charge for unattended submission.")
-    ] = None,
+    max_scores: Annotated[float | None, typer.Option(help="Maximum approved charge for unattended submission.")] = None,
     request_id: Annotated[UUID | None, typer.Option(help="Reuse this UUID when retrying the same submission.")] = None,
     judge: str | None = None,
     tier: Literal["standard", "premium"] = "standard",
     output: OutputOption = Output.text,
+    out: OutPath = None,
+    overwrite: Overwrite = False,
 ) -> None:
     """Upload, prepare and score in the hosted project. The run appears in web History."""
+    # Check the caller's approval limit and destination before any hosted work starts.
+    if max_scores is not None and (not math.isfinite(max_scores) or max_scores < 0):
+        raise typer.BadParameter("Enter a finite, non-negative number of scores.", param_hint="--max-scores")
+    check_output(out, overwrite)
     try:
         settings = SubmitSettings()
         origin = settings.submission_origin()
     except (SettingsError, ValueError) as error:
         raise typer.BadParameter(str(error)) from None
+    # One retry ID binds the document reservation, quote, and run across invocations.
     retry = request_id or uuid4()
     typer.echo(f"Submission ID {retry}", err=True)
     try:
@@ -66,12 +78,8 @@ def submit(
             err=True,
         )
         raise typer.Exit(1) from None
-    if output == Output.yaml:
-        typer.echo(yaml.safe_dump(result, sort_keys=False), nl=False)
-    elif output == Output.json:
-        typer.echo(json.dumps(result))
-    else:
-        typer.echo(f"Started run {result['id']}")
+    report = RootModel[dict[str, JsonValue]](result)
+    write_result(report, output, out, overwrite, summary=f"Started run {result['id']}")
 
 
 def _submit(

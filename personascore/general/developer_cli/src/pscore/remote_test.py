@@ -9,7 +9,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from pscore import remote_login
+from pscore import env, remote_login
 from pscore import remote_session as session
 from pscore.cli import app
 
@@ -95,6 +95,7 @@ def test_browser_callback_and_subsequent_commands_share_only_keychain_secrets(tm
     monkeypatch.setattr(session.keyring, "get_password", lambda service, key: credentials[key])
     monkeypatch.setattr(session.keyring, "delete_password", lambda service, key: credentials.pop(key))
     callbacks = []
+    threads = []
 
     def launch(url):
         fields = parse_qs(urlsplit(url).query)
@@ -109,6 +110,7 @@ def test_browser_callback_and_subsequent_commands_share_only_keychain_secrets(tm
 
         thread = threading.Thread(target=callback)
         thread.start()
+        threads.append(thread)
         return True
 
     monkeypatch.setattr(remote_login.webbrowser, "open", launch)
@@ -131,6 +133,8 @@ def test_browser_callback_and_subsequent_commands_share_only_keychain_secrets(tm
     monkeypatch.setattr(session, "request", send)
     runner = CliRunner()
     logged_in = runner.invoke(app, ["login"])
+    for thread in threads:
+        thread.join(timeout=5)
     assert logged_in.exit_code == 0, logged_in.output
     assert "private-refresh" not in (session.directory() / "contexts.json").read_text()
     assert json.loads(runner.invoke(app, ["project", "list", "--output", "json"]).stdout)[0]["name"] == "Pricing"
@@ -216,3 +220,146 @@ def test_document_upload_preserves_reserved_version_after_interruption(tmp_path,
         result = CliRunner().invoke(app, args)
         assert result.exit_code == 0, result.output
     assert writes == [b"Pricing"]
+
+
+@pytest.fixture
+def hosted_calls(tmp_path, monkeypatch):
+    host = "https://example.test"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    with session.lock():
+        session.save({"active": host, "hosts": {host: {"key": "k", "org": "o", "project": "p"}}})
+    monkeypatch.setattr(session, "token", lambda *_: "private")
+    calls = []
+
+    def refuse_local(*_args, **_kwargs):
+        pytest.fail("A hosted command must not enter the local runtime.")
+
+    monkeypatch.setattr(env, "run", refuse_local)
+
+    def send(origin, method, path, **options):
+        assert origin == host
+        calls.append((method, path, options))
+        if path.endswith("/billing/quote"):
+            return httpx.Response(200, json={"id": "quote", "maximum": 0.5, "shortfall": 0})
+        return httpx.Response(201, json=[{"id": "item", "name": "Example"}])
+
+    monkeypatch.setattr(session, "request", send)
+    return calls
+
+
+def test_hosted_commands_are_discoverable_before_sign_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    runner = CliRunner()
+    help_result = runner.invoke(app, ["workspace", "--help"])
+    assert help_result.exit_code == 0, help_result.output
+    assert "List the workspaces" in help_result.stdout
+    assert "Initialize a portable workspace" in help_result.stdout
+    leaf_result = runner.invoke(app, ["workspace", "list", "--help"])
+    assert leaf_result.exit_code == 0, leaf_result.output
+    assert "List the workspaces" in leaf_result.stdout
+    assert "--output" in leaf_result.stdout
+    command_result = runner.invoke(app, ["workspace", "list"])
+    assert command_result.exit_code != 0
+    assert "pscore login" in command_result.stderr
+
+
+@pytest.mark.parametrize("website", [[], ["https://product.example"]])
+def test_project_analysis_uses_selected_hosted_project(hosted_calls, website):
+    result = CliRunner().invoke(app, ["project", "analyze", *website])
+    assert result.exit_code == 0, result.output
+    assert len(hosted_calls) == 1
+    method, path, options = hosted_calls[0]
+    assert (method, path) == ("POST", "/api/projects/p/product/analysis")
+    assert options["json"] == ({"url": website[0]} if website else {})
+
+
+@pytest.mark.parametrize(
+    ("payload", "flags", "message"),
+    [
+        (
+            {"url": "https://example.test", "scorecard_ids": ["card_1"]},
+            ["--document-id", "cap_example"],
+            "Choose one scoring source",
+        ),
+        ({"scorecard_ids": None}, ["--url", "https://example.test"], "scorecard_ids must be a list"),
+        ({}, ["--url", "https://example.test"], "Select at least one"),
+        ({"scorecard_ids": ["card_1"]}, ["--max-scores", "-1"], "non-negative"),
+        ({"scorecard_ids": ["card_1"]}, ["--card", "card_1", "--card", "card_1"], "each scorecard only once"),
+        ({"scorecard_ids": ["card_1"]}, ["--request-id", str(uuid4())], "requires --file, --pdf or --html"),
+    ],
+)
+def test_invalid_hosted_score_inputs_fail_before_api_work(tmp_path, hosted_calls, payload, flags, message):
+    data = tmp_path / "request.json"
+    data.write_text(json.dumps(payload))
+    result = CliRunner().invoke(app, ["score", "run", "--data", str(data), *flags])
+    assert result.exit_code != 0
+    assert message in result.stderr, result.output
+    assert not hosted_calls
+
+
+def test_hosted_score_accepts_fractional_maximum(hosted_calls):
+    result = CliRunner().invoke(
+        app, ["score", "run", "--card", "card_1", "--url", "https://example.test", "--max-scores", "0.5"]
+    )
+    assert result.exit_code == 0, result.output
+    assert [path for _, path, _ in hosted_calls] == ["/api/projects/p/billing/quote", "/api/projects/p/score-runs"]
+
+
+def test_conflicting_definition_files_fail_before_issuing_write(tmp_path, hosted_calls):
+    first, second = (tmp_path / name for name in ("first.yaml", "second.yaml"))
+    first.write_text("name: First")
+    second.write_text("name: Second")
+    result = CliRunner().invoke(app, ["persona", "add", str(first), "--data", str(second)])
+    assert result.exit_code != 0
+    assert "Choose either a positional definition file or --data" in result.stderr
+    assert not hosted_calls
+
+
+def test_explicit_text_output_is_honored_with_out(tmp_path, hosted_calls):
+    dest = tmp_path / "report.txt"
+    result = CliRunner().invoke(app, ["project", "list", "--output", "text", "--out", str(dest)])
+    assert result.exit_code == 0, result.output
+    assert dest.read_text() == "item  Example\n"
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--data", "metadata.json"],
+        ["--query", "ignored=yes"],
+    ],
+)
+def test_document_upload_rejects_options_it_cannot_apply(hosted_calls, flags):
+    result = CliRunner().invoke(app, ["document", "upload", "example.pdf", *flags])
+    assert result.exit_code == 2
+    assert "unrecognized arguments" in result.stderr
+    assert not hosted_calls
+
+
+def test_binary_download_help_requires_out_and_explains_file_type(hosted_calls):
+    result = CliRunner().invoke(app, ["document", "original", "--help"])
+    assert result.exit_code == 0
+    assert "--out FILE" in result.stdout
+    assert "--output" not in result.stdout
+    missing = CliRunner().invoke(app, ["document", "original", "doc_example"])
+    assert missing.exit_code == 2
+    assert "required" in missing.stderr
+    assert "--out" in missing.stderr
+    assert not hosted_calls
+
+
+def test_unavailable_output_directory_is_explained_before_write(tmp_path, hosted_calls):
+    destination = tmp_path / "missing" / "result.json"
+    result = CliRunner().invoke(app, ["project", "create", "Example", "--out", str(destination)])
+    assert result.exit_code == 2
+    assert "Output directory does not exist" in result.stderr
+    assert "--overwrite" not in result.stderr
+    assert not hosted_calls
+
+
+def test_successful_http_response_with_non_api_content_has_clear_error(hosted_calls, monkeypatch):
+    monkeypatch.setattr(session, "request", lambda *_args, **_kwargs: httpx.Response(200, text="<html>"))
+    result = CliRunner().invoke(app, ["project", "list"])
+    assert result.exit_code == 2
+    assert "Unexpected API response" in result.stderr
+    assert "CLI compatibility" in result.stderr

@@ -1,8 +1,8 @@
 # Persona Score CLI
 
-A developer can grade a build from the terminal, generate and research personas from a product brief,
-or save that work in a folder and return to it later. A one-off command can run in an existing
-repository and emit JSON to another tool. The existing `pscore dev` entry point starts the web app.
+A workspace member can manage projects and grade drafts from the terminal with their hosted account.
+A developer can grade a build, generate and research personas from a brief, or save the work in a
+portable folder. An operator can configure a local installation and start it with `pscore dev`.
 
 Start with [installation](#install-from-the-website), [running with local files](#running-the-cli),
 [authoring and improvement](#authoring-and-improvement), [native documents](#scoring-a-native-document),
@@ -11,8 +11,12 @@ or [signing in to a hosted installation](#personal-hosted-sessions). For work on
 
 | Acceptance check | Pass condition |
 | --- | --- |
+| First command | `pscore --help` points to hosted sign-in and local setup, and groups installation and repository commands. The checkout launcher explains how to install uv when it is missing. |
+| Discover a workflow | A signed-out user can read help for hosted actions such as `workspace list`. Action help explains the task and the inputs. |
 | Hosted sign-in | Approve the terminal in the browser, read a project from a second CLI process, then disconnect the terminal from account settings and verify that access ends. |
+| Select the execution context | Hosted project analysis uses the selected project. A user can explicitly choose a portable invocation or switch to the local context. |
 | Hosted scoring | Quote and submit a score against a workspace project, retrieve it by ID, and find the same run in web history. |
+| Correct invalid inputs | Configuration and test option errors identify the invalid option. Conflicting hosted score inputs fail before uploads or job creation. |
 | Local scoring | Grade a public URL, PDF, or static HTML page using the same criterion validation and repeat aggregation as a web score. |
 | Portable inputs | Read JSON and YAML definitions from arbitrary paths and write one structured result to stdout or to an explicit path. |
 | Persistent memory | Initialize an explicit folder, create a project, save personas and cards, and retrieve a run and its evidence in a later invocation. |
@@ -20,6 +24,7 @@ or [signing in to a hosted installation](#personal-hosted-sessions). For work on
 | Provider and evidence boundaries | Use the installation's configured model provider, preserve public URL restrictions, and render static HTML with bundled assets only. |
 | Inspect an installation | An operator uses `pscore config show` to see effective settings and their sources without exposing credentials. `pscore env` and database reset preview describe the same installation. |
 | Configure an installation | An operator can initialize a sectioned TOML file, select it explicitly and check it offline with `pscore config validate` before starting a service. Environment and invocation overrides have the same precedence across entry points. |
+| Test a checkout | A contributor can give a test file path relative to their current directory. A profile reports when it selects no tests. |
 
 ## Install from the website
 
@@ -32,6 +37,11 @@ configuration and respect any existing command at that path.
 ```sh
 curl -fsSL https://personascore.app/install.sh | bash
 ```
+
+Rerun the installer to update a hosted CLI. It keeps the previous source at
+`~/.local/share/personascore/source.backup-REVISION` and retains sign-in and context selections.
+If you also run the local app from the installed source directory, stop the app, back up that directory,
+and restore the local settings and data after reinstalling. See the [storage and backup guide](../operations/self-hosting.md#choose-record-storage).
 
 Minimal Linux images need Bash, curl, CA certificates, tar, gzip and coreutils. On Debian and Ubuntu
 these are available through apt, on Fedora through dnf (curl-minimal also supports HTTPS), and on Arch
@@ -52,8 +62,11 @@ and the [self-hosting guide](../operations/self-hosting.md).
 
 ## Running the CLI
 
-Use the checkout's `pscore` executable. It resolves dependencies from the checkout and reads paths
-relative to the calling directory. Model-backed commands use the provider selected for each task. Grading sends the
+Use `pscore` after installing from the website. From a source checkout, use `./pscore` with uv on
+`PATH`. Both commands read input paths relative to the calling directory. Run `pscore --help` to
+find command groups, `pscore GROUP --help` to list actions, and `pscore GROUP ACTION --help` for
+parameters. For local scoring, run `pscore install` and then `pscore doctor` to check model settings.
+Model-backed local commands use the provider selected for each task. Grading sends the
 PDF and rubric to the judge. Persona generation and research send the brief and persona description
 to the analysis model. The GCP deployment can use Vertex application default credentials.
 
@@ -89,8 +102,9 @@ Passing `--workspace` explicitly selects this portable format, including for exi
 
 ### Working with the web installation
 
-Omit `--workspace` on persistent commands to read and write the web application's configured data
-directly. Set `ENV=local` and `AUTH_DEV_USER` to the same local developer identity used by the web
+Run `pscore context use local` to switch from a hosted account to the local installation. Omit
+`--workspace` on persistent commands to read and write the local web application's configured data.
+Use the local deployment preset and set `AUTH_DEV_USER` to the developer identity used by the web
 app. New projects go in that user's personal organization. `project list` includes projects from all
 their memberships. A project ID supplied to later commands goes through the web membership check.
 The API server can be stopped while the command runs.
@@ -116,8 +130,10 @@ a command with portable file inputs keeps the one-off, foreground behavior.
 
 ## Authoring and improvement
 
-Use `project analyze URL` to generate a portable brief and `project set-brief FILE` to accept it in a
-workspace. `project list` discovers saved projects. `persona list`, `persona show`, and `persona research-show` retrieve saved records.
+In the local context, use `project analyze URL` to generate a portable brief and `project set-brief FILE`
+to accept it in a workspace. In a hosted context, `project analyze URL` starts analysis for the selected
+project. Pass `--brief FILE` to supply a local brief for a portable analysis.
+`project list` discovers saved projects. `persona list`, `persona show`, and `persona research-show` retrieve saved records.
 `committee add FILE` accepts a name and a `members` array of objects with a project persona ID
 (`persona_id`) and a `weight`. Use `committee edit ID FILE` to apply a partial update.
 
@@ -151,6 +167,10 @@ In the terminal, `./pscore test` (including edit and commit profiles) and the ba
 coverage stage of `./pscore check` use at most four pytest workers per invocation.
 On smaller machines pytest can choose fewer. Set `PYTEST_XDIST_AUTO_NUM_WORKERS=2`
 to reduce the count further for a busy machine.
+Use `pscore test --part cli PATH` to run a single CLI test file. Paths are relative to the current
+directory, and the CLI also accepts paths relative to its suite directory. Use `--profile edit`
+or `--profile commit` for changed-file selection and `--profile wide` for fast unit and component
+tests across all suites.
 
 ## Scoring a native document
 
@@ -158,7 +178,9 @@ Use `./pscore score run --file proposal.docx --scorecard card.yaml` for a native
 Office, OpenDocument, and UTF-8 text inputs use the pinned Gotenberg LibreOffice image through Docker.
 Install Poppler for PDF rendering. Markdown is scored as plain source text. Images use Poppler for the cover preview. Saved runs include private workspace paths for the native original and cover.
 
-For hosted History, set `PERSONASCORE_API_KEY` to a project-scoped key with read and run grants.
+For hosted History with a personal session, sign in with `pscore login` and use `pscore score run --file
+proposal.docx --project PROJECT --card CARD`. For unattended submissions, set `PERSONASCORE_API_KEY`
+to a project-scoped key with read and run grants.
 Use `./pscore score submit --file proposal.docx --project PROJECT --card 'scorecard:first-impression@1' --max-scores 2 --output json`.
 Without a maximum the terminal asks for approval after displaying the quote. Reuse the printed
 `--request-id` after an interruption. Progress goes to stderr and the created run goes to stdout.
@@ -182,9 +204,9 @@ A hosted session sees the user's current memberships and roles, including change
 pscore login
 pscore auth status
 pscore workspace list
-pscore context use https://app.personascore.app --org WORKSPACE
+pscore context use --org WORKSPACE
 pscore project list
-pscore context use https://app.personascore.app --project PROJECT
+pscore context use --project PROJECT
 pscore persona list --output json
 pscore score run --card CARD --url https://example.org --max-scores 2
 pscore job show JOB
@@ -221,10 +243,11 @@ to return to direct installation access. In the web app, open the account menu a
 | View balances, price work and buy credits | `billing show`, `billing quote` and `billing checkout`, which opens provider checkout |
 | Manage integrations and personal terminals | `api-key`, `agent` and `terminal` commands. `agent consent TICKET` opens the browser for the owner's approval |
 
-Use `pscore GROUP --help` while connected to discover actions. Each action's help identifies
-the underlying web API method and route. Write commands accept `--data FILE` with a JSON
-or YAML request matching that installation's `/api/docs` reference. Use repeatable
-`--query NAME=VALUE` for optional route filters. Use `--output json` for scripts.
+Use `pscore GROUP --help` to discover actions before signing in. Hosted action help identifies the
+underlying web API method and route. Where offered, `--data FILE` accepts a JSON or YAML request
+matching that installation's `/api/docs` reference, and repeatable `--query NAME=VALUE` applies
+optional route filters. Use `--output json` for machine-readable stdout. Where an action accepts
+`--out FILE`, it writes the result to a file. Progress from jobs goes to stderr.
 For example, `pscore team invite teammate@example.org --org WORKSPACE` uses the current
 account's membership. A workspace owner can create an integration key with
 `pscore api-key create --org WORKSPACE --data key-settings.yaml --out issued-key.json`.
