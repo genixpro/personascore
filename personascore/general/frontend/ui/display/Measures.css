@@ -1,0 +1,26 @@
+/* Measures (Measures.tsx): the score dial and the confidence diamond, and the marks that frame them.
+   A glyph is drawn in the current colour, so it takes the ink of the text, sheet or chip it sits in. Its stroke is
+   part of the picture and scales with it: the same glyph at every size, only larger. */
+.measure-glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.measure-glyph .measure-solid { fill: currentColor; }
+/* The dial's empty scale: fainter and finer than the reading on it. */
+.measure-glyph .measure-track { stroke-width: 1; opacity: 0.3; }
+
+/* The only sizes a glyph is drawn at. */
+.measure-glyph[data-size="sm"] { width: var(--ps-space-2); height: var(--ps-space-2); }
+.measure-glyph[data-size="md"] { width: var(--ps-space-3); height: var(--ps-space-3); }
+.measure-glyph[data-size="lg"] { width: var(--ps-space-4); height: var(--ps-space-4); }
+.measure-glyph[data-size="xl"] { width: var(--ps-space-6); height: var(--ps-space-6); }
+
+/* A mark: the glyph, then its figure or word, on one line that never wraps. */
+.measure { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); font-weight: 600; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.measure[data-size="sm"] { font-size: var(--ps-text-sm); }
+.measure[data-size="md"] { font-size: var(--ps-text-md); }
+.measure[data-size="lg"] { gap: var(--ps-space-xs); font-size: var(--ps-text-lg); }
+.measure[data-size="xl"] { gap: var(--ps-space-xs); font-size: var(--ps-text-xl); }
+/* A confidence diamond after a score's figure stands a little apart from it. */
+.measure-figure + .measure-glyph { margin-inline-start: var(--ps-space-2xs); }
+
+/* Framed: a chip, for a mark that stands alone. */
+.measure[data-framed] { padding: var(--ps-space-2xs) var(--ps-space-xs); border: 1px solid var(--ps-edge-firm); border-radius: var(--ps-radius-chip); background: var(--ps-raised); color: var(--ps-ink); }
+.measure[data-framed][data-size="lg"], .measure[data-framed][data-size="xl"] { padding: var(--ps-space-xs) var(--ps-space-sm); border-radius: var(--ps-radius-card); }

@@ -2,6 +2,42 @@
 
 Build controls and layout from the shared UI kit. Maintain semantic color, type and spacing values in the token source. Regenerate CSS and TypeScript using `./pscore ui tokens`. Check contrast, keyboard operation, visible focus, and layout at 390 and 1440 pixels in both themes.
 
+## Measures: score and confidence
+
+Two things are measured on every screen that shows a result: how good the content is for a persona (the score) and
+how far that score can be trusted (confidence). Each has one glyph scale, so a founder who has learned the symbol
+on one screen reads it on every other without a legend. Both are in `general/frontend/ui/display/Measures.tsx`
+and shown in full in the gallery.
+
+**Score is a dial.** It is the logo's dial reduced to a glyph: a gauge open at the bottom, whose arc fills and whose
+needle swings clockwise as the score rises. It has thirteen levels. Three cover everything under 50 (0–19, 20–34,
+35–49), where a few points either way change nothing a founder would do. From 50 there is a level every five
+points, up to 95–100, where the arc is complete. The needle points straight up in the high 60s, left at 35–49 and
+right at 85–89, so the middle of the dial is the middle of the scores people actually get. The level follows the
+score as printed (a whole number), so the glyph and its figure never disagree.
+
+**Confidence is a diamond that takes shape.** Dotted lines mean provisional and solid ones mean settled wherever
+people draw, so the diamond is dotted at very low confidence, four broken strokes at low, a closed outline at
+moderate, an outline with a solid core at high and solid at very high. The picture says how firm the figure is
+without saying how that was worked out, so it stays right if confidence later comes from something other than the
+spread of the gradings. The kit draws the five levels; the module that owns the figure decides the level.
+
+**Rules for both:**
+
+- The two never share a silhouette (round and open, square on its point), so neither is mistaken for the other.
+- Shape carries the level, never colour. A glyph takes the ink of the text, sheet or chip it sits in, which keeps
+  red and amber for severity and works unchanged in both themes.
+- One picture per level, drawn by one function on the 16px grid, at four sizes only: `sm` (16px) in a table row,
+  `md` (24px) on a line of text, `lg` (32px) in a card, `xl` (48px) as a headline. No screen draws its own.
+- A glyph is a picture of a figure or a word, never the only way to read it. Screens use the marks: `ScoreMark`
+  (dial, then the whole-number figure; read out as "Score 72") and `ConfidenceMark` (diamond, then its word; read
+  out as "High confidence"). A mark drawn as the glyph alone keeps its spoken text.
+- `framed` draws a mark as a chip, for where it stands alone (a card's corner, a list row). In a sentence or a
+  table cell it is unframed. A score can carry its confidence in the same mark (`ScoreMark confidence`).
+
+Decided 2026-12-10. No screen has been moved onto the marks yet: the letter grade, the ruler and the printed range
+on the scorecard sheet are unchanged, and how a spread of gradings maps to a confidence level is still to be set.
+
 ## Loading and refresh
 
 Keep the shell and page heading usable during reads. Give the waiting region an accessible status. Show a retry for failed initial reads. Preserve a resolved view during a background refresh while clearly reporting a refresh failure. Keep submitted drafts recoverable and prevent duplicate submissions.
@@ -39,6 +75,7 @@ header or at the foot of its form. Then assemble the screen from the frame above
 | Things to open (personas, scorecards) | A `Grid` of `Panel lift` cards or tile links | Rows of links |
 | The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid or the rows; the `Empty` state's action when there is nothing listed | A "New …" button in the header |
 | The one figure the screen is about | `Stat`, as the view's one `featured` surface | A heading with a number in it |
+| A score, or how far to trust one | `ScoreMark`, `ConfidenceMark` (see [Measures](#measures-score-and-confidence)) | A bare number, a coloured dot, a one-off meter |
 | Labels and their values | `Facts` in a card | "Label: value" sentences |
 | Anything else: explanation, a code to copy, a few actions | `Section card` | `Text` and buttons on the page |
 | Nothing yet | `Empty`, saying what will appear here and how | A bare "No keys issued yet." |
