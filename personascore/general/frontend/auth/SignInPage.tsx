@@ -6,6 +6,7 @@
  * from space, type and one soft fade-in rather than from more parts. The fade is switched off under
  * prefers-reduced-motion.
  */
+import { BrandMark } from "@/general/frontend/ui/display/BrandMark";
 import { useEffect, type ReactNode } from "react";
 import { PRODUCT_NAME } from "@/general/frontend/product";
 import { Button } from "@/general/frontend/ui/controls/Button";
@@ -42,7 +43,7 @@ export function SignInPage({ providers, onSignIn, busy, error, emailBusy = false
   return (
     <main className="signin">
       <Panel as="section" featured padding="lg" className="signin-form" aria-labelledby="signin-title">
-        <img src="/favicon.svg" alt="" width="64" height="64" />
+        <BrandMark height={48} />
         <h1 id="signin-title">Sign in to {PRODUCT_NAME}</h1>
         <div className="signin-providers">
           {providers.map((p) => (

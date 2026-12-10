@@ -63,6 +63,7 @@ describe("Shell", () => {
     const brand = side.getByRole("link", { name: "Persona Score, home" });
     expect(brand.textContent, "the product's name is in the header").toBe("Persona Score");
     expect(brand.getAttribute("href"), "it links to the app's root").toBe("/");
+    expect(brand.querySelector("svg.brand-mark"), "the brand shows the winking dial logo").not.toBeNull();
     const nav = side.getByRole("navigation", { name: "Main" });
     expect(
       within(nav).getByRole("link", { name: "Projects" }).getAttribute("href"),

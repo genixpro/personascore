@@ -38,6 +38,8 @@ export type TokenName =
   | "edge"
   | "edge-firm"
   | "control-border"
+  | "brand-dial"
+  | "brand-needle"
   | "link"
   | "link-underline"
   | "current-bar"

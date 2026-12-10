@@ -1,0 +1,4 @@
+/* The winking dial (BrandMark.tsx): its two brand colours, which switch with the app's theme. */
+.brand-mark { flex: none; }
+.brand-mark-dial { fill: var(--ps-brand-dial); }
+.brand-mark-needle { fill: var(--ps-brand-needle); }

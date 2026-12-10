@@ -1,4 +1,5 @@
 /** The app frame around every signed-in screen: the sidebar (a drawer on narrow screens) and the main column. */
+import { BrandMark } from "@/general/frontend/ui/display/BrandMark";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router";
 import { PRODUCT_NAME } from "@/general/frontend/product";
@@ -86,7 +87,7 @@ export function Shell({ nav }: { nav?: ReactNode }) {
           Menu
         </Button>
         <Link href="/" className="brand" aria-label={`${PRODUCT_NAME}, home`}>
-          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <BrandMark height={32} />
           {PRODUCT_NAME}
         </Link>
       </header>

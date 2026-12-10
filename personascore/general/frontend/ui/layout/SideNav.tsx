@@ -1,4 +1,5 @@
 /** The sidebar's contents, shown by Shell as a fixed column on wide screens and in a drawer on narrow ones. */
+import { BrandMark } from "@/general/frontend/ui/display/BrandMark";
 import type { ReactNode } from "react";
 import { useSession } from "@/general/frontend/auth/AuthProvider";
 import { PRODUCT_NAME } from "@/general/frontend/product";
@@ -32,7 +33,7 @@ export function SideNav({ theme, onToggleTheme, onClose, children }: SideNavProp
       <div className="side-head">
         <div className="side-brand-row">
           <Link href="/" className="brand side-brand" aria-label={`${PRODUCT_NAME}, home`}>
-            <img src="/favicon.svg" alt="" width="32" height="32" />
+            <BrandMark height={32} />
             {PRODUCT_NAME}
           </Link>
           {onClose && (

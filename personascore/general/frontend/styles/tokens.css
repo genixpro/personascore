@@ -58,6 +58,8 @@
   --ps-control-border: var(--ps-neutral-500);
 
   /* brand and actions */
+  --ps-brand-dial: #046653; /* the logo's dial face and eyes */
+  --ps-brand-needle: #fe5f48; /* the logo's needle and arc */
   --ps-link: var(--ps-ink); /* link text: ink, so no working screen has red words; the underline carries the brand */
   --ps-link-underline: var(--ps-coral); /* a link's underline; decoration, the ink text already meets contrast */
   --ps-current-bar: var(--ps-coral); /* the bar beside the current page in the sidebar */
@@ -195,6 +197,7 @@
     --ps-edge: #3a3649;
     --ps-edge-firm: #4f4a5e;
     --ps-control-border: #aba2ac;
+    --ps-brand-dial: var(--ps-teal);
     --ps-link: var(--ps-ink);
     --ps-focus: #78e1d6;
     --ps-action: var(--ps-cream);
