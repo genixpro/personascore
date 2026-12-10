@@ -1,4 +1,4 @@
-# Local Persona Score CLI
+# Persona Score CLI
 
 A developer can grade a build from the terminal, generate and research personas from a product brief,
 or save that work in a folder and return to it later. A one-off command can run in an existing
@@ -6,6 +6,8 @@ repository and emit JSON to another tool. The existing `pscore dev` entry point 
 
 | Acceptance check | Pass condition |
 | --- | --- |
+| Hosted sign-in | Approve the terminal in the browser, read a project from a second CLI process, then disconnect the terminal from account settings and verify that access ends. |
+| Hosted scoring | Quote and submit a score against a workspace project, retrieve it by ID, and find the same run in web history. |
 | Local scoring | Grade a public URL, PDF, or static HTML page using the same criterion validation and repeat aggregation as a web score. |
 | Portable inputs | Read JSON and YAML definitions from arbitrary paths and write one structured result to stdout or to an explicit path. |
 | Persistent memory | Initialize an explicit folder, create a project, save personas and cards, and retrieve a run and its evidence in a later invocation. |
@@ -155,3 +157,72 @@ Without a maximum the terminal asks for approval after displaying the quote. Reu
 `--request-id` after an interruption. Progress goes to stderr and the created run goes to stdout.
 
 With `--project` and the installation database, `score run --file` uses the installation’s configured scanner and publishes the original, scored pages and cover into shared History. A portable `--workspace` uses the local renderer.
+
+## Personal hosted sessions
+
+A workspace member runs `pscore login` and approves the terminal on the signed-in site's
+`/cli-login` screen. Approval identifies the account and destination. The browser returns a
+single-use code to the terminal's loopback listener. Only that terminal can exchange the code.
+Account settings list revocable CLI sessions. Removing a session ends access and refresh.
+
+The active installation supplies project data. Explicit directory workspaces and portable
+file-only runs keep their local behavior. Workspace and project choices belong to an installation.
+A hosted session sees the user's current memberships and roles, including changes made after login.
+
+### Connect and choose where to work
+
+```sh
+pscore login
+pscore auth status
+pscore workspace list
+pscore context use https://app.personascore.app --org WORKSPACE
+pscore project list
+pscore context use https://app.personascore.app --project PROJECT
+pscore persona list --output json
+pscore score run --card CARD --url https://example.org --max-scores 2
+pscore job show JOB
+pscore score show RUN --evidence-out capture.pdf --out result.json
+```
+
+Use the IDs returned by list commands. Login selects a sole workspace automatically.
+For a self-hosted installation, use `pscore login --host https://score.example.org`.
+The server's canonical public origin must match the browser origin. HTTP is supported on
+loopback for local development. The terminal and the browser must run on the same computer.
+The CLI prints the approval URL if the browser does not open automatically.
+
+The operating system credential store holds the tokens. On macOS this is Keychain and on Linux
+the CLI needs an unlocked Secret Service or another configured keyring. Non-secret selections
+live under `$XDG_CONFIG_HOME/personascore` (normally `~/.config/personascore`).
+Run `pscore context list` to see connected installations and `pscore context use local`
+to return to direct installation access. In the web app, open the account menu and choose
+**Connected terminals** to disconnect a terminal. `pscore logout` disconnects the active terminal.
+
+### Web workflows available from the terminal
+
+| Task in the web app | Hosted CLI commands |
+| --- | --- |
+| Choose a workspace and open a project | `workspace list`, `project list`, `project show`, `context use` |
+| Create a project and maintain its brief | `project create`, `project analyze`, `project product`, `project set-brief` |
+| Manage personas, research and committees | `persona` and `committee` commands, including `persona add` for a portable file and `persona create` for the researched creation flow |
+| Author, revise, archive and restore scorecards | `scorecard` commands, including `draft`, `draft-show`, `create`, `revise` and `archive` |
+| Upload a document and retrieve its artifacts | `document upload`, `document show`, `document original`, `document cover` |
+| Grade evidence and inspect History | `score run`, `score list`, `score show`, `score evidence`, `job show` |
+| Improve content and record a decision | `content-format`, `optimize` and `improve` commands |
+| Share, publish, import and review personas | `persona sharing`, `share`, `submit`, `unshare`, `import` and `directory` commands |
+| Manage members, roles and invitations | `team show`, `invite`, `role`, `remove`, `revoke`, `invitation` and `join` |
+| Configure a workspace Judge and use it for scoring | `judge list`, `judge choices`, `judge preview`, `judge create`, `judge edit` and `score run --judge ID` |
+| View balances, price work and buy credits | `billing show`, `billing quote` and `billing checkout`, which opens provider checkout |
+| Manage integrations and personal terminals | `api-key`, `agent` and `terminal` commands. `agent consent TICKET` opens the browser for the owner's approval |
+
+Use `pscore GROUP --help` while connected to discover actions. Each action's help identifies
+the underlying web API method and route. Write commands accept `--data FILE` with a JSON
+or YAML request matching that installation's `/api/docs` reference. Use repeatable
+`--query NAME=VALUE` for optional route filters. Use `--output json` for scripts.
+For example, `pscore team invite teammate@example.org --org WORKSPACE` uses the current
+account's membership. A workspace owner can create an integration key with
+`pscore api-key create --org WORKSPACE --data key-settings.yaml --out issued-key.json`.
+
+Score, research and optimization commands show the quoted maximum before starting a job.
+Use `--max-scores N` for unattended work. The command reports the run or job immediately.
+Use its ID to check progress from another shell. A file upload prints a submission ID.
+Repeat the upload with the same file and `--request-id` to reuse its document reservation.

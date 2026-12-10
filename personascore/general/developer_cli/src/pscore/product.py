@@ -4,13 +4,14 @@ from pathlib import Path
 
 import typer
 
-from pscore import env
+from pscore import env, remote, remote_session
+from pscore.remote_catalog import OPERATIONS
 
 _PRODUCT_GROUPS = {
-    "workspace": "Initialize a directory for local project records.",
-    "project": "Create and inspect local projects.",
+    "workspace": "List hosted workspaces or initialize a portable directory.",
+    "project": "Create and inspect projects.",
     "persona": "Generate and save project personas.",
-    "committee": "Create and inspect local persona committees.",
+    "committee": "Create and inspect persona committees.",
     "scorecard": "Create and save scorecards.",
     "content-format": "Create and validate content formats.",
     "improve": "Review and record decisions for comparable scores.",
@@ -21,7 +22,12 @@ _PRODUCT_GROUPS = {
 
 def register(app: typer.Typer) -> None:
     """Expose product groups through the same executable as developer commands."""
-    for name, help_text in _PRODUCT_GROUPS.items():
+    remote.register(app)
+    groups = {
+        **dict.fromkeys((name.split()[0] for name in OPERATIONS), "Use the connected installation."),
+        **_PRODUCT_GROUPS,
+    }
+    for name, help_text in groups.items():
         app.command(
             name,
             help=help_text,
@@ -32,6 +38,12 @@ def register(app: typer.Typer) -> None:
 
 def _dispatch(context: typer.Context) -> None:
     """Pass the original arguments through to the backend product commands."""
+    group = context.info_name or ""
+    if group not in _PRODUCT_GROUPS or (
+        not remote.local(group, context.args) and remote_session.config()["active"] != "local"
+    ):
+        remote.dispatch(group, context.args)
+        return
     cmd = [
         "uv",
         "run",

@@ -103,6 +103,11 @@ cd personascore
 
 ### Local web app
 
+To work with your hosted account, run `./pscore login`, approve the terminal in your browser,
+then run `./pscore workspace list` and `./pscore project list`. If you belong to several
+workspaces, select one with `./pscore context use https://app.personascore.app --org WORKSPACE`.
+Use `./pscore auth status` to check the active installation. [Hosted CLI guide](docs/design/cli.md#personal-hosted-sessions)
+
 After `./pscore install`, run `./pscore dev`. A new checkout saves records in `.local/data` and artifacts in `.local/files`. The API, worker and local CLI share those records. To use SQLite, PostgreSQL, or MongoDB, choose a backend in `.env` before starting the app. See the [storage configuration and backup guide](docs/operations/self-hosting.md#choose-record-storage).
 
 Open the URL the command prints (default http://localhost:5470). Local development signs in as the configured development identity. Use `./pscore dev --port 5600` to choose the web port for one session. The included Claude preview configuration chooses a free port for each checkout.
