@@ -146,6 +146,11 @@
     "Head of product"
   ],
   [
+    "personas--list",
+    "/p/proj_demo/personas",
+    "Head of product"
+  ],
+  [
     "committee",
     "/p/proj_demo/personas/committees/com_demo",
     "Weights in this committee"

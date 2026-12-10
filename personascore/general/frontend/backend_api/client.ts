@@ -289,6 +289,8 @@ export const api = {
     getJson<JobOut>(`/projects/${enc(project)}/personas/suggestions`, { method: "POST" }),
   deletePersona: (project: string, persona: string) =>
     noContent(`/projects/${enc(project)}/personas/${enc(persona)}`, { method: "DELETE" }),
+  setPersonaFavorite: (project: string, persona: string, favorited: boolean) =>
+    noContent(`/projects/${enc(project)}/personas/${enc(persona)}/favorite`, { method: "PATCH", json: { favorited } }),
   // Committees: named groups of the project's personas, each at its own weight.
   committees: (project: string) => getJson<CommitteeOut[]>(`/projects/${enc(project)}/committees`),
   committee: (project: string, committee: string) =>

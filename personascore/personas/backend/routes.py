@@ -17,7 +17,7 @@ from personascore.general.backend.billing.usage import check_reservation, offer
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.jobs import Job
-from personascore.general.backend.store.personas import Persona, draft_persona_id
+from personascore.general.backend.store.personas import Persona, PersonaPatch, draft_persona_id
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.store.research import PersonaResearch
 from personascore.general.backend.store.wallet import BillingConflictError
@@ -36,6 +36,7 @@ from personascore.personas.backend.schemas import (
     NewPersona,
     PersonaCreate,
     PersonaDetailOut,
+    PersonaFavorite,
     PersonaOut,
     PersonaSuggestionsOut,
     ResearchOut,
@@ -61,6 +62,7 @@ def persona_out(
         character=persona.character,
         character_job=job_out(character_job) if character_job else None,
         persona_color=persona.persona_color,
+        favorited=persona.favorited,
         segment=persona.segment,
         description=persona.description,
         buying_role=persona.buying_role,
@@ -290,6 +292,18 @@ async def generate_character(
         return job_out(await request_character(store, settings, persona, user.uid))
     except JobRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+@router.patch("/{persona_id}/favorite", status_code=204)
+async def set_persona_favorite(
+    persona_id: str, body: PersonaFavorite, project: Project = Depends(load_project), store: Store = Depends(get_store)
+) -> Response:
+    """Save a persona's favorite status for everyone in its project."""
+    updated = await store.personas.update(project.scope, persona_id, PersonaPatch(favorited=body.favorited))
+    if updated is None:
+        raise HTTPException(404, NOT_FOUND_PERSONA)
+    await store.events.append(project.id, ["personas"])
+    return Response(status_code=204)
 
 
 @router.delete("/{persona_id}", status_code=204)

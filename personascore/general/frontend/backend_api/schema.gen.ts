@@ -989,6 +989,8 @@ export interface PersonaDetailOut {
   character: PersonaCharacter | null;
   /** Permanent project color of this persona. */
   persona_color: PersonaColor;
+  /** Whether the persona is a favorite in its project. */
+  favorited: boolean;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
   /** Default weight when added to a committee, from 0 to 4. */
@@ -1009,6 +1011,12 @@ export interface PersonaDetailOut {
   research: ResearchOut | null;
 }
 
+/** The desired favorite status for a project persona. */
+export interface PersonaFavorite {
+  /** Whether to favorite this persona in its project. */
+  favorited: boolean;
+}
+
 /** One persona. */
 export interface PersonaOut {
   /** The persona's id. */
@@ -1027,6 +1035,8 @@ export interface PersonaOut {
   character: PersonaCharacter | null;
   /** Permanent project color of this persona. */
   persona_color: PersonaColor;
+  /** Whether the persona is a favorite in its project. */
+  favorited: boolean;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
   /** Default weight when added to a committee, from 0 to 4. */

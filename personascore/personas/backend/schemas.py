@@ -45,6 +45,7 @@ class PersonaOut(AddressedOut):
     description: str = Field(description="Who they are and what they care about. Empty when not given.")
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
+    favorited: bool = Field(default=False, description="Whether the persona is a favorite in its project.")
     buying_role: BuyingRole = Field(description="The part they play when the product is bought.")
     weight: int = Field(description="Default weight when added to a committee, from 0 to 4.")
     sections: list[ResearchSection] = Field(description="The parts its research covers: the role and at least one more.")
@@ -60,6 +61,14 @@ class PersonaOut(AddressedOut):
         default=None,
         description="Its newest research run, whatever its state: how far it has got, or why it failed. Null if none.",
     )
+
+
+class PersonaFavorite(BaseModel):
+    """The desired favorite status for a project persona."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    favorited: bool = Field(description="Whether to favorite this persona in its project.")
 
 
 class SourceOut(Out):

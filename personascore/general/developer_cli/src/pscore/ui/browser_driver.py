@@ -57,6 +57,7 @@ PERSONA = {
     "project_id": "proj_demo",
     "name": "Head of product",
     "persona_color": "coral",
+    "favorited": True,
     "segment": "B2B software teams",
     "description": "Owns the roadmap.",
     "buying_role": "evaluator",
@@ -659,6 +660,9 @@ def _failing(status: int) -> Callable[[Route], None]:
 
 def stage(page: Page, scene: Scene) -> None:
     """Put the page in the scene's state: fail its listed reads, then, once open, take its steps in order."""
+    if scene.name == "personas" or scene.name.startswith("personas--"):
+        view = "list" if scene.name.endswith("-list") else "grid"
+        page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
     for path, status in scene.fail.items():
         # A page's own route wins over the context's fixtures, so only this scene sees the failure.
         page.route(_at(path), _failing(status))
@@ -941,8 +945,6 @@ def hold_loading_scene(page: Page, name: str) -> None:
             return fetch(input, init);
           }};
         }})()""")
-        view = "list" if name.endswith("-list") else "grid"
-        page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
 
 
 def new_context(browser: Browser, width: int, theme: str, build: Path) -> BrowserContext:

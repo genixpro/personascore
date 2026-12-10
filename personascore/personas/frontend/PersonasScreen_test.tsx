@@ -105,11 +105,54 @@ describe("PersonasScreen", () => {
     ]);
   });
 
+  it.each(["grid", "list"])("moves favorites to the top of the %s without leaving the collection", async (view) => {
+    localStorage.setItem("personascore-personas-view", view);
+    let favorited = false;
+    const api = fakeApi({
+      [LIST]: () =>
+        json([persona({ id: "pers_1", name: "Architect" }), persona({ id: "pers_2", name: "CFO", favorited })]),
+      "PATCH /api/projects/proj_1/personas/pers_2/favorite": () => {
+        favorited = !favorited;
+        return new Response(null, { status: 204 });
+      },
+    });
+    const { user, address } = await renderPersonas();
+    const roster = await screen.findByRole("list", { name: "Personas" });
+    const first = () => within(roster).getAllByRole("link")[0]?.textContent;
+    expect(first()).toContain("Architect");
+
+    const heart = within(roster).getByRole("button", { name: "Favorite Jim the CFO", pressed: false });
+    await user.click(heart);
+    await waitFor(() => expect(first()).toContain("CFO"));
+    expect(heart.getAttribute("aria-pressed")).toBe("true");
+    expect(address()).toBe("/p/proj_1/personas");
+
+    await user.click(heart);
+    await waitFor(() => expect(first()).toContain("Architect"));
+    expect(heart.getAttribute("aria-pressed")).toBe("false");
+    expect(api.sent("PATCH", `${PERSONAS}/pers_2/favorite`).map((call) => call.body)).toEqual([
+      { favorited: true },
+      { favorited: false },
+    ]);
+  });
+
   it("opens a persona's own page when its row is clicked", async () => {
     fakeApi({ [LIST]: () => json([persona({ id: "pers_1", name: "Head of Product" })]) });
     const { user, address } = await renderPersonas();
     await user.click(await screen.findByText("Head of Product"));
     expect(address(), "the row links to the persona's page").toBe("/p/proj_1/personas/pers_1");
+  });
+
+  it("keeps the current favorite state when saving fails", async () => {
+    fakeApi({
+      [LIST]: () => json([persona({ id: "pers_1", name: "CFO", favorited: true })]),
+      "PATCH /api/projects/proj_1/personas/pers_1/favorite": () =>
+        failure(503, "Favorites are temporarily unavailable."),
+    });
+    const { user } = await renderPersonas();
+    await user.click(await screen.findByRole("button", { name: "Favorite Jim the CFO", pressed: true }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Favorites are temporarily unavailable.");
+    expect(screen.getByRole("button", { name: "Favorite Jim the CFO", pressed: true })).toBeTruthy();
   });
 
   it("asks again every few seconds while a persona is being researched and the stream is not working", async () => {

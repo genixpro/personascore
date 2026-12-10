@@ -19,6 +19,7 @@ export function persona(overrides: Partial<PersonaOut> = {}): PersonaOut {
     character: { first_name: "Jim", portrait: "data:image/webp;base64,V0VCUA==" },
     character_job: null,
     persona_color: "coral",
+    favorited: false,
     name: "Head of Product",
     segment: "20 to 80 person B2B software companies",
     description: "Owns the roadmap and worries about shipping the wrong thing.",
