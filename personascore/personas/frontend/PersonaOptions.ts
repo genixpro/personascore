@@ -1,8 +1,13 @@
 /** Shared project and directory choices for selecting personas as authoring inputs. */
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
-import type { PersonaReference, ScorecardSource, CommitteeMember } from "@/general/frontend/backend_api/types";
-import { PersonaFace } from "./PersonaFace";
+import type {
+  CommitteeMember,
+  DirectoryEntry,
+  PersonaOut,
+  PersonaReference,
+  ScorecardSource,
+} from "@/general/frontend/backend_api/types";
 
 /** Picker keys are the underlying ids, whose prefixes distinguish the two namespaces. */
 export function referenceId(ref: PersonaReference | undefined | null, legacy?: string | null): string {
@@ -34,6 +39,14 @@ export function seatFor(id: string, weight: number): CommitteeMember {
   return ref.kind === "shared" ? { persona_ref: ref, weight } : { persona_id: id, weight };
 }
 
+/**
+ * One persona that can be chosen: the project's own, or a shared listing used by reference. `value` is its picker
+ * key and `weight` what a committee seat starts at.
+ */
+export type PersonaOption =
+  | { kind: "project"; value: string; label: string; weight: number; persona: PersonaOut }
+  | { kind: "shared"; value: string; label: string; weight: number; entry: DirectoryEntry };
+
 /** Independently fetch both sources so a directory outage leaves local options usable. */
 export function usePersonaOptions(projectId: string, enabled = true) {
   const project = useQuery({ queryKey: keys.personas(projectId), queryFn: () => api.personas(projectId), enabled });
@@ -41,20 +54,20 @@ export function usePersonaOptions(projectId: string, enabled = true) {
   const projectData = project.error && !transientReadFailure(project.error) ? undefined : project.data;
   const sharedData = shared.error && !transientReadFailure(shared.error) ? undefined : shared.data;
 
-  const options = [
+  const options: PersonaOption[] = [
     ...(projectData ?? []).map((p) => ({
+      kind: "project" as const,
       value: p.id,
       label: p.name,
-      description: ["Project persona", p.segment].filter(Boolean).join(" · "),
       weight: p.weight,
-      leading: p.character ? <PersonaFace subject={p} size="thumb" /> : undefined,
+      persona: p,
     })),
     ...(sharedData?.entries ?? []).map((p) => ({
+      kind: "shared" as const,
       value: p.id,
       label: p.name,
-      description: ["Shared persona", p.segment].filter(Boolean).join(" · "),
       weight: 2,
-      leading: p.character ? <PersonaFace subject={p} size="thumb" /> : undefined,
+      entry: p,
     })),
   ];
   return { project, shared, options };

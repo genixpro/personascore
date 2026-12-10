@@ -83,7 +83,7 @@ describe("CommitteeScreen", () => {
     await user.click(screen.getByRole("checkbox", { name: "Head of Product" }));
     await user.click(screen.getByRole("link", { name: "Other project's committee" }));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ }).value).toBe("");
-    expect(screen.queryByRole("heading", { name: "Weights in this committee" })).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Chosen members" })).getByText("No members yet.")).toBeTruthy();
   });
 
   it("can reload unavailable shared choices without losing the committee's edits", async () => {
@@ -115,17 +115,19 @@ describe("CommitteeScreen", () => {
     await user.click(screen.getByRole("checkbox", { name: "CFO" }));
     await user.click(screen.getByRole("checkbox", { name: "Head of Product" }));
     // The CFO counts for more in this group than its own weight of 1.
-    await user.click(screen.getByRole("button", { name: /CFO$/ }));
+    // Each chosen member's weight sits beside its name in the chosen list.
+    const chosen = screen.getByRole("list", { name: "Chosen members" });
+    await user.click(within(chosen).getByRole("button", { name: /Weight of CFO$/ }));
     await user.click(await screen.findByRole("option", { name: /^4/ }));
     await user.click(screen.getByRole("button", { name: "Create committee" }));
     await waitFor(() => expect(api.sent("POST", COMMITTEES)).toHaveLength(1));
     expect(api.sent("POST", COMMITTEES)[0].body).toEqual({
       name: "Procurement",
       description: "",
-      // In the roster's order, each at the weight shown: the CFO's changed, the Head of Product's own.
+      // In the order chosen, each at the weight shown: the CFO's changed, the Head of Product's own.
       members: [
-        { persona_id: "per_1", weight: 2 },
         { persona_id: "per_2", weight: 4 },
+        { persona_id: "per_1", weight: 2 },
       ],
     });
     await waitFor(() => expect(address()).toBe("/p/proj_1/personas"));
@@ -150,11 +152,61 @@ describe("CommitteeScreen", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(api.sent("PATCH", `${COMMITTEES}/com_1`)).toHaveLength(1));
     expect(api.sent("PATCH", `${COMMITTEES}/com_1`)[0].body).toMatchObject({
+      // The member already seated keeps its place and weight; the one added follows it.
       members: [
-        { persona_id: "per_1", weight: 2 },
         { persona_id: "per_2", weight: 4 },
+        { persona_id: "per_1", weight: 2 },
       ],
     });
+  });
+
+  it("keeps a chosen member in view while the search hides its row, and removes it from the chosen list", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...PERSONAS,
+      "GET /api/persona-directory": () => json({ reviewer: false, entries: [] }),
+      [`GET ${COMMITTEES}/com_1`]: () => json(committee()),
+    });
+    await renderScreens(personasScreens, "/p/proj_1/personas/committees/com_1");
+    await user.type(await screen.findByRole("searchbox", { name: "Add members" }), "head of");
+    expect(screen.queryByRole("checkbox", { name: "CFO" }), "the search hides the seated member's row").toBeNull();
+    const chosen = screen.getByRole("list", { name: "Chosen members" });
+    expect(within(chosen).getByText("CFO"), "but it is still listed as chosen").toBeTruthy();
+    await user.click(within(chosen).getByRole("button", { name: "Remove CFO" }));
+    expect(screen.getByRole("alert").textContent).toBe("Choose at least one persona.");
+    expect(screen.getByRole("button", { name: "Save changes" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("lists a withdrawn shared member among the chosen and will not save until it is removed", async () => {
+    const user = userEvent.setup();
+    const withdrawn = committee({
+      members: [
+        ...committee().members,
+        {
+          persona_ref: { kind: "shared", listing_id: "listing_gone" },
+          available: false,
+          buying_role: null,
+          persona_id: null,
+          name: "Old listing",
+          persona_color: null,
+          character: null,
+          weight: 2,
+        },
+      ],
+    });
+    fakeApi({
+      ...PERSONAS,
+      "GET /api/persona-directory": () => json({ reviewer: false, entries: [] }),
+      [`GET ${COMMITTEES}/com_1`]: () => json(withdrawn),
+    });
+    await renderScreens(personasScreens, "/p/proj_1/personas/committees/com_1");
+    const chosen = await screen.findByRole("list", { name: "Chosen members" });
+    expect(within(chosen).getByText("No longer shared"), "the chosen list says why it cannot stay").toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Old listing" }), "it is not offered again").toBeNull();
+    expect(screen.getByText("Remove or replace unavailable shared personas.")).toBeTruthy();
+    await user.click(within(chosen).getByRole("button", { name: "Remove Old listing" }));
+    expect(screen.queryByText("Remove or replace unavailable shared personas.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save changes" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("removes a committee only after saying what happens to scorecards it judges", async () => {

@@ -1,26 +1,25 @@
 /** Manage which personas and research can inform scorecards through saved committees. */
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type { CommitteeOut } from "@/general/frontend/backend_api/types";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
-import { ChoiceList } from "@/general/frontend/ui/forms/ChoiceList";
 import { Form, Select, TextArea, TextField, type Option } from "@/general/frontend/ui/forms/fields";
 import { FormActions } from "@/general/frontend/ui/forms/FormCard";
 import { Stack } from "@/general/frontend/ui/layout/Layout";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
-import { Section } from "@/general/frontend/ui/layout/Section";
 import { RefreshNotice, Empty, ErrorState, Loading } from "@/general/frontend/ui/layout/States";
 import { Text } from "@/general/frontend/ui/layout/Text";
 import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
-import { weightLabel, WEIGHTS } from "./format";
+import { WEIGHTS } from "./format";
 import { afterCommitteeSaved, personasHref } from "./links";
-import { referenceId, seatFor, usePersonaOptions } from "./PersonaOptions";
+import { PersonaFinder, type MissingPersona } from "./PersonaFinder";
+import { referenceId, seatFor, usePersonaOptions, type PersonaOption } from "./PersonaOptions";
 
 // The same limits the API has (store/committees.py), so a long paste is stopped here.
 const NAME_MAX = 80;
@@ -31,7 +30,7 @@ const WEIGHT_OPTIONS: Option[] = WEIGHTS.map((label, weight) => ({ id: weight, l
 export function CommitteeScreen() {
   const { project: projectId = "", committee: committeeId = "new" } = useAddressParams();
   const isNew = committeeId === "new";
-  const { project: personas, shared, options } = usePersonaOptions(projectId);
+  const { project: personas, options } = usePersonaOptions(projectId);
   const existing = useQuery({
     queryKey: keys.committee(projectId, committeeId),
     queryFn: () => api.committee(projectId, committeeId),
@@ -61,17 +60,6 @@ export function CommitteeScreen() {
       </Page>
     );
   }
-  const sharedStatus =
-    shared.isError && (!shared.data || !transientReadFailure(shared.error)) ? (
-      <ErrorState
-        compact
-        title="Shared personas could not be loaded"
-        error={shared.error}
-        onRetry={() => void shared.refetch()}
-      />
-    ) : (
-      <RefreshNotice query={shared} />
-    );
   // Each project has its own new committee form, and each saved committee has its own editor.
   return (
     <>
@@ -80,9 +68,8 @@ export function CommitteeScreen() {
         projectId={projectId}
         options={options}
         committee={existing.data ?? null}
-        sharedStatus={sharedStatus}
       />
-      <RefreshNotice query={personas} />
+      {/* The finder reports its own sources; the committee itself is this screen's read. */}
       <RefreshNotice query={existing} />
     </>
   );
@@ -93,12 +80,10 @@ function CommitteeEditor({
   projectId,
   options,
   committee,
-  sharedStatus,
 }: {
   projectId: string;
-  options: ReturnType<typeof usePersonaOptions>["options"];
+  options: PersonaOption[];
   committee: CommitteeOut | null;
-  sharedStatus: ReactNode;
 }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -110,26 +95,25 @@ function CommitteeEditor({
     () => committee?.members.map((m) => ({ id: referenceId(m.persona_ref, m.persona_id), weight: m.weight })) ?? [],
   );
   const [removing, setRemoving] = useState(false);
-  // A withdrawn member stays visible in the choice so it can be unchecked and replaced.
+  // A withdrawn member stays among the chosen so it can be removed and replaced.
   const unavailable = new Set(
     committee?.members
       .filter((m) => !m.available && m.persona_ref?.kind === "shared")
       .map((m) => referenceId(m.persona_ref, m.persona_id)),
   );
-  const rows = [
-    ...options,
-    ...(committee?.members ?? [])
-      .filter((m) => !options.some((p) => p.value === referenceId(m.persona_ref, m.persona_id)))
-      .map((m) => ({
-        value: referenceId(m.persona_ref, m.persona_id),
-        label: m.name,
-        description: undefined,
-        weight: 2,
-        leading: undefined,
-      })),
-  ];
+  // Seated members neither list has: withdrawn, or shared while the directory cannot be read. The finder keeps
+  // them in the chosen list by the name the committee saved.
+  const missing: MissingPersona[] = (committee?.members ?? [])
+    .map((m) => {
+      const value = referenceId(m.persona_ref, m.persona_id);
+      return { value, label: m.name, description: unavailable.has(value) ? "No longer shared" : undefined };
+    })
+    .filter((m) => !options.some((p) => p.value === m.value));
   // Changing membership keeps the existing weights and seeds only newly chosen members.
-  const byId = new Map(rows.map((p) => [p.value, p]));
+  const byId = new Map<string, { label: string; weight: number }>([
+    ...missing.map((m) => [m.value, { label: m.label, weight: 2 }] as const),
+    ...options.map((p) => [p.value, p] as const),
+  ]);
   const choose = (ids: string[]) => {
     const seated = new Map(members.map((m) => [m.id, m.weight]));
     setMembers(ids.map((id) => ({ id, weight: seated.get(id) ?? byId.get(id)?.weight ?? 2 })));
@@ -202,41 +186,35 @@ function CommitteeEditor({
             </Stack>
           </Panel>
           <Panel>
-            <Stack>
-              {sharedStatus}
-              {rows.length === 0 ? (
+            <PersonaFinder
+              projectId={projectId}
+              label="Members"
+              description="Each member's weight is how much their score counts in this committee."
+              selection="multiple"
+              personas={members.map((m) => m.id)}
+              onChange={(choice) => choose(choice.personas)}
+              chosenLabel="Chosen members"
+              emptyChosen="No members yet."
+              searchLabel="Add members"
+              errorMessage={members.length === 0 ? "Choose at least one persona." : undefined}
+              missing={missing}
+              // A member's weight sits beside its name, so who is seated and at what weight read as one list.
+              renderChosenControl={(id) => (
+                <Select
+                  label={`Weight of ${byId.get(id)?.label ?? id}`}
+                  labelHidden
+                  options={WEIGHT_OPTIONS}
+                  value={members.find((m) => m.id === id)?.weight ?? 2}
+                  onChange={(key) => weigh(id, Number(key))}
+                />
+              )}
+              empty={
                 <Empty title="No personas available" action={<Link href={personasHref(projectId)}>Add a persona</Link>}>
                   Choose project or shared personas for this committee.
                 </Empty>
-              ) : (
-                <ChoiceList
-                  label="Members"
-                  rows={rows}
-                  value={members.map((m) => m.id)}
-                  onChange={choose}
-                  errorMessage={members.length === 0 ? "Choose at least one persona." : undefined}
-                />
-              )}
-            </Stack>
+              }
+            />
           </Panel>
-          {members.length > 0 && (
-            <Panel>
-              <Section title="Weights in this committee" level={2} note="How much each member's score counts here.">
-                <Stack>
-                  {members.map((m) => (
-                    <Select
-                      key={m.id}
-                      label={byId.get(m.id)?.label ?? m.id}
-                      description={`Their own weight is ${weightLabel(byId.get(m.id)?.weight ?? 2)}.`}
-                      options={WEIGHT_OPTIONS}
-                      value={m.weight}
-                      onChange={(key) => weigh(m.id, Number(key))}
-                    />
-                  ))}
-                </Stack>
-              </Section>
-            </Panel>
-          )}
           {/* Why the save button is disabled, and then why a save was refused. */}
           {problem && <Text role="status">{problem}</Text>}
           {save.isError && (

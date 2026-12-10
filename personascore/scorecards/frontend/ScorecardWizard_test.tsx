@@ -21,12 +21,15 @@ import { scorecardsScreens } from "./screens";
 const CARDS = "/api/projects/proj_1/scorecards";
 const PERSONAS = "GET /api/projects/proj_1/personas";
 const COMMITTEES = "/api/projects/proj_1/committees";
-/** Most wizard cases have no directory entries. */
+/** The Based on step reads all three sources at once; most cases have nothing in the ones they do not name. */
 const fakeApi = (answers: Parameters<typeof fakeServer>[0]) =>
   fakeServer({
     "GET /api/persona-directory": () => json({ reviewer: false, entries: [] }),
+    [PERSONAS]: () => json([]),
+    [`GET ${COMMITTEES}`]: () => json([]),
     ...answers,
   });
+const SOURCED = "A persona or committee";
 
 function committee(overrides: Partial<CommitteeOut> = {}): CommitteeOut {
   return {
@@ -87,19 +90,21 @@ afterEach(() => sessionStorage.clear());
 
 describe("ScorecardWizard", () => {
   it.each([
-    ["A persona", PERSONAS, "No personas yet"],
-    ["A saved committee", `GET ${COMMITTEES}`, "No committees yet"],
-  ])("retries the failed source read for %s without restarting the draft", async (source, route, empty) => {
+    ["the personas", PERSONAS, "Personas could not be loaded"],
+    ["the committees", `GET ${COMMITTEES}`, "Committees could not be loaded"],
+  ])("retries the failed read of %s without restarting the draft", async (_source, route, title) => {
     let ready = false;
     fakeApi({ [route]: () => (ready ? json([]) : failure(503, "Source unavailable.")) });
     const { user, address } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
     await user.click(next());
-    await user.click(screen.getByRole("radio", { name: source }));
+    await user.click(screen.getByRole("radio", { name: SOURCED }));
     expect(await screen.findByText("Source unavailable.")).toBeTruthy();
+    expect(screen.getByText(title), "the source that failed is named").toBeTruthy();
+    expect(screen.queryByText("No personas or committees yet"), "a failed read is not an empty one").toBeNull();
     ready = true;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(empty)).toBeTruthy();
+    expect(await screen.findByText("No personas or committees yet")).toBeTruthy();
     expect(address()).toBe("/p/proj_1/scorecards/new/judges");
   });
 
@@ -150,11 +155,13 @@ describe("ScorecardWizard", () => {
     const { user, address, queryClient } = await open();
     await user.click(screen.getByRole("radio", { name: "Describe it in your own words" }));
     await user.click(next());
-    await user.click(screen.getByRole("radio", { name: "A persona" }));
-    expect(await screen.findByText("Choose at least one persona.")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: SOURCED }));
+    expect(await screen.findByText("Choose a persona or a committee.")).toBeTruthy();
     expect(disabled(next())).toBe(true);
-    await user.click(screen.getByRole("checkbox", { name: /Founder/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Finance lead/ }));
+    // One source informs a card: choosing a second persona replaces the first.
+    await user.click(screen.getByRole("radio", { name: "Founder" }));
+    await user.click(screen.getByRole("radio", { name: "Finance lead" }));
+    expect(screen.queryByText("Choose a persona or a committee.")).toBeNull();
     await user.click(next());
 
     await fill(user, /^Name/, "Committee");
@@ -263,7 +270,7 @@ describe("ScorecardWizard", () => {
     expect(document.activeElement).toBe(next());
     await user.keyboard("{Enter}");
     await screen.findByRole("radio", { name: "No source" });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "A persona" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: SOURCED })));
     await user.click(screen.getByRole("radio", { name: "No source" }));
     await user.click(next());
     // A step that focuses its own first field keeps that focus.
@@ -276,18 +283,18 @@ describe("ScorecardWizard", () => {
     expect(address()).toBe("/p/proj_1/scorecards/new/start");
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
     await user.click(next());
-    expect(screen.getByRole<HTMLInputElement>("radio", { name: "A persona" }).checked).toBe(true);
-    expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Finance lead/ })).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: SOURCED }).checked).toBe(true);
+    expect((await screen.findByRole<HTMLInputElement>("radio", { name: "Finance lead" })).checked).toBe(true);
     expect(disabled(next())).toBe(false);
   });
 
-  it("says when there are no personas to choose, and keeps Next closed", async () => {
-    fakeApi({ [PERSONAS]: () => json([]) });
+  it("says when there is nothing to choose from, and keeps Next closed", async () => {
+    fakeApi({});
     const { user } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
     await user.click(next());
-    await user.click(screen.getByRole("radio", { name: "A persona" }));
-    expect(await screen.findByText("No personas yet")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: SOURCED }));
+    expect(await screen.findByText("No personas or committees yet")).toBeTruthy();
     expect(disabled(next())).toBe(true);
   });
 
@@ -300,11 +307,11 @@ describe("ScorecardWizard", () => {
     const { user, address } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
     await user.click(next());
-    await user.click(screen.getByRole("radio", { name: "A saved committee" }));
-    expect(disabled(next()), "a committee must be chosen first").toBe(true);
-    await user.click(await screen.findByRole("button", { name: /Committee$/ }));
-    expect(screen.queryByRole("option", { name: /^Empty/ })).toBeNull();
-    await user.click(screen.getByRole("option", { name: /^Procurement · CFO/ }));
+    await user.click(screen.getByRole("radio", { name: SOURCED }));
+    expect(disabled(next()), "a source must be chosen first").toBe(true);
+    // Committees are in the same list as personas, each naming its members.
+    await user.click(await screen.findByRole("radio", { name: "Procurement", description: "Committee · CFO" }));
+    expect(screen.queryByRole("radio", { name: "Empty" })).toBeNull();
     await user.click(next());
     await fill(user, /^Name/, "Pricing");
     await user.click(next());
@@ -319,11 +326,11 @@ describe("ScorecardWizard", () => {
   });
 
   it("sends the founder to make a committee and, back again, keeps the draft with that committee chosen", async () => {
-    fakeApi({ [`GET ${COMMITTEES}`]: () => json([]) });
+    fakeApi({ [PERSONAS]: TWO });
     const { user } = await open();
     await user.click(screen.getByRole("radio", { name: "Start from a template" }));
     await user.click(next());
-    await user.click(screen.getByRole("radio", { name: "A saved committee" }));
+    await user.click(screen.getByRole("radio", { name: SOURCED }));
     const make = await screen.findByRole("link", { name: "New committee" });
     expect(make.getAttribute("href")).toBe(
       `/p/proj_1/personas/committees/new?return=${encodeURIComponent("/p/proj_1/scorecards/new/judges")}`,
@@ -331,8 +338,8 @@ describe("ScorecardWizard", () => {
     cleanup();
     fakeApi({ [`GET ${COMMITTEES}`]: () => json([PROCUREMENT]) });
     await open("/p/proj_1/scorecards/new/judges?committee=com_1");
-    expect(screen.getByRole<HTMLInputElement>("radio", { name: "A saved committee" }).checked).toBe(true);
-    expect(await screen.findByRole("button", { name: /^Procurement · CFO/ })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: SOURCED }).checked).toBe(true);
+    expect(await screen.findByRole("radio", { name: "Procurement", checked: true })).toBeTruthy();
     expect(disabled(next())).toBe(false);
   });
 
@@ -349,7 +356,7 @@ describe("ScorecardWizard", () => {
     );
     fakeApi({ [`GET ${COMMITTEES}`]: () => json([PROCUREMENT]), [`GET ${CARDS}/templates`]: () => json([TEMPLATE]) });
     const { user } = await open("/p/proj_1/scorecards/new/judges?committee=com_1");
-    await screen.findByRole("button", { name: /^Procurement · CFO/ });
+    await screen.findByRole("radio", { name: "Procurement", checked: true });
     await user.click(next());
     await user.click(next());
     expect(await screen.findByRole("radio", { name: "First impression", checked: true })).toBeTruthy();
@@ -388,8 +395,8 @@ it("sends an approved shared persona as the scorecard's source without copying i
   const { user } = await open();
   await user.click(screen.getByRole("radio", { name: "Describe it in your own words" }));
   await user.click(next());
-  await user.click(screen.getByRole("radio", { name: "A persona" }));
-  await user.click(await screen.findByRole("checkbox", { name: "Purchasing agent" }));
+  await user.click(screen.getByRole("radio", { name: SOURCED }));
+  await user.click(await screen.findByRole("radio", { name: "Purchasing agent" }));
   await user.click(next());
   await fill(user, /^Name/, "Buyer clarity");
   await fill(user, /What should this scorecard judge/, "Can a buyer find the terms?");

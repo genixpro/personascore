@@ -3,7 +3,8 @@
  * steps that take a founder from "what should this judge?" to a scorecard of their own.
  *
  * 1. How to start: describe the intended rubric or start from a reviewed template.
- * 2. Based on: a persona, a saved committee, or no source. Research informs the questions during authoring.
+ * 2. Based on: one persona or saved committee, found in the persona finder, or no source. Research informs the
+ *    questions during authoring.
  *
  * 3. Describe it: the name, and what it should judge (required when the model is to propose the questions).
  * 4. Questions: a read-only preview of the calibrated draft or reviewed template.
@@ -28,20 +29,20 @@ import type {
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { isActive, JobProgress } from "@/general/frontend/ui/display/JobProgress";
-import { ChoiceList } from "@/general/frontend/ui/forms/ChoiceList";
 import { RadioCards } from "@/general/frontend/ui/forms/RadioCards";
 import { TextArea, TextField } from "@/general/frontend/ui/forms/fields";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Empty, ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
+import { newCommitteeHref, newPersonaHref } from "@/personas/frontend/links";
+import { PersonaFinder } from "@/personas/frontend/PersonaFinder";
 import { Facts, Fact, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { StepStrip } from "@/general/frontend/ui/screen/StepStrip";
 import { useStepFocus } from "@/general/frontend/ui/screen/useStepFocus";
 import { personaSource, sourceIds, usePersonaOptions } from "@/personas/frontend/PersonaOptions";
 import { ScorecardQuestions } from "./ScorecardQuestions";
-import { CommitteeChoice } from "./CommitteeChoice";
 import { SOURCE_LABELS } from "./ScorecardSources";
 import { scorecardHref, scorecardRegenerateHref, scorecardsHref, scorecardWizardHref, scoringHref } from "./links";
 
@@ -335,17 +336,13 @@ function StartStep({ draft, update }: StepProps) {
 
 // ---------------------------------------------------------------------------- 2. Based on
 
-const COMMITTEE_AUDIENCE = {
-  value: "committee",
-  label: SOURCE_LABELS.committee,
-  description: "A group saved under Personas, each member at the weight given there.",
-};
-
+// The first card stands for both kinds of source: which one it is follows from what is chosen in the finder.
+const SOURCED = "sourced";
 const AUDIENCES = [
   {
-    value: "personas",
-    label: SOURCE_LABELS.personas,
-    description: "Use a persona and its research to shape the questions.",
+    value: SOURCED,
+    label: "A persona or committee",
+    description: "Use a persona's research, or a saved committee at its members' weights, to shape the questions.",
   },
   {
     value: "none",
@@ -355,69 +352,53 @@ const AUDIENCES = [
 ];
 
 function JudgesStep({ projectId, draft, update }: StepProps & { projectId: string }) {
-  // A saved committee is offered before the "no one in particular" choice.
-  const options = [AUDIENCES[0], COMMITTEE_AUDIENCE, AUDIENCES[1]];
+  const sourced = draft.kind === "personas" || draft.kind === "committee";
   return (
     <Stack gap="lg">
       <RadioCards
         label="What is this scorecard based on?"
-        options={options}
-        value={draft.kind}
-        onChange={(kind) => update({ kind: kind as ScorecardSourceKind })}
+        options={AUDIENCES}
+        value={sourced ? SOURCED : draft.kind}
+        // Choosing the first card again keeps the persona or committee already chosen under it.
+        onChange={(kind) => {
+          if (kind !== SOURCED) update({ kind: "none" });
+          else if (!sourced) update({ kind: "personas" });
+        }}
         isRequired
       />
-      {draft.kind === "personas" && <PersonaChoice projectId={projectId} draft={draft} update={update} />}
-      {draft.kind === "committee" && (
-        <CommitteeChoice
+      {sourced && (
+        <PersonaFinder
           projectId={projectId}
-          value={draft.committee_id}
-          onChange={(committee_id) => update({ committee_id })}
-          returnTo={wizardHref(projectId, "judges", draft)}
+          label="Persona or committee"
+          description="Choose whose needs should inform the questions."
+          selection="single"
+          personas={draft.kind === "personas" ? draft.persona_ids : []}
+          committee={draft.kind === "committee" ? draft.committee_id : null}
+          onChange={(choice) =>
+            update(
+              choice.committee
+                ? { kind: "committee", committee_id: choice.committee }
+                : // One persona informs a card; clearing the choice leaves the step waiting for another.
+                  { kind: "personas", persona_ids: choice.personas.slice(-1), committee_id: null },
+            )
+          }
+          chosenLabel="Chosen source"
+          emptyChosen="Nothing chosen yet."
+          searchLabel="Find a persona or committee"
+          errorMessage={complete("judges", draft) ? undefined : "Choose a persona or a committee."}
+          empty={
+            <Empty
+              title="No personas or committees yet"
+              action={<Link href={newPersonaHref(projectId)}>Add a persona</Link>}
+            >
+              Add a persona first, or choose No source for this scorecard.
+            </Empty>
+          }
+          // The draft survives the trip to the committee form, which sends the founder back with it chosen.
+          newCommitteeHref={newCommitteeHref(projectId, wizardHref(projectId, "judges", draft))}
         />
       )}
     </Stack>
-  );
-}
-
-/** The project's personas to choose from, each with its chip. */
-function PersonaChoice({ projectId, draft, update }: StepProps & { projectId: string }) {
-  const { project, shared, options } = usePersonaOptions(projectId);
-  if (options.length === 0 && (project.isPending || shared.isPending)) return <Loading label="Loading personas" />;
-  const chosen = draft.persona_ids.filter((id) => options.some((option) => option.value === id));
-  return (
-    <>
-      {options.length === 0 ? (
-        <Empty title="No personas yet">Choose another source for this scorecard.</Empty>
-      ) : (
-        <ChoiceList
-          label="Persona"
-          description="Choose the persona whose needs should inform the questions."
-          rows={options}
-          value={chosen}
-          onChange={(persona_ids) =>
-            update({
-              persona_ids: persona_ids.slice(-1),
-            })
-          }
-          errorMessage={chosen.length === 0 ? "Choose at least one persona." : undefined}
-        />
-      )}
-      {project.isError && !project.data ? (
-        <ErrorState compact error={project.error} onRetry={() => void project.refetch()} />
-      ) : (
-        <RefreshNotice query={project} />
-      )}
-      {shared.isError && !shared.data ? (
-        <ErrorState
-          compact
-          title="Shared personas could not be loaded"
-          error={shared.error}
-          onRetry={() => void shared.refetch()}
-        />
-      ) : (
-        <RefreshNotice query={shared} />
-      )}
-    </>
   );
 }
 
