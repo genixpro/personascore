@@ -9,8 +9,9 @@ import { screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
+import { keys } from "@/general/frontend/backend_api/client";
 import type { CommitteeOut, DirectoryEntry } from "@/general/frontend/backend_api/types";
-import { renderWithProviders } from "@/general/frontend/ui/testing";
+import { newQueryClient, renderWithProviders } from "@/general/frontend/ui/testing";
 import { PersonaFinder, type PersonaChoice } from "./PersonaFinder";
 import { persona } from "./personas_testing";
 
@@ -187,6 +188,17 @@ describe("PersonaFinder", () => {
     await user.click(screen.getByRole("radio", { name: "Committees 1" }));
     expect(names(), "the Show filter narrows to committees").toContain("Procurement");
     expect(screen.queryByRole("radio", { name: "Head of Product" })).toBeNull();
+  });
+
+  it("offers no committee as a member, even when another screen has already loaded them", async () => {
+    everything();
+    const queryClient = newQueryClient();
+    // The scorecard wizard reads the committees under the same key, so they can be cached before this form opens.
+    queryClient.setQueryData(keys.committees("proj_1"), [committee()]);
+    renderWithProviders(<Pick />, { queryClient });
+    await screen.findByRole("checkbox", { name: "Purchasing agent" });
+    expect(screen.queryByRole("checkbox", { name: "Procurement" }), "a committee cannot sit on a committee").toBeNull();
+    expect(screen.getByRole("radio", { name: "All 4" }), "and it is not counted").toBeTruthy();
   });
 
   it("keeps the project's personas choosable while the shared ones cannot be read, and retries", async () => {

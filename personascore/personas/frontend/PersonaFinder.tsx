@@ -223,7 +223,9 @@ export function PersonaFinder({
   const [show, setShow] = useState<Show>("all");
   const [role, setRole] = useState<BuyingRole | "">("");
 
-  const groups = failed(committees) ? [] : (committees.data ?? []);
+  // Only when asked for: the query's key is shared, so another screen may have cached committees this one must
+  // not offer (a committee cannot sit on a committee).
+  const groups = withCommittees && !failed(committees) ? (committees.data ?? []) : [];
   // A committee whose shared member was withdrawn cannot inform a scorecard until it is updated; one with no one
   // left on it cannot judge at all. Neither is offered.
   const stale = groups.filter((c) => c.members.some((m) => !m.available && m.persona_ref?.kind === "shared"));
