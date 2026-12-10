@@ -52,6 +52,12 @@ it("shows evidence and its improvement with the matching capture page", () => {
   expect(open).toHaveBeenCalledWith(3, expect.any(String));
 });
 
+it("lists one scorecard's criteria outright, with no row to open", () => {
+  renderWithProviders(<RunResults project="proj_1" cards={[runCard()]} evaluations={[evaluation()]} />);
+  expect(screen.queryByRole("button"), "a single scorecard is not a disclosure").toBeNull();
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});
+
 it("shows a failed card's reason even if it has no evaluation record", () => {
   renderWithProviders(
     <RunResults

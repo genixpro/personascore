@@ -1,84 +1,88 @@
-/* The paper kit: a sheet of card stock and the marks a reviewer makes on it. Every colour is a sheet token, with
-   its own dark value: charcoal stock, cream ink and a lighter red pen by night. */
+/* The paper kit: the sheet a score result is written on and the marks made on it. On screen the sheet is one of the
+   system's cards and its marks are flat, in the system's own type and colours (docs/design/visual-system.md, Score
+   results). Printed, the sheet is alone on the paper and takes the look of a form marked by hand: the serif, the
+   pen, the circled grade. Those rules are at the foot, under print, and are the only use of the sheet tokens besides
+   the ruler's band. */
 
-/* The sheet: warm card stock, the featured surface of a score result (level 2 in docs/design/visual-system.md), with
-   the same 2px ink frame and hard offset shadow as a featured card at paper's barely rounded corners, and the form's
-   own printed frame inset from its edge. Its one column may shrink below its content, so a wide table scrolls inside
-   its own frame instead of widening the page. */
-.p-sheet { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-lg); min-width: 0; padding: var(--ps-space-xl); background: var(--ps-sheet); color: var(--ps-sheet-ink); border: var(--ps-rule); border-radius: var(--ps-radius-sheet); box-shadow: var(--ps-shadow-feature); }
-.p-sheet::before { content: ""; position: absolute; inset: var(--ps-space-xs); border: 1px solid var(--ps-sheet-line); border-radius: 2px; pointer-events: none; }
-@media (max-width: 640px) {
-  .p-sheet { padding: var(--ps-space-lg) var(--ps-space-md); }
+/* The sheet: a level 1 card. Its one column may shrink below its content, so a wide table scrolls inside its own
+   frame instead of widening the page. */
+.p-sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-lg); min-width: 0; padding: var(--ps-space-lg); background: var(--ps-raised); color: var(--ps-ink); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-card); box-shadow: var(--ps-shadow-card); }
+@container main (max-width: 640px) {
+  .p-sheet { padding: var(--ps-space-md); }
 }
 
-/* The header block: title and particulars, the headline box to the right of them and of the notes beneath,
-   closed by a double rule. On a phone the box follows the title, ahead of the notes. */
-.p-sheet-header { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "aside" "notes"; gap: var(--ps-space-md) var(--ps-space-lg); padding-bottom: var(--ps-space-md); border-bottom: 4px double var(--ps-sheet-line); }
-@media (min-width: 641px) {
-  .p-sheet-header[data-aside] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "heading aside" "notes aside"; }
+/* The header block: title and particulars, the headline box to the right of them and of the notes beneath, closed
+   by a hairline. On a narrow sheet the box follows the title, ahead of the notes. */
+.p-sheet-header { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "aside" "notes"; gap: var(--ps-space-sm) var(--ps-space-lg); padding-bottom: var(--ps-space-md); border-bottom: 1px solid var(--ps-edge); }
+.p-sheet-header[data-aside] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "heading aside" "notes aside"; grid-template-rows: auto 1fr; }
+@container main (max-width: 640px) {
+  .p-sheet-header[data-aside] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "aside" "notes"; grid-template-rows: none; }
 }
-.p-sheet-heading { grid-area: heading; display: grid; gap: var(--ps-space-xs); min-width: 0; }
-.p-sheet .p-sheet-title { margin: 0; font-family: var(--ps-font-serif); font-size: var(--ps-text-xl); line-height: var(--ps-leading-xl); font-weight: 600; letter-spacing: 0; color: var(--ps-sheet-ink); }
-.p-sheet-meta { color: var(--ps-sheet-muted); font-size: var(--ps-text-sm); }
+.p-sheet-heading { grid-area: heading; display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+.p-sheet-meta { color: var(--ps-text-muted); font-size: var(--ps-text-sm); }
 .p-sheet-aside { grid-area: aside; justify-self: start; align-self: start; }
-.p-sheet-notes { grid-area: notes; min-width: 0; }
+.p-sheet-notes { grid-area: notes; display: grid; gap: var(--ps-space-xs); align-content: start; justify-items: start; min-width: 0; }
 
-.p-sheet-rule { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--ps-sheet-line); }
-.p-sheet-rule[data-double] { border-top: 4px double var(--ps-sheet-line); }
+.p-sheet-rule { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--ps-edge); }
+.p-sheet-rule[data-double] { border-top: var(--ps-rule); }
 
-/* A printed box with a caption, where the headline result is filled in. */
-.p-sheet-box { display: grid; justify-items: center; gap: var(--ps-space-2xs); min-width: 9rem; padding: var(--ps-space-sm) var(--ps-space-md); border: 2px solid var(--ps-sheet-ink); background: var(--ps-sheet); }
-.p-sheet-caption { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; letter-spacing: var(--ps-tracking-badge); text-transform: uppercase; color: var(--ps-sheet-muted); }
+/* The headline box: the result's one featured figure, in the featured surface's 2px ink frame, under a small label. */
+.p-sheet-box { display: grid; justify-items: start; gap: var(--ps-space-2xs); min-width: 9rem; padding: var(--ps-space-sm) var(--ps-space-md); border: var(--ps-rule); border-radius: var(--ps-radius-chip); background: var(--ps-raised); }
+.p-sheet-caption { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; color: var(--ps-text-muted); }
 
-.p-sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ps-space-xs) var(--ps-space-lg); padding-top: var(--ps-space-sm); border-top: 1px solid var(--ps-sheet-line); color: var(--ps-sheet-muted); font-size: var(--ps-text-sm); }
+.p-sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ps-space-xs) var(--ps-space-lg); padding-top: var(--ps-space-sm); border-top: 1px solid var(--ps-edge); color: var(--ps-text-muted); font-size: var(--ps-text-sm); }
 
 /* The ruler: ticks every ten along a baseline, the threshold dashed, the range a highlighter band, the score a
-   firm mark that stands above the band. */
+   firm mark that stands above the band. Drawn in the system's ink and lines; the gold band is its one colour. */
 .p-ruler { display: grid; gap: 2px; min-width: 8rem; width: 100%; }
-.p-ruler-track { position: relative; display: block; height: var(--ps-space-sm); border-bottom: 1px solid var(--ps-sheet-ink); background-image: repeating-linear-gradient(to right, var(--ps-sheet-line) 0 1px, transparent 1px 10%); background-size: calc(100% + 1px) 50%; background-position: 0 100%; background-repeat: no-repeat; }
-.p-ruler-line { position: absolute; left: var(--p-line); top: -2px; bottom: 0; border-left: 1px dashed var(--ps-sheet-pen); }
+.p-ruler-track { position: relative; display: block; height: var(--ps-space-sm); border-bottom: 1px solid var(--ps-ink); background-image: repeating-linear-gradient(to right, var(--ps-edge-firm) 0 1px, transparent 1px 10%); background-size: calc(100% + 1px) 50%; background-position: 0 100%; background-repeat: no-repeat; }
+.p-ruler-line { position: absolute; left: var(--p-line); top: -2px; bottom: 0; border-left: 1px dashed var(--ps-text-muted); }
 .p-ruler-band { position: absolute; left: var(--p-low); width: calc(var(--p-high) - var(--p-low)); min-width: 2px; top: 2px; bottom: 1px; background: var(--ps-sheet-band); }
-.p-ruler-mark { position: absolute; left: var(--p-score); top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ps-sheet-ink); }
+.p-ruler-mark { position: absolute; left: var(--p-score); top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ps-ink); }
 /* A before and after on one ruler: a taller track, the current band in its upper half and the earlier reading in
-   its lower half, in the form's faint ruling with a muted mark, so the eye reads the move from grey to gold. */
+   its lower half, in a faint fill with a muted mark, so the eye reads the move from grey to gold. */
 .p-ruler[data-compare] .p-ruler-track { height: var(--ps-space-md); }
 .p-ruler[data-compare] .p-ruler-band { bottom: 50%; }
-.p-ruler-was-band { position: absolute; left: var(--p-was-low); width: calc(var(--p-was-high) - var(--p-was-low)); min-width: 2px; top: 55%; bottom: 1px; box-sizing: border-box; background: var(--ps-sheet-ruling); border: 1px solid var(--ps-sheet-line); }
-.p-ruler-was-mark { position: absolute; left: var(--p-was); top: 50%; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ps-sheet-muted); }
-.p-ruler-scale { position: relative; display: flex; justify-content: space-between; font-family: var(--ps-font-mono); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); color: var(--ps-sheet-muted); }
-.p-ruler-scale-line { position: absolute; left: var(--p-line); transform: translateX(-50%); color: var(--ps-sheet-pen); }
+.p-ruler-was-band { position: absolute; left: var(--p-was-low); width: calc(var(--p-was-high) - var(--p-was-low)); min-width: 2px; top: 55%; bottom: 1px; box-sizing: border-box; background: var(--ps-inset); border: 1px solid var(--ps-edge-firm); }
+.p-ruler-was-mark { position: absolute; left: var(--p-was); top: 50%; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ps-text-muted); }
+.p-ruler-scale { position: relative; display: flex; justify-content: space-between; font-family: var(--ps-font-mono); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); color: var(--ps-text-muted); }
+.p-ruler-scale-line { position: absolute; left: var(--p-line); transform: translateX(-50%); }
 
-/* A letter grade in the serif; circled in red pen as a headline is marked by hand. */
-.p-grade { display: inline-flex; align-items: center; justify-content: center; font-family: var(--ps-font-serif); font-weight: 600; line-height: 1; color: var(--ps-sheet-ink); white-space: nowrap; }
-.p-grade[data-size="sm"] { font-size: var(--ps-text-sm); color: var(--ps-sheet-muted); }
-.p-grade[data-size="md"] { font-size: var(--ps-text-lg); }
-.p-grade[data-size="lg"] { font-size: var(--ps-text-2xl); }
-.p-grade[data-circled] { color: var(--ps-sheet-pen); border: 2px solid var(--ps-sheet-pen); border-radius: 50%; transform: rotate(-6deg); }
-.p-grade[data-circled][data-size="sm"] { min-width: 1.9em; height: 1.9em; padding: 0 2px; }
-.p-grade[data-circled][data-size="md"] { min-width: 1.8em; height: 1.8em; padding: 0 2px; }
-.p-grade[data-circled][data-size="lg"] { min-width: 1.6em; height: 1.6em; padding: 0 var(--ps-space-2xs); }
+/* A letter grade, in the figures' face beside its score. Framed (`circled`), it is a small ruled chip. */
+.p-grade { display: inline-flex; align-items: center; justify-content: center; font-family: var(--ps-font-mono); font-weight: 600; line-height: 1; color: var(--ps-ink); white-space: nowrap; }
+.p-grade[data-size="sm"] { font-size: var(--ps-text-xs); }
+.p-grade[data-size="md"] { font-size: var(--ps-text-sm); }
+.p-grade[data-size="lg"] { font-size: var(--ps-text-lg); }
+.p-grade[data-circled] { min-width: 1.9em; height: 1.9em; padding: 0 var(--ps-space-2xs); border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-chip); background: var(--ps-raised); }
 
-/* A rubber stamp: ruled, spaced capitals, set at a slight angle. */
-.p-stamp { display: inline-block; padding: 2px var(--ps-space-xs); border: 2px solid currentColor; border-radius: var(--ps-radius-sheet); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; transform: rotate(-3deg); }
-.p-stamp[data-tone="blocker"] { color: var(--ps-sheet-pen); }
-.p-stamp[data-tone="clear"] { color: var(--ps-sheet-muted); }
+/* A verdict's stamp is a severity badge, the one place for red and for capitals: it takes its look from Chips.css
+   (`.sev`), and only paper changes it, below. */
 
-/* A margin note: a small printed label, then the note in the serif. What to change is written in red pen. */
-.p-note { display: grid; gap: 2px; min-width: 0; }
-.p-note-label { font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; letter-spacing: var(--ps-tracking-badge); text-transform: uppercase; color: var(--ps-sheet-muted); }
-.p-note-text { margin: 0; font-family: var(--ps-font-serif); font-size: var(--ps-text-md); line-height: var(--ps-leading-md); color: var(--ps-sheet-ink); }
-.p-note[data-tone="pen"] .p-note-text { font-style: italic; color: var(--ps-sheet-pen); }
+/* A note: the small label, with its glyph if it has one, then the note in the body type. */
+.p-note { display: grid; gap: var(--ps-space-2xs); align-content: start; min-width: 0; }
+.p-note-label { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); font-size: var(--ps-text-xs); line-height: var(--ps-leading-xs); font-weight: 600; color: var(--ps-text-muted); }
+.p-note-text { margin: 0; max-width: 70ch; }
 
-/* Printed, the sheet is the paper itself: no frame or shadow, and its marks (ruler bands, the blocking line, red
-   pen) print in colour even when the browser would drop background colours. A rubric row is kept whole across
-   a page break, and the sign-off is never alone on the last page. The sheet flows as a block rather than a grid on paper: Chromium does
-   not move later grid rows down when a part kept whole jumps to the next page, so the sign-off was printed over
-   the last verdict. Margins stand in for the grid's gap. */
+/* Printed, the sheet is the paper itself and reads as a form marked by hand: card stock without frame or shadow, the
+   title and notes in the serif, what to change and the framed grade in red pen, a double rule under the header. Its
+   marks (ruler bands, the blocking line, the pen) print in colour even when the browser would drop background
+   colours. A rubric row is kept whole across a page break, and the sign-off is never alone on the last page. The
+   sheet flows as a block rather than a grid on paper: Chromium does not move later grid rows down when a part kept
+   whole jumps to the next page, so the sign-off was printed over the last verdict. Margins stand in for the grid's
+   gap. */
 @media print {
-  .p-sheet { display: block; padding: var(--ps-space-lg); border: 0; box-shadow: none; print-color-adjust: exact; }
+  .p-sheet { display: block; padding: var(--ps-space-lg); border: 0; border-radius: 0; box-shadow: none; background: var(--ps-sheet); color: var(--ps-sheet-ink); print-color-adjust: exact; }
   .p-sheet > * + * { margin-top: var(--ps-space-lg); }
   .p-sheet tr { break-inside: avoid; }
   .p-sheet-foot { break-before: avoid; }
   /* A section's heading stays with what it heads, never alone at the foot of a page. */
   .p-sheet :is(h2, h3) { break-after: avoid; }
+  .p-sheet-header { border-bottom: 4px double var(--ps-sheet-line); }
+  .p-sheet .p-sheet-title, .p-note-text, .p-grade { font-family: var(--ps-font-serif); }
+  .p-sheet-box { border-radius: 0; background: none; }
+  .p-note-text { font-size: var(--ps-text-md); line-height: var(--ps-leading-md); }
+  .p-note[data-tone="pen"] .p-note-text { font-style: italic; color: var(--ps-sheet-pen); }
+  .p-grade[data-circled] { color: var(--ps-sheet-pen); border: 2px solid var(--ps-sheet-pen); border-radius: 50%; background: none; }
+  .p-ruler-line { border-left-color: var(--ps-sheet-pen); }
+  .p-stamp[data-tone="blocker"] { background: none; color: var(--ps-sheet-pen); border: 2px solid currentColor; }
 }

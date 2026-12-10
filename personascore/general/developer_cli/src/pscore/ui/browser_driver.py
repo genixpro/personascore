@@ -833,6 +833,8 @@ def serve(route: Route, build: Path) -> None:
     elif url.path in {
         "/api/projects/proj_demo/documents/cap_aaaaaaaaaaaaaaaa/cover",
         "/api/projects/proj_demo/score-runs/run_done/cover",
+        "/api/projects/proj_demo/score-runs/run_panel/cover",
+        "/api/projects/proj_demo/score-runs/run_active/cover",
     }:
         route.fulfill(path=Path(__file__).with_name("evidence-cover.webp"), content_type="image/webp")
     elif url.path in API:

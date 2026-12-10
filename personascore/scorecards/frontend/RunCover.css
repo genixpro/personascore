@@ -14,3 +14,6 @@
   height: 100%;
   object-fit: contain;
 }
+/* Beside a run's result: the width of its card, cropped to the top of the page, which is what a reader recognises. */
+.run-cover[data-size="lg"] { display: grid; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: var(--ps-radius-chip); }
+.run-cover[data-size="lg"] img { object-fit: cover; object-position: top; }

@@ -25,6 +25,10 @@ describe("layout boxes", () => {
         <Grid min="xs" gap="sm" as="ul">
           <li>Tile</li>
         </Grid>
+        <Columns layout="rail" aria-label="With a rail">
+          <div>Result</div>
+          <div>Beside it</div>
+        </Columns>
       </Stack>,
     );
     const stack = screen.getByRole("region", { name: "Box" });
@@ -36,6 +40,7 @@ describe("layout boxes", () => {
     expect(inline.dataset).toMatchObject({ gap: "xs", gapY: "2xs", align: "baseline", justify: "between", nowrap: "" });
     expect(screen.getByText("Main").parentElement?.dataset).toMatchObject({ layout: "2:1", collapse: "lg" });
     expect(screen.getByRole("list").dataset).toMatchObject({ min: "xs", gap: "sm" });
+    expect(screen.getByText("Result").parentElement?.dataset.layout, "a rail at the end of the row").toBe("rail");
   });
 
   it("marks a card that opens something, so it can lift under the pointer", () => {

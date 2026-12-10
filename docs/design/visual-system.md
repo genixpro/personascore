@@ -116,3 +116,32 @@ so the audit sees the rows and not only the empty state.
 
 
 Use the shared screen header with breadcrumb navigation. Include loading, error and action states in the screenshot fixtures. The snapshot gate compares each screen and its control positions with the last version.
+
+## Score results
+
+A score result (a scoring run, a loop's revision review) is a `Sheet` from the paper kit. It was first drawn as a
+printed form marked by hand: a serif face, red-pen notes, a tilted grade circle and a double frame. On screen that
+was a second visual language covering most of the page, so the screen now draws the sheet from the system's own
+parts (decided 2026-12-10) and keeps the form look for paper, where it belongs.
+
+- **The sheet is a card**: white, the card's edge, radius and shadow. No inner frame, and hairlines between its
+  rows. The ink frame is kept for the headline score alone (`SheetBox`), the result's one featured figure.
+- **One face and one size for words**: DM Sans at the body size. Labels ("Evidence", "To improve") are the small
+  semibold label in sentence case; capitals stay with severity badges.
+- **No red words.** What to improve is in ink, marked by the improve glyph. Red stays with severity: the stamp of
+  a result below the blocking line.
+- **Marks are flat**: a grade is a small ruled chip and a stamp a small tag, neither tilted. The ruler keeps its
+  gold range band, drawn on the system's hairline and ink.
+- **Nothing the header already says.** The screen's header names the page, the viewport and the time; the sheet is
+  headed by the scorecard's name (or "Panel results") and its score. The particulars a printed form needs (address,
+  viewport, date, who scored it) are on the sheet for print only (`print-only`).
+- **A single scorecard is not a disclosure**: its criteria are listed under the header, which links the revision
+  used. A panel run lists its scorecards as rows that open.
+- **The capture sits beside the result** as a rail at the end of the row (`Columns layout="rail"`): a preview of the
+  captured page, its facts, and the button that opens it, next to the findings that cite its pages. Its heading is
+  inside its card, as the sheet's is, so the two cards start on one line. Below 860px of page area it follows the
+  result, so the result is still read and reached first. The run's estimated cost is the faint last line of that
+  card.
+- **Printed**, the sheet is the page alone and takes the form look back: the serif for its title and notes, the pen
+  for what to improve and for the circled grade.
+

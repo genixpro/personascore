@@ -17,6 +17,7 @@ import { scorecardsScreens } from "./screens";
 
 const RUN = "GET /api/projects/proj_1/score-runs/run_1";
 const PDF = "GET /api/projects/proj_1/captures/cap_1/pdf";
+const COVER = "GET /api/projects/proj_1/score-runs/run_1/cover";
 const pdfAnswer = () => new Response(new Blob(["%PDF-1.7"]), { headers: { "Content-Type": "application/pdf" } });
 
 /** Open `run_1` of `proj_1`, which the fake server answers with `run`. */
@@ -27,6 +28,10 @@ async function renderRun(run: ScorecardRunDetailOut, routes: Record<string, (cal
   await screen.findByRole("heading", { level: 1 });
   return { ...rendered, api };
 }
+
+/** The sheet's headline box: its caption and what is filled in, as one line of text. */
+const headline = () =>
+  within(screen.getByRole("article", { name: "Scorecard" })).getByText("Score").parentElement?.textContent ?? "";
 
 /** A run that is grading its second of two personas: four steps, two finished, one evaluation in. */
 const running = (overrides: Partial<ScorecardRunDetailOut> = {}) =>
@@ -75,9 +80,8 @@ describe("ScoreRunScreen while the run works", () => {
 
   it("counts a visible score before its run summary arrives", async () => {
     await renderRun(running({ evaluations: [evaluation({ total: 65 })] }));
-    expect(screen.getByRole("button", { name: /Pricing page.*65/ })).toBeTruthy();
-    expect(screen.queryByText("0 of 1 scorecard scored")).toBeNull();
-    expect(screen.getByText("1 of 1 scorecard scored")).toBeTruthy();
+    expect(headline(), "the evaluation's total is the headline").toMatch(/65/);
+    expect(screen.queryByText("Awaiting score"), "so the card no longer waits").toBeNull();
   });
 
   it("follows the project's event stream for its progress", async () => {
@@ -96,10 +100,7 @@ describe("ScoreRunScreen while the run works", () => {
     });
     expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1"), "asked once on opening").toHaveLength(1);
     await vi.advanceTimersByTimeAsync(3100);
-    expect(
-      await screen.findByRole("button", { name: /Pricing page.*65/ }),
-      "the finished run replaced the progress",
-    ).toBeTruthy();
+    await waitFor(() => expect(headline(), "the finished run's score is in").toMatch(/65/));
     expect(screen.queryByRole("progressbar"), "and the progress bar is gone").toBeNull();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(
@@ -165,6 +166,58 @@ describe("ScoreRunScreen for a finished run", () => {
         .getAttribute("href"),
       "with the way back to the history of the card it was graded with",
     ).toBe("/p/proj_1/scorecards/card_1?tab=history");
+  });
+
+  it("heads one scorecard's result with its name and score, and lists its criteria without a row to open", async () => {
+    await renderRun(scoreRunDetail());
+    const sheet = within(screen.getByRole("article", { name: "Scorecard" }));
+    expect(sheet.getByRole("heading", { level: 2, name: "Pricing page" }), "headed by the scorecard").toBeTruthy();
+    expect(headline(), "its score, grade and range are the one framed figure").toMatch(/^Score65.*grade D.*Range/);
+    expect(sheet.queryByRole("button", { name: /Pricing page/ }), "one scorecard is not a row to open").toBeNull();
+    expect(sheet.getAllByRole("listitem"), "its criteria are simply listed").toHaveLength(2);
+    expect(sheet.getByRole("link", { name: "View scorecard used · version 1" }).getAttribute("href")).toBe(
+      "/p/proj_1/scorecards/card_1",
+    );
+  });
+
+  it("keeps what the header already says off the sheet, except on paper", async () => {
+    await renderRun(scoreRunDetail());
+    const sheet = within(screen.getByRole("article", { name: "Scorecard" }));
+    // The screen's header names the page, the viewport and the time. A printed sheet is alone on the paper, so it
+    // carries them too, and who scored it.
+    expect(sheet.getByText(/acme\.example · Desktop screen/).closest(".print-only")).not.toBeNull();
+    expect(sheet.getByText("Scored by Persona Score").closest(".print-only")).not.toBeNull();
+    expect(sheet.queryByText(/scorecard scored/), "a count of one says nothing").toBeNull();
+  });
+
+  it("sets the capture beside the result, after it, with a preview of the captured page", async () => {
+    stubCaptureTab();
+    const { api } = await renderRun(scoreRunDetail({ has_cover: true }), {
+      [COVER]: () => new Response(new Blob(["webp"])),
+    });
+    const result = screen.getByRole("article", { name: "Scorecard" });
+    const beside = screen.getByRole("region", { name: "Capture" });
+    expect(beside.closest<HTMLElement>(".l-columns")?.dataset.layout, "a rail at the end of the row").toBe("rail");
+    expect(
+      result.compareDocumentPosition(beside) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "read and reached after the result, also when the two stack on a phone",
+    ).toBeTruthy();
+    await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1/cover")).toHaveLength(1));
+  });
+
+  it("leaves no empty frame when the preview cannot be loaded", async () => {
+    const { api, container } = await renderRun(scoreRunDetail({ has_cover: true }), {
+      [COVER]: () => failure(404, "This run has no cover."),
+    });
+    await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1/cover")).toHaveLength(1));
+    await waitFor(() => expect(container.querySelector(".run-cover"), "the frame goes with its picture").toBeNull());
+    expect(screen.getByRole("region", { name: "Capture" }).textContent, "the facts stay").toContain("Frames");
+  });
+
+  it("asks for no preview of a run that has none", async () => {
+    const { api } = await renderRun(scoreRunDetail());
+    expect(screen.getByRole("region", { name: "Capture" })).toBeTruthy();
+    expect(api.sent("GET", "/api/projects/proj_1/score-runs/run_1/cover")).toHaveLength(0);
   });
 
   it("goes back to Scoring from a run graded without a card", async () => {

@@ -8,32 +8,40 @@ import { ErrorState } from "@/general/frontend/ui/layout/States";
 import { Fig, Text } from "@/general/frontend/ui/layout/Text";
 import { Grade, MarginNote, Stamp } from "@/general/frontend/ui/paper/Marks";
 import { ScoreRuler } from "@/general/frontend/ui/paper/ScoreRuler";
+import { SheetBox } from "@/general/frontend/ui/paper/Sheet";
 import { OpenCaptureButton, type CapturePdf } from "./capturePdf";
 import { letterGrade, scoreRange, wholeScore } from "./format";
 import { scorecardHref } from "./links";
 import "./RunResults.css";
 
-/** List the selected cards in order, including slots whose evaluations are still pending. */
-export function RunResults({
-  project,
-  cards,
-  evaluations,
-  passingScore,
-  pdf,
-}: {
+interface ResultsProps {
   project: string;
   cards: readonly RunCardOut[];
   evaluations: readonly ScoredEvaluationOut[];
   passingScore?: number;
   pdf?: CapturePdf;
-}) {
+}
+
+/** A card's score: its persisted evaluation's total, which can arrive before the run's own summary of the card. */
+function cardScore(card: RunCardOut, evaluations: readonly ScoredEvaluationOut[]) {
+  const evaluation = evaluations.find((item) => item.card_id === card.card_id);
+  return { evaluation, score: evaluation?.total ?? card.score, error: card.error || evaluation?.error || null };
+}
+
+/**
+ * The selected cards in order, including slots whose evaluations are still pending. One scorecard's criteria are
+ * listed outright, under a sheet header that already names it, shows its score (`CardScoreBox`) and links the
+ * revision used (`ScorecardUsed`); a panel's scorecards are rows that open.
+ */
+export function RunResults({ project, cards, evaluations, passingScore, pdf }: ResultsProps) {
+  if (cards.length === 1) {
+    return <CardFindings card={cards[0]} evaluations={evaluations} passingScore={passingScore} pdf={pdf} />;
+  }
   return (
-    <DisclosureGroup allowsMultipleExpanded defaultExpandedKeys={cards.length === 1 ? [cards[0].card_id] : []}>
-      <Stack gap="md">
+    <DisclosureGroup allowsMultipleExpanded>
+      <div className="verdict-list">
         {cards.map((card) => {
-          // Show a persisted evaluation even if its list summary has not arrived yet.
-          const evaluation = evaluations.find((item) => item.card_id === card.card_id);
-          const score = evaluation?.total ?? card.score;
+          const { score, error } = cardScore(card, evaluations);
           return (
             <Disclosure
               key={card.card_id}
@@ -45,7 +53,7 @@ export function RunResults({
                 <Inline as="span" gap="md">
                   <Text weight="semibold">{card.name}</Text>
                   {score === null ? (
-                    <Text tone="muted">{card.error || evaluation?.error ? "No score" : "Awaiting score"}</Text>
+                    <Text tone="muted">{error ? "No score" : "Awaiting score"}</Text>
                   ) : (
                     <>
                       <Fig weight="semibold">{wholeScore(score)}</Fig>
@@ -60,29 +68,89 @@ export function RunResults({
               }
             >
               <Stack gap="md">
-                <Link href={scorecardHref(project, card.url_segment ?? card.card_id)} iconEnd="forward">
-                  View scorecard used · version {card.version}
-                </Link>
-                {(card.error || evaluation?.error) && (
-                  <ErrorState title="This card could not be scored" compact announce={false}>
-                    {card.error || evaluation?.error}
-                  </ErrorState>
-                )}
-                {evaluation && evaluation.criteria.length > 0 && (
-                  <Rows as="ul" ruledTop>
-                    {evaluation.criteria.map((result) => (
-                      <li key={result.criterion_id}>
-                        <CriterionFinding result={result} passingScore={passingScore} pdf={pdf} />
-                      </li>
-                    ))}
-                  </Rows>
-                )}
+                <ScorecardUsed project={project} card={card} />
+                <CardFindings card={card} evaluations={evaluations} passingScore={passingScore} pdf={pdf} />
               </Stack>
             </Disclosure>
           );
         })}
-      </Stack>
+      </div>
     </DisclosureGroup>
+  );
+}
+
+/**
+ * One scorecard's headline for the sheet's header box: the score large, its grade beside it, the range under them,
+ * and the blocker's badge when a calibrated run falls below the line.
+ */
+export function CardScoreBox({
+  card,
+  evaluations,
+  passingScore,
+}: {
+  card: RunCardOut;
+  evaluations: readonly ScoredEvaluationOut[];
+  passingScore?: number;
+}) {
+  const { score, error } = cardScore(card, evaluations);
+  return (
+    <SheetBox label="Score">
+      {score === null ? (
+        <Text tone="muted">{error ? "No score" : "Awaiting score"}</Text>
+      ) : (
+        <>
+          <Inline gap="sm">
+            <Fig size="xl" weight="semibold">
+              {wholeScore(score)}
+            </Fig>
+            <Grade letter={letterGrade(score, passingScore)} circled size="md" />
+            {passingScore === 50 && score < passingScore && <Stamp tone="blocker">Below 50</Stamp>}
+          </Inline>
+          {card.low !== null && card.high !== null && (
+            <Text tone="muted" size="sm">
+              Range {scoreRange(card.low, card.high)}
+            </Text>
+          )}
+        </>
+      )}
+    </SheetBox>
+  );
+}
+
+/** The link to the exact revision a card was graded with. */
+export function ScorecardUsed({ project, card }: { project: string; card: RunCardOut }) {
+  return (
+    <Link href={scorecardHref(project, card.url_segment ?? card.card_id)} iconEnd="forward">
+      View scorecard used · version {card.version}
+    </Link>
+  );
+}
+
+/** What one card found: why it failed, if it did, and each criterion's finding. */
+function CardFindings({
+  card,
+  evaluations,
+  passingScore,
+  pdf,
+}: Omit<ResultsProps, "cards" | "project"> & { card: RunCardOut }) {
+  const { evaluation, error } = cardScore(card, evaluations);
+  return (
+    <>
+      {error && (
+        <ErrorState title="This card could not be scored" compact announce={false}>
+          {error}
+        </ErrorState>
+      )}
+      {evaluation && evaluation.criteria.length > 0 && (
+        <Rows as="ul" padding="md" className="run-findings">
+          {evaluation.criteria.map((result) => (
+            <li key={result.criterion_id}>
+              <CriterionFinding result={result} passingScore={passingScore} pdf={pdf} />
+            </li>
+          ))}
+        </Rows>
+      )}
+    </>
   );
 }
 
@@ -125,7 +193,7 @@ function CriterionFinding({
       />
       <div className="run-finding-notes">
         <MarginNote label="Evidence">{result.evidence}</MarginNote>
-        <MarginNote label="To improve" tone="pen">
+        <MarginNote label="To improve" tone="pen" glyph="improve">
           {result.improvement}
         </MarginNote>
       </div>

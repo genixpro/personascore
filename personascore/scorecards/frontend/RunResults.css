@@ -1,17 +1,24 @@
-/* Scorecard evidence uses the shared paper styles with a layout for the result rows. */
-/* A reviewer's line: no raised box, a printed rule beneath, the evidence indented under it when open. */
-.verdict-trigger { align-items: center; padding: var(--ps-space-sm) 0; border-bottom: 1px solid var(--ps-sheet-line); }
-.verdict-trigger[data-hovered] { background: var(--ps-highlight); }
-.verdict-findings:not([hidden]) { padding: var(--ps-space-md) 0 var(--ps-space-lg) var(--ps-space-lg); }
+/* A score result's rows, on the sheet (ui/paper). */
+/* A panel's scorecards: rows that open, a hairline under each (the sheet header's rule is above the first) and the
+   row's fill under the pointer, as in any list on a card. */
+.verdict-list { display: grid; }
+.verdict-trigger { align-items: center; padding: var(--ps-space-sm) var(--ps-space-xs); border-bottom: 1px solid var(--ps-edge); }
+.verdict-trigger[data-hovered] { background: var(--ps-inset); }
+.verdict-findings:not([hidden]) { padding: var(--ps-space-md) 0 var(--ps-space-lg) var(--ps-space-lg); border-bottom: 1px solid var(--ps-edge); }
+@container main (max-width: 640px) {
+  .verdict-findings:not([hidden]) { padding-left: 0; }
+}
 
-/* A criterion's question in the serif, its score kept whole beside it: on a narrow screen the question wraps,
-   never "70 (65–75)". */
+/* A criterion's score is kept whole beside its question: on a narrow screen the question wraps, never
+   "70 (65–75)". */
+.run-findings > :first-child { padding-top: 0; }
+.run-findings > :last-child { padding-bottom: 0; border-bottom: 0; }
 .run-finding-score { flex: none; white-space: nowrap; }
 .run-finding-ruler { max-width: 28rem; }
 
-/* What the reviewer saw and what to change, side by side in the margin; one above the other on a phone. */
+/* What the reviewer saw and what to change, side by side; one above the other where there is no room. */
 .run-finding-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--ps-space-sm) var(--ps-space-lg); }
 
 @media print {
-  .verdict-findings li { break-inside: avoid; }
+  .verdict-findings li, .run-findings li { break-inside: avoid; }
 }

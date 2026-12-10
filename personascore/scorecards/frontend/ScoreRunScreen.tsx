@@ -1,6 +1,7 @@
-/** The run's progress, independent card results, and shared capture. */
+/** The run's progress, its independent card results, and beside them the capture they share. */
 import { useAddressParams, useAddressSelection } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 import { useSearchParams } from "react-router";
 import { api, errorMessage, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
@@ -10,18 +11,19 @@ import { Link } from "@/general/frontend/ui/controls/Link";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
 import { formatDateTime, plural } from "@/general/frontend/ui/display/format";
 import { isActive, JobProgress } from "@/general/frontend/ui/display/JobProgress";
-import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
+import { Columns, Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { Sheet, SheetFoot, SheetHeader } from "@/general/frontend/ui/paper/Sheet";
 import { RefreshNotice, ErrorState, Loading } from "@/general/frontend/ui/layout/States";
-import { Fact, Facts, Text } from "@/general/frontend/ui/layout/Text";
+import { Fact, Facts, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { formatCost, jobStateMark, pageName } from "./format";
 import { improveHref, loopHref, scorecardTabHref, scoringHref } from "./links";
 import { OpenCaptureButton, useCapturePdf, type CapturePdf } from "./capturePdf";
-import { RunResults } from "./RunResults";
+import { RunCover } from "./RunCover";
+import { CardScoreBox, RunResults, ScorecardUsed } from "./RunResults";
 
 /** The screen sizes a page is captured at, in words. */
 const VIEWPORTS: Record<Viewport, string> = { desktop: "Desktop screen", phone: "Phone screen" };
@@ -83,7 +85,6 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
     enabled: canImprove && !loop,
   });
   const related = goals.data?.filter((goal) => goal.baseline === run.id || goal.outcome?.revision === run.id) ?? [];
-  const canOpen = capture?.outcome === "ok";
   const state = jobStateMark(job.state);
   const cost = formatCost(job.cost_usd);
   // Only for the browser tab's title; the same query the overview uses, so it is usually cached, and its failure
@@ -166,42 +167,54 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
         <ErrorState title="This run did not finish">{job.error ?? "The run failed. Start it again."}</ErrorState>
       )}
 
-      {capture?.outcome === "ok" && (
-        <Sheet aria-label={single ? "Scorecard" : "Panel results"}>
-          <SheetHeader
-            title={single ? "Scorecard" : "Panel results"}
-            meta={
-              <>
-                {pageName(run.url)} · {capture?.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
-                {formatDateTime(run.created_at)}
-              </>
-            }
-          >
-            <Text as="p">
-              {scored} of {plural(cards.length, "scorecard")} scored
-            </Text>
-          </SheetHeader>
-          <RunResults
-            project={projectId}
-            cards={cards}
-            evaluations={evaluations}
-            passingScore={run.passing_score}
-            pdf={canOpen ? pdf : undefined}
-          />
-          {job.state === "done" && (
-            <SheetFoot>
-              <span>Scored by Persona Score</span>
-              <span>Completed {formatDateTime(job.finished_at ?? run.created_at)}</span>
-            </SheetFoot>
-          )}
-        </Sheet>
-      )}
-
-      {/* The cost is said quietly, at the foot of the run's details: worth knowing, never the point of the page. A run
-          that failed before its capture still shows it, in a card of its own. */}
-      {capture ? (
-        <CaptureSection project={projectId} capture={capture} pdf={pdf} canOpen={canOpen} cost={cost} />
+      {/* The result, and beside it what it rests on. A run whose capture failed has no result: its capture's own
+          account of the failure, or the cost alone, takes the row. */}
+      {capture?.outcome === "ok" ? (
+        <Columns layout="rail">
+          <Sheet aria-label={single ? "Scorecard" : "Panel results"}>
+            <SheetHeader
+              // The screen's header names the page; the sheet is headed by what it was scored with.
+              title={single ? single.name : "Panel results"}
+              // Printed, the sheet is alone on the paper, so it carries the particulars itself.
+              meta={
+                <>
+                  {pageName(run.url)} · {capture.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
+                  {formatDateTime(run.created_at)}
+                </>
+              }
+              metaOn="paper"
+              aside={
+                single && <CardScoreBox card={single} evaluations={evaluations} passingScore={run.passing_score} />
+              }
+            >
+              {single ? (
+                <ScorecardUsed project={projectId} card={single} />
+              ) : (
+                <Text as="p" tone="muted">
+                  {scored} of {plural(cards.length, "scorecard")} scored
+                </Text>
+              )}
+            </SheetHeader>
+            <RunResults
+              project={projectId}
+              cards={cards}
+              evaluations={evaluations}
+              passingScore={run.passing_score}
+              pdf={pdf}
+            />
+            {job.state === "done" && (
+              <SheetFoot on="paper">
+                <span>Scored by Persona Score</span>
+                <span>Completed {formatDateTime(job.finished_at ?? run.created_at)}</span>
+              </SheetFoot>
+            )}
+          </Sheet>
+          <CaptureSection run={run} capture={capture} pdf={pdf} cost={cost} />
+        </Columns>
+      ) : capture ? (
+        <CaptureSection run={run} capture={capture} pdf={pdf} cost={cost} />
       ) : (
+        // A run that failed before its capture still says what it cost, in a card of its own.
         cost && (
           <Panel padding="sm">
             <CostLine cost={cost} />
@@ -213,22 +226,25 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
 }
 
 /**
- * The capture the grading rests on: the address that answered, how it was taken, and the button that opens its
- * PDF. A capture that left frames out says so, because evidence can only come from what was captured.
+ * The capture the grading rests on, in a card beside the result: a preview of the captured page, the address that
+ * answered, how much was taken, and the button that opens its PDF. A capture that left frames out says so, because
+ * evidence can only come from what was captured. The run's cost is the card's faint last line: worth knowing, never
+ * the point of the page.
  */
 function CaptureSection({
-  project,
+  run,
   capture,
   pdf,
-  canOpen,
   cost,
 }: {
-  project: string;
+  run: ScorecardRunDetailOut;
   capture: CaptureOut;
   pdf: CapturePdf;
-  canOpen: boolean;
   cost: string | null;
 }) {
+  const project = run.project_id;
+  // Only a capture that worked has a PDF to open.
+  const canOpen = capture.outcome === "ok";
   // Fetch the original with project credentials before handing it to the browser.
   const download = useMutation({
     mutationFn: async () => {
@@ -242,28 +258,25 @@ function CaptureSection({
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
     },
   });
+  const heading = useId();
   return (
-    <Section
-      title={capture.native ? "Document" : "Capture"}
-      note={
-        capture.native
-          ? "The exact pages used for every scorecard in this run."
-          : "The screenshots used for every scorecard in this run."
-      }
-      // Opens at the first page; the buttons beside each judgment open at the page it rests on.
-      actions={canOpen && <OpenCaptureButton pdf={pdf} page={1} />}
-      card
-    >
-      <Stack gap="sm">
-        <Facts layout="side">
+    // A card headed inside, like the sheet beside it, so the two start on one line.
+    <Panel as="section" aria-labelledby={heading}>
+      <Stack gap="md">
+        <Inline justify="between" gap="sm">
+          <Heading level={2} id={heading}>
+            {capture.native ? "Document" : "Capture"}
+          </Heading>
+          {/* Opens at the first page; the buttons beside each judgment open at the page it rests on. */}
+          {canOpen && <OpenCaptureButton pdf={pdf} page={1} />}
+        </Inline>
+        {canOpen && run.has_cover && <RunCover project={project} run={run.id} size="lg" />}
+        <Facts>
           {/* After redirects; the address asked for is the page's heading. */}
           <Fact label={capture.native ? "Original file" : "Address that answered"}>
             {capture.final_url ?? capture.url}
           </Fact>
-          <Fact label="Taken">
-            {formatDateTime(capture.created_at)}
-            {!capture.native && ` · ${VIEWPORTS[capture.viewport]}`}
-          </Fact>
+          <Fact label="Taken">{formatDateTime(capture.created_at)}</Fact>
           <Fact label={capture.native ? "Pages" : "Frames"}>{capture.frames}</Fact>
         </Facts>
         {capture.native && (
@@ -287,7 +300,7 @@ function CaptureSection({
         )}
         {cost && <CostLine cost={cost} />}
       </Stack>
-    </Section>
+    </Panel>
   );
 }
 

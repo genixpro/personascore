@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @module-tag component
 // @module-tag dom
-/** The sheet follows the page's theme (its own tokens carry the dark card stock) and lays out a form's header. */
+/** The sheet follows the page's theme and lays out a result's header; a form's particulars can be for paper only. */
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "@/general/frontend/ui/testing";

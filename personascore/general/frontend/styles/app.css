@@ -58,6 +58,8 @@ kbd { font-family: var(--ps-font-sans); font-size: var(--ps-text-xs); border: 1p
 
 /* Hidden on screen but still read by screen readers (display: none would hide it from them too). */
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* For paper only: what a printed page must say for itself and the screen around it already says. */
+@media not print { .print-only { display: none !important; } }
 /* The skip link waits above the viewport (moved by transform, not display: none, so it stays in the tab
    order) and drops in when focused. z-skip is the top layer in tokens.json, above the sidebar and panels. */
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: var(--ps-z-skip); transform: translateY(-200%); padding: var(--ps-space-sm) var(--ps-space-md); background: var(--ps-surface); border: 1px solid var(--ps-ink); border-radius: var(--ps-radius-control); }

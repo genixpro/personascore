@@ -31,7 +31,7 @@ export default {
         <Sheet as="div">
           <Stack gap="sm">
             <MarginNote label="Evidence">I could not find any price at all without contacting sales.</MarginNote>
-            <MarginNote label="To improve" tone="pen">
+            <MarginNote label="To improve" tone="pen" glyph="improve">
               Publish a price for small shops.
             </MarginNote>
           </Stack>

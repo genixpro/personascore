@@ -103,7 +103,7 @@ COUNT_SCRIPT = (
     titled: document.querySelector('.page h1') !== null,
     header_controls,
     primary_actions: [...document.querySelectorAll('.btn-pri')].filter(visible).filter(outsideDialogs).length,
-    featured_surfaces: [...document.querySelectorAll('.l-panel[data-featured], .p-sheet')].filter(visible).length,
+    featured_surfaces: [...document.querySelectorAll('.l-panel[data-featured]')].filter(visible).length,
     bare_content: [...new Set(bare)],
     wide_controls: [...new Set(wide)],
   };

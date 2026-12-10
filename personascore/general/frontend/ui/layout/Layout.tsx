@@ -71,10 +71,10 @@ export function Spacer() {
 
 export interface ColumnsProps extends BoxProps {
   /**
-   * The column widths: equal halves, two-thirds and a third (either way), or a fixed 360px list
-   * beside the rest.
+   * The column widths: equal halves, two-thirds and a third (either way), a fixed 360px list
+   * beside the rest, or the rest beside a fixed 320px rail at the end (what a result rests on, next to it).
    */
-  layout?: "1:1" | "2:1" | "1:2" | "list";
+  layout?: "1:1" | "2:1" | "1:2" | "list" | "rail";
   gap?: Space;
   /** Below this width of the page area the columns stack: 640, 860 (the default) or 1120 px. */
   collapse?: "sm" | "md" | "lg";
