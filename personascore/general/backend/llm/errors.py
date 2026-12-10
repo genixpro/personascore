@@ -45,8 +45,11 @@ class ModelUnavailable(RuntimeError):  # noqa: N818  # the pipeline's establishe
 _TRANSIENT = (ModelRateLimitError, ModelUnavailableError, ModelServerError, ModelConnectionError, ModelQuotaExceededError)
 
 
-def as_unavailable(error: BaseException) -> ModelUnavailable | None:
+def as_unavailable(error: BaseException, route: str = "") -> ModelUnavailable | None:
     """The outage `error` amounts to, with a message saying what to do, or None if it is not an outage."""
+    provider, qualified, _ = route.partition(":")
+    if qualified and isinstance(error, (ModelAuthenticationError, ModelNotFoundError, *_TRANSIENT)):
+        return ModelUnavailable(f"Check {provider} model access for {route} ({type(error).__name__}).")
     settings = get_settings()
     # Checked most specific first: authentication and not-found errors are subclasses of a rejected request, which
     # is otherwise not an outage, so they must be matched before anything broader could claim them.

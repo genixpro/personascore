@@ -166,3 +166,77 @@ async def test_openai_models_share_the_client_closed_with_the_run(monkeypatch):
     assert isinstance(first, OpenAIResponsesModel) and isinstance(second, OpenAIResponsesModel)
     await llm.aclose()
     assert first.client is second.client and first.client.is_closed()
+
+
+@pytest.mark.parametrize(
+    ("route", "system"),
+    [
+        ("openai:judge", "openai"),
+        ("anthropic:judge", "anthropic"),
+        ("gemini:judge", "google"),
+        ("compatible:judge", "openai"),
+    ],
+)
+async def test_direct_model_routes_without_a_google_cloud_project(monkeypatch, route, system):
+    settings = Settings(
+        openai_api_key="openai-test",
+        anthropic_api_key="anthropic-test",
+        gemini_api_key="gemini-test",
+        compatible_base_url="http://localhost:11434/v1",
+    )
+    monkeypatch.setattr(runtime, "get_settings", lambda: settings)
+    run = LlmRun()
+    try:
+        model = run.model(route)
+        assert model.model_name == "judge"
+        assert model.system == system
+        assert run.model(route) is model
+    finally:
+        await run.aclose()
+
+
+async def test_compatible_endpoint_requires_an_explicit_address(monkeypatch):
+    monkeypatch.setattr(runtime, "get_settings", lambda: Settings.model_validate({}))
+    with pytest.raises(ValueError, match="COMPATIBLE_BASE_URL"):
+        LlmRun().model("compatible:local-judge")
+
+
+async def test_direct_embedding_does_not_require_vertex(monkeypatch):
+    from pydantic_ai.embeddings.openai import OpenAIEmbeddingModel
+
+    settings = Settings(deployment_preset="local", openai_api_key="offline")
+    monkeypatch.setattr(runtime, "get_settings", lambda: settings)
+    embed = AsyncMock()
+    embed.return_value.embeddings = [[0.1, 0.2]]
+    embed.return_value.usage.input_tokens = 1
+    monkeypatch.setattr(OpenAIEmbeddingModel, "embed", embed)
+    run = LlmRun()
+    try:
+        assert await run.embed_for_similarity("anchor") == [0.1, 0.2]
+    finally:
+        await run.aclose()
+
+
+def test_self_hosted_preflight_uses_the_selected_tier_and_embedding_adapter():
+    from personascore.general.backend.llm.features import feature_issues
+
+    settings = Settings(
+        deployment_preset="local",
+        model_analysis="openai:example",
+        openai_api_key="offline",
+        model_embedding="anthropic:unsupported",
+    )
+    issues = feature_issues(settings)
+    assert issues["scoring"] is None
+    assert issues["research"] and "MODEL_ANALYSIS" in issues["research"]
+    assert issues["calibration"] and "MODEL_EMBEDDING" in issues["calibration"]
+
+
+async def test_compatible_gpt_model_uses_only_chat_settings(monkeypatch):
+    monkeypatch.setattr(runtime, "get_settings", lambda: Settings(compatible_base_url="http://localhost"))
+    run = LlmRun()
+    try:
+        call = CallSettings(max_tokens=800, effort="low", cache_document=True)
+        assert call.for_model(run.model("compatible:gpt-example")) == {"max_tokens": 800}
+    finally:
+        await run.aclose()

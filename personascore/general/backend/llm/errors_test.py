@@ -68,3 +68,8 @@ def test_a_model_that_is_not_enabled_says_where_to_enable_it():
     """The not-found message names Model Garden, the fix an operator needs (README, Deploy)."""
     mapped = as_unavailable(ModelNotFoundError(MODEL, "failed"))
     assert mapped is not None and "Model Garden" in str(mapped), f"expected a Model Garden hint, got {mapped}"
+
+
+def test_direct_authentication_error_identifies_the_selected_provider():
+    mapped = as_unavailable(ModelAuthenticationError(MODEL, "failed"), "anthropic:judge")
+    assert mapped and "anthropic" in str(mapped) and "Vertex" not in str(mapped)

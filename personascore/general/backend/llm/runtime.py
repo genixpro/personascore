@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING, Any, TypeVar, cast
@@ -28,6 +29,7 @@ from google.genai.errors import APIError
 from google.genai.types import Content, CreateCachedContentConfig, Part
 from pydantic_ai import Agent, AgentRunResult, ModelSettings, UploadedFile, UsageLimits, UserContent
 from pydantic_ai.capabilities import RetryOnModelErrors
+from pydantic_ai.embeddings.base import EmbeddingModel
 from pydantic_ai.embeddings.google import GoogleEmbeddingModel, GoogleEmbeddingSettings
 from pydantic_ai.exceptions import ModelConnectionError, ModelHTTPError
 from pydantic_ai.models import Model
@@ -81,13 +83,12 @@ class CallSettings:
     def for_model(self, model: Model) -> ModelSettings:
         """The provider settings for `model`; a test model gets only the output limit."""
         from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings  # noqa: PLC0415  # Worker only.
+        from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings  # noqa: PLC0415
         from pydantic_ai.models.wrapper import WrapperModel  # noqa: PLC0415  # Worker only.
 
         if isinstance(model, WrapperModel):
             model = model.wrapped
-        if model.model_name.startswith("gpt-"):
-            from pydantic_ai.models.openai import OpenAIResponsesModelSettings  # noqa: PLC0415
-
+        if isinstance(model, OpenAIResponsesModel) and model.model_name.startswith("gpt-"):
             openai = OpenAIResponsesModelSettings(max_tokens=self.max_tokens, thinking=self.effort)
             if self.cache_document:
                 openai["openai_prompt_cache_options"] = {"mode": "explicit"}
@@ -135,6 +136,7 @@ class LlmRun:
         self.settings = get_settings()
         self.store, self.org_id, self.project_id, self.job_id = store, org_id, project_id, job_id
         self.record_call = store.llm_calls.record if store is not None else record_call
+        self._direct_clients = AsyncExitStack()
         self._openai = None
         self._vertex = vertex
         self._fixed_model = model  # a test double used for every agent, whatever model name it asks for
@@ -143,7 +145,7 @@ class LlmRun:
         self.grading_batched = False
         self._grading_caches: dict[tuple[str, bytes, str], str | None] = {}
         self._embedding_provider = None
-        self._embedding_model: GoogleEmbeddingModel | None = None
+        self._embedding_model: EmbeddingModel | None = None
         self._retry = retry or RetryOnModelErrors(max_attempts=ATTEMPTS)
         # Uncached input and output, summed by the call log; the pipeline copies them into the run's stats.
         self.input_tokens = 0
@@ -156,6 +158,10 @@ class LlmRun:
         """The model called `name`, on this run's one Vertex client."""
         if self._fixed_model is not None:
             return self._fixed_model
+        if ":" in name and name not in self._models:
+            from personascore.general.backend.llm.direct import direct_model  # noqa: PLC0415 -- worker-only SDKs
+
+            self._models[name] = direct_model(name, self.settings, self._direct_clients)
         if name.startswith("gpt-") and name not in self._models:
             from openai import AsyncOpenAI  # noqa: PLC0415  # Worker only.
             from pydantic_ai.models.openai import OpenAIResponsesModel  # noqa: PLC0415
@@ -194,7 +200,7 @@ class LlmRun:
 
     async def grading_document_cache(self, name: str, pdf: bytes, instructions: str) -> str | None:
         """Reuse a run's managed Vertex cache across cards. Batch and smaller captures use implicit caching."""
-        if self.grading_batched or not is_gemini(name):
+        if self.grading_batched or ":" in name or not is_gemini(name):
             return None
         model = self.model(name)
         if not isinstance(model, GoogleModel):
@@ -262,7 +268,7 @@ class LlmRun:
                 capabilities=capabilities,
             )
         except Exception as e:
-            unavailable = as_unavailable(e)
+            unavailable = as_unavailable(e, model or self.settings.model_extract)
             if unavailable is not None:
                 raise unavailable from e
             raise
@@ -270,13 +276,20 @@ class LlmRun:
     async def embed_for_similarity(self, text: str) -> list[float]:
         """Embed one short description, with scoped accounting and bounded transient retries."""
         if self._embedding_model is None:
-            # Vertex's online endpoint for this model takes one text per request.
-            self._embedding_provider = google_cloud_provider(self.settings, "us-central1")
-            self._embedding_model = GoogleEmbeddingModel(
-                "gemini-embedding-001",
-                provider=self._embedding_provider,
-                settings=GoogleEmbeddingSettings(google_task_type="SEMANTIC_SIMILARITY", dimensions=768),
-            )
+            if self.settings.model_embedding:
+                from personascore.general.backend.llm.direct import direct_embedding  # noqa: PLC0415
+
+                self._embedding_model = direct_embedding(self.settings.model_embedding, self.settings, self._direct_clients)
+            elif self.settings.deployment_preset in ("local", "self-hosted"):
+                raise ValueError("Set MODEL_EMBEDDING for rubric calibration.")
+            else:
+                # Vertex's online endpoint for this model takes one text per request.
+                self._embedding_provider = google_cloud_provider(self.settings, "us-central1")
+                self._embedding_model = GoogleEmbeddingModel(
+                    "gemini-embedding-001",
+                    provider=self._embedding_provider,
+                    settings=GoogleEmbeddingSettings(google_task_type="SEMANTIC_SIMILARITY", dimensions=768),
+                )
         model = self._embedding_model
         for attempt in range(3):
             try:
@@ -326,6 +339,7 @@ class LlmRun:
             await self._vertex.close()
         if self._embedding_provider is not None:
             await self._embedding_provider.client.aio.aclose()
+        await self._direct_clients.aclose()
         self.closed = True
 
 

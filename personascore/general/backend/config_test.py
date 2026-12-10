@@ -65,3 +65,23 @@ def test_cloud_discovery_accepts_the_configured_checkout_origin():
 )
 def test_data_backend_selection(fields, backend):
     assert Settings.model_validate(fields).selected_data_backend == backend
+
+
+def test_fresh_laptop_selects_direct_models_from_its_only_key():
+    settings = Settings.model_validate({"deployment_preset": "local", "anthropic_api_key": "offline"})
+    assert settings.model_analysis == "anthropic:claude-haiku-5-5"
+    assert settings.model_extract == settings.model_analysis
+
+
+def test_explicit_grader_does_not_change_the_extraction_model():
+    settings = Settings.model_validate(
+        {"deployment_preset": "self-hosted", "gemini_api_key": "offline", "model_grade": "compatible:local-judge"}
+    )
+    assert settings.standard_model == "compatible:local-judge"
+    assert settings.model_analysis.startswith("gemini:")
+
+
+def test_explicit_gcp_preset_configures_the_hosted_runtime():
+    settings = Settings.model_validate({"deployment_preset": "gcp", "auth_dev_user": "old-local-user"})
+    assert (settings.selected_auth_mode, settings.work_backend, settings.files_backend) == ("firebase", "cloud_tasks", "gcs")
+    assert settings.billing_mode == "prepaid"

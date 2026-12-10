@@ -5,6 +5,7 @@ Each field is set by the upper-case environment variable of the same name (`MONG
 Defaults suit a local checkout; the cloud deployment sets the rest in `infrastructure/`.
 """
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -41,6 +42,99 @@ class Settings(BaseSettings):
         description="Where the app runs: `local` or `cloud`. Developer shortcuts such as `auth_dev_user` work "
         "only when this is `local`.",
     )
+
+    auth_mode: Literal["disabled", "local", "oidc", "firebase"] | None = Field(
+        default=None, description="Human sign-in method."
+    )
+    auth_allow_private_network: bool = Field(
+        default=False, description="Allow a shared disabled-auth identity beyond loopback."
+    )
+    oidc_issuer: str = Field(default="", description="Trusted OIDC issuer URL.")
+    oidc_client_id: str = Field(default="", description="Registered OIDC client identifier.")
+    oidc_client_secret: str = Field(default="", repr=False, description="OIDC confidential client secret.")
+    oidc_session_key: str = Field(default="", repr=False, description="Operator secret for temporary OIDC state cookies.")
+
+    @property
+    def selected_auth_mode(self) -> str:
+        """Existing installations retain their Firebase or local development identity."""
+        if self.auth_mode:
+            return self.auth_mode
+        if self.deployment_preset == "self-hosted":
+            return "local"
+        if self.deployment_preset == "local" or (
+            self.deployment_preset is None and self.env == "local" and self.auth_dev_user
+        ):
+            return "disabled"
+        return "firebase"
+
+    @property
+    def shared_email(self) -> str | None:
+        """Identity used only when interactive sign-in is disabled."""
+        return (self.auth_dev_user or "dev@example.com") if self.selected_auth_mode == "disabled" else None
+
+    @property
+    def human_authority(self) -> str:
+        """Namespace sessions by their verifying identity authority."""
+        return f"oidc:{self.oidc_issuer}:{self.oidc_client_id}" if self.selected_auth_mode == "oidc" else "local"
+
+    model_embedding: str | None = Field(
+        default=None, description="Provider-qualified embedding model for rubric calibration."
+    )
+    compatible_pdf_input: bool = Field(
+        default=False, description="Compatible chat endpoint accepts PDFs and structured grades."
+    )
+    deployment_preset: Literal["local", "self-hosted", "gcp"] | None = Field(
+        default=None, description="Deployment defaults. Omit to retain an existing installation's behavior."
+    )
+    billing_mode: Literal["prepaid", "unmetered"] = Field(default="prepaid", description="Workspace credit policy.")
+    model_grade: str | None = Field(default=None, description="Single judge to pin on new Standard quotes.")
+
+    def model_post_init(self, context: object) -> None:
+        """Choose defaults once. Explicit task settings and historical model names retain their meaning."""
+        super().model_post_init(context)
+        if self.deployment_preset in ("gcp", "self-hosted"):
+            if "env" not in self.model_fields_set:
+                self.env = "cloud"
+            if "work_backend" not in self.model_fields_set:
+                self.work_backend = "cloud_tasks" if self.deployment_preset == "gcp" else "database"
+        # Keep explicit storage settings when an operator selects a deployment preset.
+        if self.deployment_preset == "gcp" and "files_backend" not in self.model_fields_set:
+            self.files_backend = "gcs"
+        if self.deployment_preset not in ("local", "self-hosted"):
+            return
+        self._self_hosted_models()
+
+    def _self_hosted_models(self) -> None:
+        """Select local model and credit defaults from the operator's explicit settings."""
+        if "billing_mode" not in self.model_fields_set:
+            self.billing_mode = "unmetered"
+        # A single configured key can run both extraction and analysis without Vertex credentials.
+        if "model_analysis" not in self.model_fields_set:
+            if self.openai_api_key:
+                self.model_analysis = "openai:gpt-6-luna"
+            elif self.anthropic_api_key:
+                self.model_analysis = "anthropic:claude-haiku-5-5"
+            elif self.gemini_api_key:
+                self.model_analysis = "gemini:gemini-3.8-flash"
+            else:
+                self.model_analysis = "openai:gpt-6-luna"
+        # Embeddings and artwork can have their own credentials even with a single text judge.
+        if "model_embedding" not in self.model_fields_set:
+            if self.openai_api_key:
+                self.model_embedding = "openai:text-embedding-3-small"
+            elif self.gemini_api_key:
+                self.model_embedding = "gemini:gemini-embedding-001"
+        if "model_portrait" not in self.model_fields_set:
+            self.model_portrait = "gemini:gemini-3.1-flash-image"
+        if "model_extract" not in self.model_fields_set:
+            self.model_extract = self.model_analysis
+
+    @property
+    def standard_model(self) -> str:
+        """The model or fixed panel a new Standard score will run."""
+        if self.model_grade:
+            return self.model_grade
+        return self.model_analysis if self.deployment_preset in ("local", "self-hosted") else STANDARD_PANEL
 
     public_api_requests_per_minute: int = Field(
         default=120, ge=1, description="Public API request limit shared by workspace keys."
@@ -154,6 +248,10 @@ class Settings(BaseSettings):
     grading_batch_bucket: str | None = Field(
         default=None, description="Private Vertex Batch bucket for local work; defaults to the project's artifacts bucket."
     )
+    anthropic_api_key: str = Field(default="", repr=False, description="Operator key for the direct Anthropic API.")
+    gemini_api_key: str = Field(default="", repr=False, description="Operator key for the direct Gemini API.")
+    compatible_base_url: str = Field(default="", description="Operator-owned OpenAI-compatible chat endpoint.")
+    compatible_api_key: str = Field(default="", repr=False, description="Key scoped to the compatible endpoint.")
     openai_api_key: str = Field(
         default="", repr=False, description="Worker project key for OpenAI grading, on demand and through the Batch API."
     )
@@ -221,6 +319,10 @@ class Settings(BaseSettings):
         default=None, ge=1, le=65535, description="Loopback renderer port in local development."
     )
     quarantine_bucket: str | None = Field(default=None, description="Private unscanned document bucket.")
+    capture_private_origin: str | None = Field(
+        default=None, pattern=r"^https?://[a-zA-Z0-9.-]+(:[0-9]+)?$", description="Private single-server capture origin."
+    )
+    capture_shared_secret: str = Field(default="", repr=False, description="Bearer secret for the private capture service.")
     capture_origin: str | None = Field(
         default=None,
         pattern=r"^https://[a-z0-9-]+[.]([a-z0-9-]+[.])?run[.]app$",
@@ -298,4 +400,5 @@ def get_settings() -> Settings:
     Route tests swap settings with `app.dependency_overrides[get_settings]` (FastAPI routes take it as a dependency)
     rather than by editing the environment, which the cached instance would not see.
     """
-    return Settings()
+    directory = os.environ.get("PSCORE_SECRETS_DIR")
+    return Settings(_secrets_dir=directory)  # pyright: ignore[reportCallIssue]  # Settings source option
