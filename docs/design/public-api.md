@@ -6,6 +6,7 @@ Scoring integrations list current scorecards, quote the page and selected revisi
 Workspace reach requires an explicit choice. Human accounts control purchases and key administration.
 
 Start with the [developer quickstart](https://app.personascore.app/developers#score) for a runnable website scoring example. The [versioned OpenAPI contract](../api/v1/openapi.json) defines request and response shapes.
+Use the [credential chooser](../README.md#integrate) to select a credential for the workflow.
 
 Every workspace owner can issue keys; there is no enrollment list (owner decision, 2026-12-09, when feature
 flags and pilots were removed). Revoking a key disables it on subsequent requests. Track refused requests,

@@ -1,6 +1,7 @@
 # Engineering practices
 
 [Contributing](../../CONTRIBUTING.md) covers setup and how to submit patches. The [repository instructions](../../AGENTS.md) summarize the development, tenancy and testing rules.
+See the [interface conventions](../design/visual-system.md) when planning web changes.
 
 ## Work directly on main
 
@@ -21,6 +22,8 @@ Record the intended behavior and where users find it in the relevant [product de
 3. **Run the local gates before committing.** Run `./pscore format`, `./pscore test --profile commit` and `./pscore check`. Use `./pscore check --snapshots` for UI changes. Widen the affected test run when a change touches shared setup or a contract that the selection does not cover. CI provides a second check after the local gates pass.
 
 Fix a failing test at the source. If a failure predates the change, preserve the earlier work and keep its fix in a separate commit. Update assertions when behavior intentionally changes and explain the change in the commit message.
+
+Run `./pscore docs check` for a quick check of local Markdown links, assets and heading anchors. The same check is part of `./pscore check` and runs in CI.
 
 ## Release checks
 

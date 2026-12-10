@@ -54,6 +54,7 @@ the default, and editing, running jobs, creating projects, managing the team, ac
 and managing credentials are separately approved. A project-limited connection cannot get
 workspace administration. A trusted client can exchange the connection's OAuth bearer for public
 REST access or start an isolated browser session. Starting that browser needs no second approval.
+See the [credential chooser](../README.md#integrate) and [developer guide](https://app.personascore.app/developers#agents) for setup and API examples.
 The UI identifies the agent session and shows only its workspace and permitted projects. The
 connection remains the source of authorization for every request.
 

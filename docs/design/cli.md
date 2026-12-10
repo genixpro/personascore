@@ -4,6 +4,11 @@ A developer can grade a build from the terminal, generate and research personas 
 or save that work in a folder and return to it later. A one-off command can run in an existing
 repository and emit JSON to another tool. The existing `pscore dev` entry point starts the web app.
 
+Start with [installation](#install-from-the-website), [running with local files](#running-the-cli),
+[authoring and improvement](#authoring-and-improvement), [native documents](#scoring-a-native-document),
+or [signing in to a hosted installation](#personal-hosted-sessions). For work on the repository itself, see the
+[development workflow](../engineering/practices.md).
+
 | Acceptance check | Pass condition |
 | --- | --- |
 | Hosted sign-in | Approve the terminal in the browser, read a project from a second CLI process, then disconnect the terminal from account settings and verify that access ends. |
@@ -20,7 +25,7 @@ repository and emit JSON to another tool. The existing `pscore dev` entry point 
 
 The homepage self-hosting section offers a Bash command for a developer or operator using macOS or
 Linux. The website redirects `/install.sh` to the [installer](../../personascore/general/developer_cli/src/pscore/install.sh)
-on this repository's main branch. Maintain the source revision and both SHA-256 pins here. A fresh
+on this repository's main branch. Maintain the source revision and SHA-256 pins in that script. A fresh
 install must make `~/.local/bin/pscore --help` usable as an ordinary user. A retry must keep the local
 configuration and respect any existing command at that path.
 

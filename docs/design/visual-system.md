@@ -75,7 +75,7 @@ The workspace screens (Billing, API keys, Team, Agent connections) were found fl
 the app had moved onto this system. They used the kit's controls but not its surfaces: fields, text and buttons
 sat straight on the page, forms stretched across the window, and each list of keys or members was improvised from
 `Stack` and `Text`. Nothing in lint could see it, because the fault was what the screens left out. This guide is
-how a new screen avoids that, and the [audit](#enforcement) is how it is checked.
+how a new screen avoids that. Use the [screen audit](#check-a-screen) to check it.
 
 **Start from the founder's task.** Name the one thing the screen is for. That is its primary action, in the
 header or at the foot of its form. Then assemble the screen from the frame above, in order:
@@ -132,7 +132,9 @@ component in `general/frontend/ui/`, a test beside it, gallery examples in both 
 tables above. FormCard, ItemList, Stat, Filters and FormActions were added this way on 2026-12-09. A screen built
 from a one-off composition is the next screen to drift.
 
-**Before pushing,** run `./pscore ui audit` and `./pscore check --snapshots`. Look at each screen it reports as
+### Check a screen
+
+Before pushing, run `./pscore ui audit` and `./pscore check --snapshots`. Look at each screen it reports as
 changed since the last version (before, after and diff images in `.local/ui-diffs/`) in both themes and at phone
 width, and give the screen's fixtures in `browser_driver.py` at least one populated row,
 so the audit sees the rows and not only the empty state.

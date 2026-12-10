@@ -18,7 +18,7 @@ from typing import Annotated
 
 import typer
 
-from pscore import checks, deps, dev, env, gates, practices, product, public_api, workflow
+from pscore import checks, deps, dev, docs_links, env, gates, practices, product, public_api, workflow
 from pscore.core import affected, coverage, testscan, testtags
 from pscore.ui import browser
 
@@ -26,9 +26,11 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Persona Scor
 generate_app = typer.Typer(no_args_is_help=True, help="Regenerate files that are derived from the code.")
 db_app = typer.Typer(no_args_is_help=True, help="Manage the configured data store.")
 config_app = typer.Typer(no_args_is_help=True, help="Inspect and initialize the installation configuration.")
+docs_app = typer.Typer(no_args_is_help=True, help="Check repository documentation.")
 app.add_typer(generate_app, name="generate")
 app.add_typer(db_app, name="db")
 app.add_typer(config_app, name="config")
+app.add_typer(docs_app, name="docs")
 judges_app = typer.Typer(no_args_is_help=True, help="Measure Judge configurations.")
 app.add_typer(judges_app, name="judges")
 
@@ -153,6 +155,18 @@ def report(findings: list[checks.Finding]) -> int:
     return 1 if findings else 0
 
 
+def documentation_links() -> int:
+    """Report broken local links in tracked and new Markdown files."""
+    root = env.REPO_ROOT
+    return report(docs_links.check(root, docs_links.sources(root)))
+
+
+@docs_app.command("check")
+def check_documentation() -> None:
+    """Check local Markdown links without contacting external sites."""
+    finish(run_steps([("documentation links", documentation_links)]), "Documentation check")
+
+
 def rule_steps() -> list[Step]:
     """The repository's own rules (see pscore.checks)."""
     repo, package = env.REPO_ROOT, env.PACKAGE
@@ -160,6 +174,7 @@ def rule_steps() -> list[Step]:
     return [
         ("layer boundaries", lambda: report(checks.check_boundaries(repo, package, layers))),
         ("screen design coverage", lambda: env.run([str(repo / "pscore"), "design", "check"])),
+        ("documentation links", documentation_links),
         ("test layout", lambda: report(checks.check_test_layout(repo, package))),
         ("web test tags", lambda: report(checks.check_web_test_tags(repo, package, repo / "test-tags.toml"))),
     ]

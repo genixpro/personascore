@@ -28,6 +28,8 @@ Persona Score researches the people who buy from you, turns them into buyer pers
 
 Use the hosted app at **[personascore.app](https://personascore.app)**, connect your AI agent over MCP, or run everything locally from this repository.
 
+Find a guide by task in the [documentation index](docs/README.md).
+
 ## Why Persona Score
 
 Writing a page now takes minutes. Knowing how customers will react still takes weeks, or a leap of faith.

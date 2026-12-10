@@ -3,6 +3,10 @@
 Use this guide to choose an installation and configure the API and worker. See the
 [configuration guide](configuration.md) for TOML setup, source precedence, and offline validation.
 
+Jump to [deployment choices](#compare-installations), [models](#choose-model-access), [sign-in](#choose-sign-in),
+[Compose](#run-a-team-installation-on-one-server), [records and backups](#choose-record-storage),
+[hosted operations](#operate-a-hosted-instance), or [release checks](#check-a-release).
+
 ## Compare installations
 
 | Installation | Models and payment | Sign-in and records | Artifacts, work and capture |
@@ -58,7 +62,7 @@ A terminal authorized through local or OIDC sign-in shares the lifetime of the a
 2. Run `docker compose up --build -d`. The app binds to `127.0.0.1:8080`. For a team, put your HTTPS reverse proxy in front of that port and set `MCP_ORIGIN` to the public origin. Set `BIND_ADDRESS` only to intentionally change the published interface.
 3. For local password accounts, run `docker compose exec api python -m personascore.general.backend.tenancy.account_cli create person@example.org`. Use `reset` in the same command for recovery.
 4. Open the web app, sign in, create a project and select a scorecard. A separate worker consumes persisted deliveries and runs maintenance sweeps. A stopped worker leaves unfinished deliveries eligible for recovery after five minutes. Job deadlines still apply. Inspect `docker compose logs worker` for delivery errors.
-5. Back up the PostgreSQL database and the artifacts volume together. The capture container has its own network and receives only its worker authentication secret. URL capture works through the guarded browser. Native document intake requires the distinct scanner and renderer described below.
+5. Back up the PostgreSQL database and the artifacts volume together. The capture container has its own network and receives only its worker authentication secret. URL capture works through the guarded browser. Native document intake requires its own [scanner and renderer deployment](../../ops/document-intake/README.md).
 
 ## Choose record storage
 
