@@ -32,7 +32,7 @@ verify() {
 
 install_cli() {
   [[ -n "${HOME:-}" ]] || fail "Set HOME to your user directory, then run the installer again."
-  local revision=3899200a32f23fd8d0e7a9e97a2a662d9efeb9c0
+  local revision=c46fd84a53c4a0f4ccd6acfafce80db515ffa8c6
   local root="$HOME/.local/share/personascore" bin="$HOME/.local/bin"
   local command="$bin/pscore" launcher="$root/launch" source="$root/source"
   local previous="" backup="" dependency
@@ -69,7 +69,7 @@ install_cli() {
   if [[ "$previous" != "$revision" ]]; then
     curl -fsSL "https://codeload.github.com/genixpro/personascore/tar.gz/$revision" -o "$stage/source.tar.gz" ||
       fail "Could not download Persona Score. Check your internet connection and try again."
-    verify "$stage/source.tar.gz" f26cd84f21461e3d3c64a24930505e875542096258d8f1aecf6465d5a4a3bf7f
+    verify "$stage/source.tar.gz" e46ec40c3f3cf129d78eeddcd1282fbb4a158e05fc48fd15758b0b166f68b0da
     mkdir "$stage/source"
     tar -xzf "$stage/source.tar.gz" --strip-components=1 -C "$stage/source" ||
       fail "Could not unpack Persona Score. Check available disk space and try again."
