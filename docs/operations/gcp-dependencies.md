@@ -2,6 +2,8 @@
 
 Audited December 10, 2026 against app revision `b0299b5`. “Free” here means a hosted workspace using the starter allowance. “Self-hosted” includes the foreground CLI, a local web instance, and a multi-user deployment operated by the customer.
 
+This audit describes the revision above. The [self-hosting guide](self-hosting.md) covers the deployment options implemented since the audit.
+
 | Customer task | Google dependency | Who supplies the project and pays for provider use? |
 | --- | --- | --- |
 | Use the hosted starter allowance | Firebase for human sign-in. The hosted API, worker, queue, artifact store and default models use Google Cloud. | Persona Score. The customer needs neither GCP credentials nor a billing account. |
@@ -32,3 +34,14 @@ Read-only inspection of the hosted Cloud Run API and worker configurations confi
 ## Verification and limits
 
 The audit traced the customer entry points to provider constructors, storage and queue selection, and the billing ledger. The hosted release and website findings come from the operations and website repositories at revisions `bd5f850` and `9eb648b`. A local scorecard template was generated with the repository CLI, empty project settings and an unavailable Google credentials file. The [worked example](../../examples/landing-page/README.md) identifies its saved grade as an offline fixture. Neither operation demonstrates live model scoring without GCP. Deployed configuration was sampled on the audit date. Actual usage, per-customer cost, data retention and IAM permissions were outside this check.
+
+## Verification after adding self-hosted deployment options
+
+| Customer workflow | Verification | Remaining dependency |
+| --- | --- | --- |
+| Score a PDF from the local CLI | A loopback OpenAI-compatible test endpoint received the document and returned a structured grade with Google credentials unavailable and external HTTP blocked. | The configured judge must support PDF inputs and structured answers. Commercial model accounts were not exercised. |
+| Run the team web app | The Compose API, PostgreSQL, worker and capture service started locally. An operator-created account could sign in, read its identity, sign out and then received a 401 on the same identity endpoint. | The team operator supplies storage, model access and a canonical origin. |
+| Recover queued work | The API queued work while the Compose worker was stopped. Its replacement consumed the persisted delivery. Repository tests exercise expiry and stale acknowledgements after a claimed delivery. | API and worker must share the records database and artifact volume. |
+| Capture a public website | The private capture service rejected a well-formed request without its worker credential. | URL capture uses the guarded public network proxy. Document scanning and rendering have separate deployment requirements. |
+| Use an existing identity provider | Offline protocol tests exercised PKCE, nonce, callback state, issuer checks and distinct subjects with matching email addresses. | The operator registers the callback with their own OIDC issuer. |
+| Use the hosted free allowance | The existing GCP deployment configuration and prepaid behavior remain available. | Hosted users rely on Persona Score's hosted services. They do not supply GCP credentials. |

@@ -99,7 +99,7 @@ cd personascore
 
 `./pscore install` creates `.env` and installs the Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both work. Read the [worked example](examples/landing-page/README.md) for a complete walkthrough with a saved report, and the [CLI guide](docs/design/cli.md) for personas, research, workspaces and the optimizer.
 
-**Model access.** Research, persona generation and scoring use your own Vertex AI project, model access and application default credentials. Set `GCP_PROJECT` in `.env`. Standard scorecard jobs also need `OPENAI_API_KEY` on the worker, and send the captured PDF and rubric to the three judge providers: on demand for a run of a few cards, and through the providers' Batch APIs for a run of `GRADING_BATCH_MIN_CARDS` (default 6) or more. The example guide describes the data sent.
+**Model access.** New local installations can grade using a direct OpenAI, Anthropic or Gemini API key. Set the operator key in `.env` and run `./pscore doctor` to check the selected models. For a local model server, set a compatible endpoint and choose a model that accepts PDF inputs and structured answers. The [self-hosting guide](docs/operations/self-hosting.md) covers credentials, optional capabilities, local accounts, OIDC and the single-server deployment. The hosted Standard panel uses Vertex AI and OpenAI.
 
 ### Local web app
 

@@ -24,6 +24,7 @@ LOCAL_DIR = REPO_ROOT / ".local"
 # What a fresh checkout's `.env` starts with. Ports sit away from the usual 8000/5173 so the app can run beside
 # other projects on the same machine; change them in `.env` if they clash.
 DEFAULT_ENV = {
+    "DEPLOYMENT_PRESET": "local",
     "DATA_BACKEND": "filesystem",
     "MONGODB_URI": "mongodb://localhost:27017",
     "MONGODB_DB": "personascore_dev",
@@ -92,6 +93,8 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
     path = path or ENV_FILE
     current = read_env(path)
     missing = {k: v for k, v in worktree_defaults(path.parent).items() if k not in current}
+    if path.exists():
+        missing.pop("DEPLOYMENT_PRESET", None)
     if path.exists() and "DATA_BACKEND" in missing:
         missing["DATA_BACKEND"] = "mongodb"
     if missing:

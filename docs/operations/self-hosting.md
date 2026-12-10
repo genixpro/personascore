@@ -6,7 +6,47 @@ See the [Google Cloud dependency audit](gcp-dependencies.md) for the services ea
 
 For local scoring, install from a clone or extracted source archive with uv and Node. Run `./pscore install` and see the [worked example](../../examples/landing-page/README.md). The foreground CLI stores optional workspace data in the directory you choose. Exclude its `.personascore/` folder from version control when it contains private briefs or captures.
 
-For the local web interface, run `./pscore dev` after installing from the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. Model-backed work requires an operator-owned Vertex AI project and credentials. For Standard scorecard jobs, configure OPENAI_API_KEY on the worker. It is used for on-demand OpenAI grading and, for runs of GRADING_BATCH_MIN_CARDS (default 6) or more scorecards, for OpenAI Batch. The worker sends the captured PDF and grading rubric to the configured providers.
+For the local web interface, run `./pscore dev` after installing from the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. When using the hosted model panel, configure an operator-owned Vertex AI project and credentials. For its Standard scorecard jobs, configure OPENAI_API_KEY on the worker. It is used for on-demand OpenAI grading and, for runs of GRADING_BATCH_MIN_CARDS (default 6) or more scorecards, for OpenAI Batch. The worker sends the captured PDF and grading rubric to the configured providers.
+
+## Choose model access
+
+New local installations set `DEPLOYMENT_PRESET=local`. Supply one of `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` in the installation environment and restart the app.
+If several keys are present, the default analysis model uses OpenAI, then Anthropic, then Gemini.
+Run `./pscore doctor` to inspect model selection and configuration requirements without making model calls.
+Existing installations opt in by setting the preset explicitly.
+
+Use `MODEL_ANALYSIS`, `MODEL_EXTRACT`, `MODEL_GRADE`, `MODEL_EMBEDDING` and `MODEL_PORTRAIT`
+to choose models by task. Direct model names use `openai:MODEL`, `anthropic:MODEL`,
+`gemini:MODEL` or `compatible:MODEL`. For compatible models set `COMPATIBLE_BASE_URL`
+and optionally `COMPATIBLE_API_KEY`. For visual grading the endpoint must accept PDF file inputs
+and structured answers. Confirm those capabilities before setting `COMPATIBLE_PDF_INPUT=true`.
+Cited research needs both web search and fetch. Select a supporting Gemini or Claude analysis model for that workflow. Embeddings support
+OpenAI, compatible endpoints and Gemini. Mount secrets as individual files named for their
+settings and export `PSCORE_SECRETS_DIR` to select their directory. Remove the corresponding environment and .env entries so they do not override the mounted value.
+
+The local and self-hosted presets use one on-demand judge with repeated samples. Workspace owners can save variations of that judge. Set `JUDGE_MODELS` to a JSON array of provider-qualified model names to offer additional choices. Model inputs
+go to the configured providers. These presets default to `BILLING_MODE=unmetered`; the
+operator pays the provider. Legacy installations and the GCP preset keep their prepaid defaults.
+
+## Choose sign-in
+
+| Setting | Operator and browser experience |
+| --- | --- |
+| `AUTH_MODE=disabled` | Open the app on loopback using one persistent identity. `AUTH_DEV_USER` selects its address and keeps existing local workspace membership. To share that identity on a trusted private network, explicitly set `AUTH_ALLOW_PRIVATE_NETWORK=true` and configure the bind address and canonical origin. Everyone with access acts as the same user. |
+| `AUTH_MODE=local` | Create each account with `./pscore account create person@example.org`. Verify the address with the account holder before provisioning. Use `./pscore account reset person@example.org` to replace the password and revoke all sessions. Both commands prompt for the password. |
+| `AUTH_MODE=oidc` | Set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a confidential client, and a random `OIDC_SESSION_KEY` of at least 32 characters. Set `MCP_ORIGIN` to the canonical browser origin. Register exactly `<MCP_ORIGIN>/api/auth/oidc/callback` and enable authorization code with S256 PKCE and the openid and email scopes. |
+| `AUTH_MODE=firebase` | Use the existing Firebase project, web configuration and identity checks. |
+
+A terminal authorized through local or OIDC sign-in shares the lifetime of the approving browser session. Sign-out or password reset revokes its access. Changing sign-in authorities creates distinct identities. Assign workspace memberships to the intended accounts when switching. An email match alone cannot transfer ownership. Use HTTPS for remote team access.
+
+## Run a team installation on one server
+
+1. Create a private `.env` beside `compose.yaml`. Set `POSTGRES_PASSWORD` and `CAPTURE_SHARED_SECRET` to different random hex strings (generate each with `openssl rand -hex 32`). Add the model key and any role-specific model settings. Set `AUTH_MODE=local` or configure OIDC. Compose selects the self-hosted preset and PostgreSQL.
+2. Run `docker compose up --build -d`. The app binds to `127.0.0.1:8080`. For a team, put your HTTPS reverse proxy in front of that port and set `MCP_ORIGIN` to the public origin. Set `BIND_ADDRESS` only to intentionally change the published interface.
+3. For local password accounts, run `docker compose exec api python -m personascore.general.backend.tenancy.account_cli create person@example.org`. Use `reset` in the same command for recovery.
+4. Open the web app, sign in, create a project and select a scorecard. A separate worker consumes persisted deliveries and runs maintenance sweeps. A stopped worker leaves unfinished deliveries eligible for recovery after five minutes. Job deadlines still apply. Inspect `docker compose logs worker` for delivery errors.
+5. Back up the PostgreSQL database and the artifacts volume together. The capture container has its own network and receives only its worker authentication secret. URL capture works through the guarded browser. Native document intake requires the distinct scanner and renderer described below.
 
 ## Choose record storage
 

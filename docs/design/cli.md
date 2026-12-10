@@ -12,7 +12,7 @@ repository and emit JSON to another tool. The existing `pscore dev` entry point 
 | Portable inputs | Read JSON and YAML definitions from arbitrary paths and write one structured result to stdout or to an explicit path. |
 | Persistent memory | Initialize an explicit folder, create a project, save personas and cards, and retrieve a run and its evidence in a later invocation. |
 | Foreground work | Show progress on stderr and return a failing exit status if every scorecard fails. |
-| Provider and evidence boundaries | Use the caller's Vertex credentials, preserve public URL restrictions, and render static HTML with bundled assets only. |
+| Provider and evidence boundaries | Use the installation's configured model provider, preserve public URL restrictions, and render static HTML with bundled assets only. |
 
 ## Install from the website
 
@@ -46,9 +46,9 @@ and the [self-hosting guide](../operations/self-hosting.md).
 ## Running the CLI
 
 Use the checkout's `pscore` executable. It resolves dependencies from the checkout and reads paths
-relative to the calling directory. Model-backed commands use Vertex application default credentials
-and the checkout's model settings. When grading, the PDF and rubric are sent to Vertex. When
-generating or researching personas, the relevant brief and persona description are sent to Vertex.
+relative to the calling directory. Model-backed commands use the provider selected for each task. Grading sends the
+PDF and rubric to the judge. Persona generation and research send the brief and persona description
+to the analysis model. The GCP deployment can use Vertex application default credentials.
 
 ```sh
 ./pscore scorecard template --out card.yaml
@@ -226,3 +226,12 @@ Score, research and optimization commands show the quoted maximum before startin
 Use `--max-scores N` for unattended work. The command reports the run or job immediately.
 Use its ID to check progress from another shell. A file upload prints a submission ID.
 Repeat the upload with the same file and `--request-id` to reuse its document reservation.
+
+### Self-hosted model selection
+
+An operator can use the same provider-qualified model identifier in the CLI and web worker.
+A model setting takes `openai:MODEL`, `anthropic:MODEL`, `gemini:MODEL`, or
+`compatible:MODEL` for a configured OpenAI-compatible endpoint. A missing key or endpoint
+must identify the missing setting before a request leaves the process. Bare model names
+retain their existing routing for saved work and hosted installations. Provider keys belong
+to the operator and never appear in the browser configuration.
