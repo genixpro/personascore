@@ -4,7 +4,7 @@
 /**
  * Scoring's landing page through its route (`/p/:project/scorecards`): the project's scorecards as a grid or a list,
  * with a direct way to open each card; a new scorecard from the header and when there are none;
- * the runs still in progress beneath; and a page and loop sent here riding along to the chosen card. Also the
+ * and a page and loop sent here riding along to the chosen card. Runs are not listed here. Also the
  * old `/scores` address, which redirects here. The API is a fake (api_testing.ts).
  */
 import { screen, waitFor, within } from "@testing-library/react";
@@ -203,42 +203,16 @@ describe("ScorecardsScreen", () => {
     expect(await screen.findByRole("link", { name: "Pricing page" })).toBeTruthy();
   });
 
-  it("lists recent runs beneath the cards, each opening its run", async () => {
-    fakeServer({
-      [RUNS]: () =>
-        json([
-          scoreRun({ id: "run_3", url: "https://acme.example/pricing", job: job({ state: "running" }), cards: [] }),
-          scoreRun({ id: "run_1" }),
-        ]),
-    });
-    const { user, address } = await renderScreens(scorecardsScreens, path);
-    const table = await screen.findByRole("grid", { name: "Scoring runs" });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows, "the active and recently finished runs are listed").toHaveLength(2);
-    expect(within(rows[0]).getByText("https://acme.example/pricing")).toBeTruthy();
-    await user.click(within(rows[0]).getByText(/7 Mar 2026/));
-    expect(address()).toBe("/p/proj_1/scores/run_3");
-  });
-
-  it("shows no runs section when there are no runs", async () => {
-    fakeServer({ [RUNS]: () => json([]) });
+  it("lists the scorecards alone, without the project's scoring runs", async () => {
+    const api = fakeServer({ [RUNS]: () => json([scoreRun({ id: "run_3", job: job({ state: "running" }) })]) });
     await renderScreens(scorecardsScreens, path);
     await screen.findByRole("list", { name: "Scorecards" });
-    await waitFor(() => expect(screen.queryByRole("grid", { name: "Scoring runs" })).toBeNull());
     expect(screen.queryByRole("heading", { name: "Scoring runs" })).toBeNull();
+    expect(screen.queryByRole("grid", { name: "Scoring runs" })).toBeNull();
+    expect(api.sent("GET", "/api/projects/proj_1/score-runs"), "the runs are not asked for").toHaveLength(0);
   });
 
-  it("says why the runs in progress could not be loaded, and loads them on retry", async () => {
-    let attempts = 0;
-    fakeServer({ [RUNS]: () => (++attempts === 1 ? failure(500, "The database is unavailable.") : json([])) });
-    const { user } = await renderScreens(scorecardsScreens, path);
-    expect((await screen.findByRole("alert")).textContent).toContain("The database is unavailable.");
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(attempts).toBe(2);
-  });
-
-  it("follows the project's event stream, so a run's progress reaches the page", async () => {
+  it("follows the project's event stream, so a new score or avatar reaches the page", async () => {
     const api = fakeServer();
     await renderScreens(scorecardsScreens, path);
     await waitFor(() => expect(api.sent("GET", "/api/projects/proj_1/events").length).toBeGreaterThan(0));

@@ -1,7 +1,10 @@
 /**
  * Scoring's landing page (`/p/:project/scorecards`): every scorecard a page can be judged by, as a grid of cards or
- * a list of rows, each with its avatar and latest score, and the project's runs still in progress beneath them. Opening a card is where it is used: its
- * questions, scoring a page with it and its history (ScorecardScreen). **New scorecard** opens the wizard.
+ * a list of rows, each with its avatar and latest score. Opening a card is where it is used: its questions, scoring
+ * a page with it and its history (ScorecardScreen). **New scorecard** opens the wizard.
+ *
+ * The page lists the cards alone. The project's scoring runs were listed beneath them until the user removed the
+ * list as not relevant here (2026-12-10); a card's runs are on its Score and History tabs.
  *
  * A card's avatar is the icon it is recognised by (ScorecardAvatar.tsx). A card with none asks for one when it is
  * first listed here, and the list is read more often while any is being drawn, so it appears without a reload.
@@ -26,7 +29,6 @@ import { isActive } from "@/general/frontend/ui/display/JobProgress";
 import { Grid, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
-import { Section } from "@/general/frontend/ui/layout/Section";
 import { Empty, ErrorState, RefreshNotice, Loading } from "@/general/frontend/ui/layout/States";
 import { Fig, Heading, Text } from "@/general/frontend/ui/layout/Text";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
@@ -34,7 +36,6 @@ import { ScorecardSources } from "./ScorecardSources";
 import { scoreWithRange, wholeScore } from "./format";
 import { scorecardHref, scorecardTabHref, scorecardWizardHref, scoreRunHref, scoringHref } from "./links";
 import { ScorePageForm } from "./ScorecardScoreTab";
-import { RunsTable } from "./RunsTable";
 import { ScorecardAvatar, useAvatarRequests } from "./ScorecardAvatar";
 import "./ScorecardsScreen.css";
 
@@ -46,7 +47,7 @@ function cardFacts(questions: number, version: number): string {
   return `${questions} ${questions === 1 ? "question" : "questions"} · version ${version}`;
 }
 
-/** The scorecards, the Grid · List switch, the way to make a new card, and the runs under way. */
+/** The scorecards, the Grid · List switch and the way to make a new card. */
 export function ScorecardsScreen() {
   const { project = "" } = useAddressParams();
   const projectSegment = useAddressSegment("project", project);
@@ -190,7 +191,6 @@ export function ScorecardsScreen() {
           ))}
         </Grid>
       )}
-      <RunsInProgress project={project} />
     </Page>
   );
 }
@@ -250,34 +250,5 @@ function LastScore({ project, card }: { project: string; card: CardListing }) {
         · {formatDate(last.scored_at)}
       </Text>
     </Text>
-  );
-}
-
-/** The project's unfinished runs, whichever card they use, so work a founder left can be resumed from here. */
-function RunsInProgress({ project }: { project: string }) {
-  const live = useProjectEvents(project);
-  const runs = useQuery({
-    queryKey: keys.scoreRuns(project),
-    queryFn: () => api.scoreRuns(project),
-    // Without the stream, ask every few seconds while a run is under way, and now and then otherwise.
-    refetchInterval: (query) => {
-      if (live) return false;
-      return query.state.data?.some((run) => isActive(run.job.state)) ? 3000 : 30_000;
-    },
-  });
-  const latest = runs.data?.slice(0, 10) ?? [];
-  if (runs.isError && (!runs.data || !transientReadFailure(runs.error)))
-    return (
-      <Section title="Scoring runs">
-        <ErrorState title="Scores could not be loaded" error={runs.error} onRetry={() => void runs.refetch()} />
-      </Section>
-    );
-  if (runs.isPending) return <Loading compact label="Loading recent scoring runs" />;
-  if (latest.length === 0) return <RefreshNotice query={runs} />;
-  return (
-    <Section title="Scoring runs">
-      <RefreshNotice query={runs} />
-      <RunsTable projectId={project} runs={latest} />
-    </Section>
   );
 }
