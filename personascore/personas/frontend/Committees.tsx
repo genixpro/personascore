@@ -1,7 +1,7 @@
 /** Manage which personas and research can inform scorecards through saved committees. */
 import { useAddressParams } from "@/general/frontend/navigation/addresses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type SyntheticEvent } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { transientReadFailure, api, errorMessage, keys } from "@/general/frontend/backend_api/client";
 import type { CommitteeOut } from "@/general/frontend/backend_api/types";
@@ -45,7 +45,6 @@ export function CommitteeScreen() {
     return (
       <Page>
         {/* A committee that is gone will not come back on a retry: the way out is the list. */}
-        {/* A committee that is gone will not come back on a retry: the way out is the list. */}
         <ErrorState
           title="This committee could not be loaded"
           error={failed}
@@ -62,13 +61,29 @@ export function CommitteeScreen() {
       </Page>
     );
   }
-  // Keyed by the committee, so moving from one to another starts the form afresh.
+  const sharedStatus =
+    shared.isError && (!shared.data || !transientReadFailure(shared.error)) ? (
+      <ErrorState
+        compact
+        title="Shared personas could not be loaded"
+        error={shared.error}
+        onRetry={() => void shared.refetch()}
+      />
+    ) : (
+      <RefreshNotice query={shared} />
+    );
+  // Each project has its own new committee form, and each saved committee has its own editor.
   return (
     <>
-      <CommitteeEditor key={committeeId} projectId={projectId} options={options} committee={existing.data ?? null} />
+      <CommitteeEditor
+        key={`${projectId}/${committeeId}`}
+        projectId={projectId}
+        options={options}
+        committee={existing.data ?? null}
+        sharedStatus={sharedStatus}
+      />
       <RefreshNotice query={personas} />
       <RefreshNotice query={existing} />
-      <RefreshNotice query={shared} />
     </>
   );
 }
@@ -78,10 +93,12 @@ function CommitteeEditor({
   projectId,
   options,
   committee,
+  sharedStatus,
 }: {
   projectId: string;
   options: ReturnType<typeof usePersonaOptions>["options"];
   committee: CommitteeOut | null;
+  sharedStatus: ReactNode;
 }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -185,19 +202,22 @@ function CommitteeEditor({
             </Stack>
           </Panel>
           <Panel>
-            {rows.length === 0 ? (
-              <Empty title="No personas yet" action={<Link href={personasHref(projectId)}>Add a persona</Link>}>
-                Choose project or shared personas for this committee.
-              </Empty>
-            ) : (
-              <ChoiceList
-                label="Members"
-                rows={rows}
-                value={members.map((m) => m.id)}
-                onChange={choose}
-                errorMessage={members.length === 0 ? "Choose at least one persona." : undefined}
-              />
-            )}
+            <Stack>
+              {sharedStatus}
+              {rows.length === 0 ? (
+                <Empty title="No personas available" action={<Link href={personasHref(projectId)}>Add a persona</Link>}>
+                  Choose project or shared personas for this committee.
+                </Empty>
+              ) : (
+                <ChoiceList
+                  label="Members"
+                  rows={rows}
+                  value={members.map((m) => m.id)}
+                  onChange={choose}
+                  errorMessage={members.length === 0 ? "Choose at least one persona." : undefined}
+                />
+              )}
+            </Stack>
           </Panel>
           {members.length > 0 && (
             <Panel>

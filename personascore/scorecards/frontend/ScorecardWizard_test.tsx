@@ -225,6 +225,35 @@ describe("ScorecardWizard", () => {
     expect(screen.queryByRole("button", { name: "Write them myself" })).toBeNull();
   });
 
+  it("discards a proposal that arrives after the inputs were changed", async () => {
+    sessionStorage.setItem(
+      draftKey("proj_1"),
+      JSON.stringify({ origin: "described", kind: "none", name: "Pricing", description: "Plain?" }),
+    );
+    let finishOldProposal: (response: Response) => void = () => {};
+    const held = new Promise<Response>((resolve) => {
+      finishOldProposal = resolve;
+    });
+    const api = fakeApi({
+      [`POST ${CARDS}/drafts`]: ({ body }) =>
+        (body as { description: string }).description === "Plain?" ? held : json(job({ id: "job_new" }), 201),
+      [`GET ${CARDS}/drafts/job_old`]: () => json({ job: job(), criteria: TEMPLATE.criteria }),
+      [`GET ${CARDS}/drafts/job_new`]: () =>
+        json({ job: job(), criteria: [{ ...TEMPLATE.criteria[0], question: "Does it explain the new terms?" }] }),
+    });
+    const { user, queryClient } = await open("/p/proj_1/scorecards/new/questions");
+    await waitFor(() => expect(api.sent("POST", `${CARDS}/drafts`)).toHaveLength(1));
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    await user.clear(screen.getByRole("textbox", { name: /What should this scorecard judge/ }));
+    await fill(user, /What should this scorecard judge/, "Judge the new terms.");
+    finishOldProposal(json(job({ id: "job_old" }), 201));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    await user.click(next());
+    expect(await screen.findByRole("button", { name: /Does it explain the new terms/ })).toBeTruthy();
+    expect(api.sent("GET", `${CARDS}/drafts/job_old`)).toHaveLength(0);
+  });
+
   it("moves focus into the next step, so a keyboard user carries on where they were", async () => {
     fakeApi({});
     const { user } = await open();
@@ -304,6 +333,27 @@ describe("ScorecardWizard", () => {
     await open("/p/proj_1/scorecards/new/judges?committee=com_1");
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "A saved committee" }).checked).toBe(true);
     expect(await screen.findByRole("button", { name: /^Procurement · CFO/ })).toBeTruthy();
+    expect(disabled(next())).toBe(false);
+  });
+
+  it("keeps template questions after returning with a newly created committee", async () => {
+    sessionStorage.setItem(
+      draftKey("proj_1"),
+      JSON.stringify({
+        origin: "template",
+        kind: "committee",
+        name: "Pricing",
+        template: TEMPLATE.template,
+        criteria: TEMPLATE.criteria,
+      }),
+    );
+    fakeApi({ [`GET ${COMMITTEES}`]: () => json([PROCUREMENT]), [`GET ${CARDS}/templates`]: () => json([TEMPLATE]) });
+    const { user } = await open("/p/proj_1/scorecards/new/judges?committee=com_1");
+    await screen.findByRole("button", { name: /^Procurement · CFO/ });
+    await user.click(next());
+    await user.click(next());
+    expect(await screen.findByRole("radio", { name: "First impression", checked: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Does it speak to me/ })).toBeTruthy();
     expect(disabled(next())).toBe(false);
   });
 });

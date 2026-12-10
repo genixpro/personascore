@@ -8,17 +8,17 @@
 .side-nav-body { min-height: 100%; display: flex; flex-direction: column; gap: var(--ps-space-lg); padding: var(--ps-space-lg) var(--ps-space-sm) var(--ps-space-md); }
 /* The drawer is the page's own surface, so it keeps that ground. */
 .drawer-dialog .side-nav-body { overflow-y: auto; height: 100%; }
-.side-head { display: grid; gap: var(--ps-space-md); }
+.side-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-md); }
 .side-brand-row { display: flex; align-items: center; justify-content: space-between; }
 .side-brand { padding: 0 var(--ps-space-sm); justify-self: start; align-self: flex-start; }
 .side-nav { display: grid; gap: 2px; }
 /* The current page carries a stronger fill and a leading bar so its position is clear even without colour. */
-.side-link { position: relative; display: flex; align-items: center; gap: var(--ps-space-xs); min-height: 32px; padding: 0 var(--ps-space-sm); border-radius: var(--ps-radius-control); color: var(--ps-text-muted); text-decoration: none; font-size: var(--ps-text-sm); font-weight: 500; }
+.side-link { position: relative; display: flex; align-items: center; gap: var(--ps-space-xs); min-height: 32px; padding: 0 var(--ps-space-sm); border-radius: var(--ps-radius-control); color: var(--ps-text-muted); text-decoration: none; font-size: var(--ps-text-sm); font-weight: 500; overflow-wrap: anywhere; }
 .side-link[data-hovered] { color: var(--ps-ink); background: var(--ps-inset); }
 .side-link[aria-current="page"] { color: var(--ps-ink); font-weight: 700; background: var(--ps-selected); }
 /* The open project (ProjectNav.tsx): a quiet label, the switcher naming the project, then its pages indented on a
    rail so they read as the project's own. */
-.project-nav { display: grid; gap: var(--ps-space-2xs); }
+.project-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-2xs); }
 /* The rule only separates: with no workspace link after the project (no API keys to manage), it is left out. */
 .project-nav:not(:last-child) { margin-bottom: var(--ps-space-sm); padding-bottom: var(--ps-space-md); border-bottom: 1px solid var(--ps-edge); }
 /* A quiet label over a group of sidebar links: the open project's, or the workspace's (WorkspaceNav.tsx). */

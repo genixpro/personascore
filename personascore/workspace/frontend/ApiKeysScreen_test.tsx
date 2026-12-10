@@ -73,6 +73,33 @@ it("keeps the existing key usable until its owner confirms revocation", async ()
   await waitFor(() => expect(screen.getByText(/Revoked by owner/)).toBeTruthy());
 });
 
+it("shows a failed revocation inside the open confirmation so the owner can retry", async () => {
+  fakeApi({
+    ["GET " + path]: () => json([key]),
+    ["DELETE " + path + "/key_ci"]: () => failure(503, "Revocation unavailable. Try again."),
+    "GET /api/orgs/org_1/projects": () => json([]),
+  });
+  const { user } = await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  await user.click(await screen.findByRole("button", { name: "Revoke key" }));
+  const dialog = within(screen.getByRole("alertdialog"));
+  await user.click(dialog.getByRole("button", { name: "Revoke key" }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("Revocation unavailable. Try again.");
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Revoke key" }));
+  expect(within(screen.getByRole("alertdialog")).queryByRole("alert")).toBeNull();
+});
+
+it("opens the server-rendered developer guide in a separate tab", async () => {
+  fakeApi({
+    ["GET " + path]: () => json([]),
+    "GET /api/orgs/org_1/projects": () => json([]),
+  });
+  await renderScreens(workspaceScreens, "/o/org_1/settings/api-keys");
+  const guide = await screen.findByRole("link", { name: "Developer guide (opens in a new tab)" });
+  expect(guide.getAttribute("href")).toBe("/developers");
+  expect(guide.getAttribute("target")).toBe("_blank");
+});
+
 it("explains when the signed-in account cannot manage keys", async () => {
   fakeApi({
     ["GET " + path]: () => failure(403, "A workspace owner must manage API keys."),

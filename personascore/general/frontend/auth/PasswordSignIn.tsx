@@ -112,11 +112,14 @@ export function PasswordSignIn({
         void submit();
       }}
     >
+      {/* Focus returns to the email field when the button for the previous mode disappears. */}
       <TextField
+        key={mode}
         label="Email"
         name="email"
         type="email"
         autoComplete="username"
+        autoFocus
         value={email}
         onChange={setEmail}
         isRequired

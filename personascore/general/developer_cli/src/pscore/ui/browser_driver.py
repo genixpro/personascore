@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Browser, Page, Route, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, Route, sync_playwright
 
 # This file runs as a script in the app's environment (browser.py), where the CLI package is not installed. Its own
 # source tree goes on the path so it shares the visual system's rules with the CLI and their unit tests.
@@ -923,6 +923,171 @@ def capture(
     ]
 
 
+def check_long_optimization(page: Page) -> bool:
+    """Long candidate copy and grading text should stay inside expanded result panels."""
+    path = "/api/projects/proj_demo/optimizations/opt_demo"
+    result = API[path]
+    best, *others = result["candidates"]
+    gradings = [
+        {
+            **grading,
+            "questions": [
+                {**question, "question": "criterion" * 20, "noticed": "evidence" * 40} for question in grading["questions"]
+            ],
+        }
+        for grading in best["gradings"]
+    ]
+    long_best = {
+        **best,
+        "content": {**best["content"], "headline": "headline" * 7},
+        "idea": "approach" * 14,
+        "gradings": gradings,
+    }
+    page.route(_at(path), lambda route: route.fulfill(json={**result, "candidates": [long_best, *others]}))
+    page.reload()
+    page.get_by_role("button", name="Candidate 1 in full", exact=False).click()
+    return page.locator("main .l-panel").evaluate_all(
+        "panels => panels.every(panel => panel.scrollWidth <= panel.clientWidth)"
+    )
+
+
+def check_long_scorecard(page: Page, scene: Scene) -> bool:
+    """Long descriptions, questions, and anchors must wrap inside the rubric and its header."""
+    path = "/api/projects/proj_demo/scorecards/card_demo"
+    card = API[path]
+    question = {
+        **card["criteria"][0],
+        "question": "criterion" * 20,
+        "anchors": [{"score": 0, "text": "evidence" * 30}],
+    }
+    detail = {**card, "description": "description" * 20, "criteria": [question]}
+    page.route(_at(path), lambda route: route.fulfill(json=detail))
+    page.reload()
+    page.get_by_text(scene.ready, exact=True).first.wait_for()
+    page.get_by_role("button", name="Expand all", exact=True).click()
+    return page.locator(".scorecard-hero, .rubric").evaluate_all(
+        "elements => elements.every(element => element.scrollWidth <= element.clientWidth)"
+    )
+
+
+def check_long_result(page: Page, scene: Scene) -> bool:
+    """A long captured address and unbroken evidence must stay within the paper on a phone."""
+    question = {
+        **_FINISHED["criteria"][0],
+        "question": "criterion" * 20,
+        "evidence": "evidence" * 40,
+    }
+    result = {
+        **_DONE,
+        "url": "https://acme.example/" + "pricing" * 30,
+        "evaluations": [{**_FINISHED, "criteria": [question]}],
+    }
+    page.route(
+        _at("/api/projects/proj_demo/score-runs/run_done"),
+        lambda route: route.fulfill(json=result),
+    )
+    page.reload()
+    page.get_by_text(scene.ready, exact=True).wait_for()
+    return page.locator("main .page, .p-sheet, .run-finding-notes").evaluate_all(
+        "elements => elements.every(element => element.scrollWidth <= element.clientWidth)"
+    )
+
+
+def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str]:
+    """Keep long workspace labels inside the sidebar and project drafts inside their workspace."""
+    name = "Example" * 16
+    org = {**API["/api/me"]["orgs"][0], "name": name}
+    other = {"id": "org_other", "name": "Second workspace", "role": "owner"}
+    other_project = {**PROJECT, "id": "proj_other", "name": "Project in the second workspace", "org_id": "org_other"}
+    page.route(_at("/api/me"), lambda route: route.fulfill(json={"orgs": [org, other]}))
+    page.route(_at("/api/orgs/org_other/projects"), lambda route: route.fulfill(json=[other_project]))
+    page.reload()
+    page.get_by_text(scene.ready, exact=True).wait_for()
+
+    def navigation() -> Locator:
+        if width <= 900:
+            page.get_by_role("button", name="Menu", exact=True).click()
+            return page.locator(".drawer-dialog .side-nav-body")
+        return page.locator(".app-side")
+
+    issues = []
+    sidebar = navigation()
+    sidebar.get_by_role("link", name=name, exact=True).wait_for()
+    if not sidebar.evaluate("element => element.scrollWidth <= element.clientWidth"):
+        issues.append("a long workspace name overflowed the sidebar")
+    if width <= 900:
+        page.get_by_role("button", name="Close menu").click()
+    page.get_by_role("button", name="New project").click()
+    page.get_by_label("Project name").fill("A draft for the first workspace")
+    navigation().get_by_role("link", name="Second workspace", exact=True).click()
+    page.wait_for_url("**/o/org_other")
+    page.get_by_text(other_project["name"], exact=True).wait_for()
+    if page.get_by_label("Project name").is_visible():
+        issues.append("a new project draft followed the user to another workspace")
+
+    page.route(_at("/api/projects/proj_demo"), lambda route: route.fulfill(json={**PROJECT, "name": name}))
+    page.goto("https://pscore.test/p/proj_demo")
+    sidebar = navigation()
+    sidebar.get_by_role("button", name=f"{name}, switch project").wait_for()
+    if not sidebar.evaluate("element => element.scrollWidth <= element.clientWidth"):
+        issues.append("a long project name overflowed the switcher")
+    return issues
+
+
+def check_connection_endpoint(page: Page) -> bool:
+    """Keep a valid long server URL inside the connection setup card."""
+    path = "/api/orgs/org_demo/agent-connections"
+    endpoint = f"https://{'a' * 63}.{'b' * 63}.example.test/api/mcp"
+    page.route(_at(path), lambda route: route.fulfill(json={**API[path], "endpoint": endpoint}))
+    page.reload()
+    page.get_by_text(endpoint, exact=True).wait_for()
+    return page.locator("main").evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+def check_long_persona_fields(page: Page, scene: Scene) -> bool:
+    """Titles, segments, descriptions, and review feedback cannot widen a persona screen."""
+    base = "/api/projects/proj_demo/personas"
+    values = {
+        "name": "Principal" * 13,
+        "segment": "International" * 10,
+        "description": "Responsibilities" * 30,
+    }
+    sharing_path = f"{base}/per_demo/sharing"
+    endpoints = {
+        "persona": (f"{base}/per_demo", PERSONA | values),
+        "directory-entry": ("/api/persona-directory/listing_demo", LISTING | values),
+        "committee": (base, [PERSONA | values]),
+        "persona-sharing": (
+            sharing_path,
+            API[sharing_path] | {"preview": LISTING | values, "reason": "Feedback" * 100},
+        ),
+    }
+    path, body = endpoints[scene.name]
+    page.route(_at(path), lambda route: route.fulfill(json=body))
+    page.reload()
+    page.get_by_text(scene.ready, exact=True).wait_for()
+    page.get_by_text(values["name"], exact=False).first.wait_for()
+    return page.locator("main .page").evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+def check_scene_interactions(page: Page, scene: Scene, width: int) -> list[str]:
+    """Exercise additional states after measuring the reference scene."""
+    name = scene.name
+    if name == "score-run" and width == 390 and not check_long_result(page, scene):
+        return ["a long result overflowed the scorecard"]
+    if name == "scorecard" and width == 390 and not check_long_scorecard(page, scene):
+        return ["long scorecard text overflowed its container"]
+    if name == "optimization" and not check_long_optimization(page):
+        return ["long candidate content or grading notes overflowed the result"]
+    if name == "projects":
+        return check_workspace_navigation(page, scene, width)
+    if name == "agent-connections" and not check_connection_endpoint(page):
+        return ["a long server URL overflowed the page"]
+    if name in {"persona", "directory-entry", "committee", "persona-sharing"} and not check_long_persona_fields(page, scene):
+        return ["long persona text overflowed the page"]
+    return []
+
+
 def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, review_dir: Path | None = None) -> list[str]:
     """Compare screens within each viewport and theme, waiting for loaded content before measurement."""
     failures: list[str] = []
@@ -973,6 +1138,7 @@ def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, revi
                     page.locator("[data-skeleton-layout]").first.wait_for(state="hidden")
                     if name.startswith("personas--") and heading.bounding_box() != before:
                         failures.append(f"{label}: roster heading moved as its data arrived")
+                failures.extend(f"{label}: {issue}" for issue in check_scene_interactions(page, scene, width))
                 page.close()
             context.close()
     for name, by_width in layouts.items():

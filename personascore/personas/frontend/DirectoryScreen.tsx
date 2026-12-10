@@ -66,7 +66,7 @@ function CopyAction({ profile, from }: { profile: DirectoryDetail; from: string 
       name: profile.name,
       segment: profile.segment,
     });
-    void navigate(newPersonaHref(project, "review"));
+    void navigate(newPersonaHref(project, "review", true));
   };
   return (
     <>

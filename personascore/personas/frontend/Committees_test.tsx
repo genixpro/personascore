@@ -7,10 +7,14 @@
  */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link } from "react-router";
 import { describe, expect, it } from "vitest";
-import { fakeApi, json } from "@/general/frontend/backend_api/api_testing";
+import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
+import { keys } from "@/general/frontend/backend_api/client";
 import type { CommitteeOut } from "@/general/frontend/backend_api/types";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { newQueryClient, renderWithProviders } from "@/general/frontend/ui/testing";
+import { CommitteeScreen } from "./Committees";
 import { afterCommitteeSaved } from "./links";
 import { persona } from "./personas_testing";
 import { personasScreens } from "./screens";
@@ -62,6 +66,46 @@ describe("the committees on the Personas screen", () => {
 });
 
 describe("CommitteeScreen", () => {
+  it("resets the new committee form when the project changes", async () => {
+    fakeApi({ "GET /api/persona-directory": () => json({ entries: [] }) });
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(keys.personas("proj_1"), [HEAD]);
+    queryClient.setQueryData(keys.personas("proj_2"), [CFO]);
+    const { user } = renderWithProviders(
+      <>
+        <CommitteeScreen />
+        <Link to="/p/proj_2/personas/committees/new">Other project&apos;s committee</Link>
+      </>,
+      { path: "/p/proj_1/personas/committees/new", route: "/p/:project/personas/committees/:committee", queryClient },
+    );
+    await user.type(await screen.findByRole("textbox", { name: /Name/ }), "Buying panel");
+    await user.click(screen.getByRole("checkbox", { name: "Head of Product" }));
+    await user.click(screen.getByRole("link", { name: "Other project's committee" }));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ }).value).toBe("");
+    expect(screen.queryByRole("heading", { name: "Weights in this committee" })).toBeNull();
+  });
+
+  it("can reload unavailable shared choices without losing the committee's edits", async () => {
+    let offline = true;
+    fakeApi({
+      ...PERSONAS,
+      "GET /api/persona-directory": () =>
+        offline
+          ? failure(503, "Directory temporarily unavailable.")
+          : json({ entries: [{ id: "listing_buyer", name: "Purchasing agent", segment: "Procurement" }] }),
+    });
+    const { user } = await renderScreens(personasScreens, "/p/proj_1/personas/committees/new");
+    const name = await screen.findByRole<HTMLInputElement>("textbox", { name: /Name/ });
+    await user.type(name, "Buying panel");
+    await user.click(screen.getByRole("checkbox", { name: "CFO" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Shared personas could not be loaded");
+    offline = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("checkbox", { name: "Purchasing agent" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "CFO" }).checked).toBe(true);
+    expect(name.value).toBe("Buying panel");
+  });
+
   it("creates a committee seating each chosen persona at its own weight, which can then be changed", async () => {
     const user = userEvent.setup();
     const api = fakeApi({ ...PERSONAS, [`POST ${COMMITTEES}`]: () => json(committee({ id: "com_new" }), 201) });

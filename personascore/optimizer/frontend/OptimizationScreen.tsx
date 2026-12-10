@@ -8,6 +8,7 @@
  * of the same content do (`outcome`, decided by the server).
  */
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, keys, transientReadFailure } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
@@ -23,13 +24,14 @@ import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
 import { Section } from "@/general/frontend/ui/layout/Section";
 import { ErrorState, Loading, RefreshNotice } from "@/general/frontend/ui/layout/States";
 import { Fig, Heading, Text } from "@/general/frontend/ui/layout/Text";
+import { ConfirmDialog } from "@/general/frontend/ui/overlays/ConfirmDialog";
 import { CopyText } from "@/general/frontend/ui/screen/CopyText";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { scoreRange, wholeScore } from "@/scorecards/frontend/format";
 import { ContentView } from "./ContentView";
 import { contentText, firstWords, toEditable } from "./fields";
 import { optimizeHref, optimizeWizardHref } from "./links";
-import { draftKey, freshDraft, type Draft } from "./OptimizeWizard";
+import { draftKey, freshDraft, loadDraft, type Draft } from "./OptimizeWizard";
 
 /** Where a candidate came from, in a few words. */
 function originOf(candidate: CandidateOut): string {
@@ -108,6 +110,7 @@ function outcomeSentence(optimization: OptimizationDetailOut, best: CandidateOut
 export function OptimizationScreen() {
   const { project: projectId = "", optimization: id = "" } = useParams();
   const navigate = useNavigate();
+  const [replaceDraft, setReplaceDraft] = useState(false);
   const live = useProjectEvents(projectId);
   const query = useQuery({
     queryKey: keys.optimization(projectId, id),
@@ -163,6 +166,7 @@ export function OptimizationScreen() {
     } catch {
       // Without storage the wizard simply opens empty.
     }
+    setReplaceDraft(false);
     void navigate(optimizeWizardHref(projectId, "goal"));
   };
 
@@ -216,7 +220,9 @@ export function OptimizationScreen() {
             )}
             {!working && (
               <Inline>
-                <Button onPress={again}>Optimize again from this one</Button>
+                <Button onPress={() => (loadDraft(projectId).source ? setReplaceDraft(true) : again())}>
+                  Optimize again from this one
+                </Button>
               </Inline>
             )}
           </Stack>
@@ -264,6 +270,17 @@ export function OptimizationScreen() {
             </Rows>
           </Panel>
         </Section>
+      )}
+      {replaceDraft && (
+        <ConfirmDialog
+          isOpen
+          onOpenChange={setReplaceDraft}
+          title="Replace your optimization draft?"
+          confirmLabel="Replace draft"
+          onConfirm={again}
+        >
+          <Text>This project has an unfinished optimization. Replacing its draft starts from this result.</Text>
+        </ConfirmDialog>
       )}
     </Page>
   );

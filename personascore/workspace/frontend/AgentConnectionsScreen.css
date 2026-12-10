@@ -1,0 +1,2 @@
+/* A deployment URL can exceed the available width even when it has a valid hostname. */
+.agent-endpoint { overflow-wrap: anywhere; }

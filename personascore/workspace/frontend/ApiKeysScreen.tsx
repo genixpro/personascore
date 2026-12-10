@@ -106,7 +106,13 @@ function Inventory({ org }: { org: string }) {
         title="API keys"
         explain="Let your own tools and scripts read this workspace's projects, change them or run jobs."
         secondary={
-          <Link button="sec" href="/developers">
+          <Link
+            button="sec"
+            href="/developers"
+            target="_blank"
+            rel="noopener"
+            aria-label="Developer guide (opens in a new tab)"
+          >
             Developer guide
           </Link>
         }
@@ -159,7 +165,7 @@ function Inventory({ org }: { org: string }) {
             value={reach || null}
             placeholder="Choose a project"
             onChange={(v) => {
-              // Project-specific keys cannot create sibling projects.
+              // Reset the workspace-only grant when the selected scope changes.
               setReach(String(v));
               setGrants(grants.filter((g) => g !== "create_projects"));
             }}
@@ -168,6 +174,7 @@ function Inventory({ org }: { org: string }) {
               { id: "workspace", label: "All workspace projects" },
             ]}
           />
+          {/* Only workspace-wide keys can be granted access to create projects. */}
           {(Object.keys(labels) as Grant[])
             .filter((g) => wide || g !== "create_projects")
             .map((g) => (
@@ -180,7 +187,7 @@ function Inventory({ org }: { org: string }) {
               </Checkbox>
             ))}
           <TextField label="Expires in days" description="From 1 to 365." value={days} onChange={setDays} />
-          {error && <Text role="alert">{error}</Text>}
+          {error && !revoking && <Text role="alert">{error}</Text>}
         </FormCard>
       </Section>
       <Section title="Workspace keys" count={inventory.data.length}>
@@ -189,6 +196,7 @@ function Inventory({ org }: { org: string }) {
         ) : (
           <ItemList aria-label="Workspace keys">
             {inventory.data.map((k) => {
+              // Use the inventory's refresh time to classify all rows consistently.
               const expired = Date.parse(k.expires_at) <= inventory.dataUpdatedAt;
               return (
                 <Item
@@ -226,7 +234,15 @@ function Inventory({ org }: { org: string }) {
                         >
                           Issue replacement
                         </Button>
-                        <Button size="sm" variant="quiet" isDisabled={busy} onPress={() => setConfirm(k.id)}>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          isDisabled={busy}
+                          onPress={() => {
+                            setError("");
+                            setConfirm(k.id);
+                          }}
+                        >
                           Revoke key
                         </Button>
                       </>
@@ -241,13 +257,17 @@ function Inventory({ org }: { org: string }) {
       {revoking && (
         <ConfirmDialog
           isOpen
-          onOpenChange={() => setConfirm("")}
+          onOpenChange={() => {
+            setError("");
+            setConfirm("");
+          }}
           title={`Revoke ${revoking.name}?`}
           confirmLabel="Revoke key"
           isPending={busy}
           onConfirm={() => void change(() => api.revokeKey(org, revoking.id))}
         >
           Clients using this key will lose access immediately.
+          {error && <Text role="alert">{error}</Text>}
         </ConfirmDialog>
       )}
     </Page>

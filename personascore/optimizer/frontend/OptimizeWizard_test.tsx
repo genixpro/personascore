@@ -7,12 +7,15 @@
  * starts, and what each step refuses to go on without. The API is a fake that records what was sent.
  */
 import { screen, waitFor } from "@testing-library/react";
+import { Link } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { failure, fakeApi, json } from "@/general/frontend/backend_api/api_testing";
 import { renderScreens } from "@/general/frontend/navigation/screen_testing";
+import { renderWithProviders } from "@/general/frontend/ui/testing";
 import { cardListing } from "@/scorecards/frontend/scorecards_testing";
-import { draftKey, type Draft } from "./OptimizeWizard";
+import { draftKey, OptimizeWizard, type Draft } from "./OptimizeWizard";
 import { finished, HERO_FIELDS, optimization, quote, templates } from "./optimizer_testing";
+import { toEditable } from "./fields";
 import { optimizerScreens } from "./screens";
 
 const ROOT = "/api/projects/proj_1";
@@ -157,6 +160,25 @@ describe("OptimizeWizard", () => {
     // The format was chosen before the reload, and its name names the optimization, so every step is open.
     expect(again.address()).toBe(`${WIZARD}/scorecards`);
     expect(await screen.findByRole("heading", { name: "Plain text: what will be written" })).toBeTruthy();
+  });
+
+  it("keeps different drafts when switching projects without leaving the wizard route", async () => {
+    const saved = { source: "template:hero", rows: toEditable(HERO_FIELDS), checked: HERO_FIELDS, format_name: "Hero" };
+    sessionStorage.setItem(draftKey("proj_1"), JSON.stringify({ ...saved, name: "First project" }));
+    sessionStorage.setItem(draftKey("proj_2"), JSON.stringify({ ...saved, name: "Second project" }));
+    const { user } = renderWithProviders(
+      <>
+        <OptimizeWizard />
+        <Link to="/p/proj_2/improve/optimize/new/goal">Other project&apos;s draft</Link>
+      </>,
+      { path: `${WIZARD}/goal`, route: "/p/:project/improve/optimize/new/:step?" },
+    );
+    const name = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name this optimization" }).value;
+    expect(name()).toBe("First project");
+    await user.click(screen.getByRole("link", { name: "Other project's draft" }));
+    expect(name()).toBe("Second project");
+    expect(sessionStorage.getItem(draftKey("proj_1"))).toContain("First project");
+    expect(sessionStorage.getItem(draftKey("proj_2"))).toContain("Second project");
   });
 
   it("says how many more scores are needed instead of offering to start", async () => {

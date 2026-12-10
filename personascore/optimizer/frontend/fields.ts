@@ -279,13 +279,13 @@ export function anotherAnswer(field: FormatField): unknown {
   return blankAnswer(field);
 }
 
-/** Empty content of a format: every field present, a repeated one with the fewest answers it may have (at least one). */
+/** Empty content of a format: every field present, a repeated one with the fewest answers it may have. */
 export function blankContent(fields: readonly FormatField[]): Content {
   const content: Content = {};
   for (const f of fields) {
     const key = f.key ?? "";
     const repeat = repeatOf(f);
-    content[key] = repeat ? Array.from({ length: Math.max(1, repeat.at_least) }, () => blankAnswer(f)) : blankAnswer(f);
+    content[key] = repeat ? Array.from({ length: repeat.at_least }, () => blankAnswer(f)) : blankAnswer(f);
   }
   return content;
 }

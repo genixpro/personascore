@@ -2,21 +2,17 @@
   "390": [
     {"kind": "link", "name": "Persona Score, home", "x": 85, "y": 8, "width": 176, "height": 32},
     {"kind": "button", "name": "Menu", "x": 16, "y": 10, "width": 57, "height": 28},
-    {"kind": "link", "name": "Scoring", "x": 16, "y": 74, "width": 48, "height": 18},
-    {"kind": "heading", "name": "First impression", "x": 16, "y": 127, "width": 304, "height": 48},
-    {"kind": "button", "name": "Rename scorecard", "x": 16, "y": 275, "width": 159, "height": 39},
-    {"kind": "link", "name": "Regenerate scorecard", "x": 183, "y": 275, "width": 182, "height": 39},
-    {"kind": "button", "name": "Archive scorecard", "x": 16, "y": 322, "width": 157, "height": 39},
-    {"kind": "button", "name": "Score a page", "x": 181, "y": 322, "width": 119, "height": 39}
+    {"kind": "link", "name": "Scoring", "x": 16, "y": 202, "width": 48, "height": 18},
+    {"kind": "heading", "name": "First impression", "x": 16, "y": 255, "width": 294, "height": 38},
+    {"kind": "button", "name": "More scorecard actions", "x": 16, "y": 405, "width": 34, "height": 34},
+    {"kind": "button", "name": "Score a page", "x": 58, "y": 405, "width": 119, "height": 39}
   ],
   "1440": [
     {"kind": "link", "name": "Persona Score, home", "x": 12, "y": 24, "width": 200, "height": 32},
-    {"kind": "button", "name": "Rename scorecard", "x": 775, "y": 32, "width": 159, "height": 39},
-    {"kind": "link", "name": "Regenerate scorecard", "x": 942, "y": 32, "width": 182, "height": 39},
-    {"kind": "button", "name": "Archive scorecard", "x": 1132, "y": 32, "width": 157, "height": 39},
+    {"kind": "button", "name": "More scorecard actions", "x": 1255, "y": 32, "width": 34, "height": 34},
     {"kind": "button", "name": "Score a page", "x": 1297, "y": 32, "width": 119, "height": 39},
-    {"kind": "link", "name": "Scoring", "x": 264, "y": 33, "width": 48, "height": 18},
-    {"kind": "heading", "name": "First impression", "x": 264, "y": 86, "width": 304, "height": 48},
+    {"kind": "link", "name": "Scoring", "x": 464, "y": 33, "width": 48, "height": 18},
+    {"kind": "heading", "name": "First impression", "x": 464, "y": 86, "width": 294, "height": 38},
     {"kind": "button", "name": "Acme Analytics, switch project", "x": 12, "y": 96, "width": 215, "height": 36},
     {"kind": "link", "name": "Overview", "x": 33, "y": 140, "width": 194, "height": 32},
     {"kind": "link", "name": "Personas", "x": 33, "y": 174, "width": 194, "height": 32},

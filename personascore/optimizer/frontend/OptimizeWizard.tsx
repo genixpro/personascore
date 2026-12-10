@@ -109,7 +109,7 @@ export function draftKey(projectId: string): string {
   return `optimize-wizard/${projectId}`;
 }
 
-function loadDraft(projectId: string): Draft {
+export function loadDraft(projectId: string): Draft {
   try {
     const saved = sessionStorage.getItem(draftKey(projectId));
     if (saved) return { ...freshDraft(), ...(JSON.parse(saved) as Partial<Draft>) };
@@ -151,6 +151,10 @@ const ORDER: readonly StepId[] = STEPS.map((s) => s.id);
 /** The wizard's screen: the step strip, the current step, and Back and Next. */
 export function OptimizeWizard() {
   const { project: projectId = "", step: param = "format" } = useParams();
+  return <ProjectOptimizeWizard key={projectId} projectId={projectId} param={param} />;
+}
+
+function ProjectOptimizeWizard({ projectId, param }: { projectId: string; param: string }) {
   const [draft, setDraft] = useState(() => loadDraft(projectId));
   const update = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
   useEffect(() => {
