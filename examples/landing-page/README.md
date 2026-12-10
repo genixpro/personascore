@@ -12,7 +12,9 @@ After installing, generate an unmodified rubric without cloud credentials:
 ./pscore scorecard template --out /tmp/first-impression.yaml
 ```
 
-To grade the example with your own Vertex project, set `GCP_PROJECT` in the checkout’s `.env`, configure application default credentials, then run:
+To grade the example live with a fresh local installation, set one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` in the checkout’s `.env`. Run `./pscore doctor` to check the grading role. See the [model access guide](../../docs/operations/self-hosting.md#choose-model-access) for other provider configurations.
+
+Run from the repository root:
 
 ```sh
 ./pscore score run --html examples/landing-page/index.html --scorecard examples/landing-page/card.yaml --out /tmp/shift-note-live.json

@@ -1,13 +1,24 @@
 # Running your own Persona Score
 
-See the [Google Cloud dependency audit](gcp-dependencies.md) for the services each customer workflow uses and who supplies the credentials.
-Use the [configuration guide](configuration.md) for TOML setup, source precedence, and offline validation.
+Use this guide to choose an installation and configure the API and worker. See the
+[configuration guide](configuration.md) for TOML setup, source precedence, and offline validation.
+
+## Compare installations
+
+| Installation | Models and payment | Sign-in and records | Artifacts, work and capture |
+| --- | --- | --- | --- |
+| Portable CLI | You configure and pay the provider. Fresh installs use one judge with repeat samples. | No app sign-in. File inputs work on their own, and `--workspace` saves records in the folder you select. | Local files and foreground work. Guarded Chromium captures public URLs. Poppler and Docker handle supported native files. |
+| Local web app | You configure and pay the provider. The local preset uses one on-demand Judge with repeat samples. | Loopback development identity and filesystem records by default. | Local artifact directory, in-process queue, and guarded Chromium. Native document intake requires a loopback renderer. |
+| Single-server Compose | You configure and pay the provider. The self-hosted preset uses one on-demand Judge with repeat samples. | Local accounts by default or a configured identity provider. Compose sets PostgreSQL. | Shared artifact volume, database-backed queue, and a private capture container. Native document intake requires a separate renderer. |
+| Persona Score hosted | Persona Score configures and pays the providers. Workspaces use prepaid scores or starter allowances. Standard uses three models with three samples each. | Firebase sign-in and managed records. | Cloud Storage, Cloud Tasks, and a private Cloud Run capture service. Native document intake has a separate quarantine, scan, and conversion pipeline. |
+
+See the [dated Google Cloud dependency audit](gcp-dependencies.md) for the earlier hosted deployment inspection and the checks that led to the current self-hosted options.
 
 ## Choose a runtime
 
 For local scoring, install from a clone or extracted source archive with uv and Node. Run `./pscore install` and see the [worked example](../../examples/landing-page/README.md). The foreground CLI stores optional workspace data in the directory you choose. Exclude its `.personascore/` folder from version control when it contains private briefs or captures.
 
-For the local web interface, run `./pscore dev` after installing from the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. When using the hosted model panel, configure an operator-owned Vertex AI project and credentials. For its Standard scorecard jobs, configure OPENAI_API_KEY on the worker. It is used for on-demand OpenAI grading and, for runs of GRADING_BATCH_MIN_CARDS (default 6) or more scorecards, for OpenAI Batch. The worker sends the captured PDF and grading rubric to the configured providers.
+For the local web interface, run `./pscore dev` after installing from the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. Follow the model access steps below for a fresh installation. The worker sends the captured PDF and grading rubric to the configured providers.
 
 ## Choose model access
 

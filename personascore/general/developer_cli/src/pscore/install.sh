@@ -15,7 +15,7 @@ verify() {
 }
 
 install_cli() {
-  local revision=46415fa8c91105b65195f7a89f3b77a41243d1ca
+  local revision=3899200a32f23fd8d0e7a9e97a2a662d9efeb9c0
   local root="$HOME/.local/share/personascore" bin="$HOME/.local/bin"
   local command="$bin/pscore" launcher="$root/launch" source="$root/source"
   if [[ -e "$command" || -L "$command" ]]; then
@@ -31,7 +31,7 @@ install_cli() {
       fail "$source already exists. Preserve or move it before installing."
   else
     curl -fsSL "https://codeload.github.com/genixpro/personascore/tar.gz/$revision" -o "$stage/source.tar.gz"
-    verify "$stage/source.tar.gz" 0e12896020654425d92423782e9118ec3b211d9abf948457fb309400bf402f21
+    verify "$stage/source.tar.gz" f26cd84f21461e3d3c64a24930505e875542096258d8f1aecf6465d5a4a3bf7f
     mkdir "$stage/source"
     tar -xzf "$stage/source.tar.gz" --strip-components=1 -C "$stage/source"
     echo "$revision" > "$stage/source/.installed-revision"

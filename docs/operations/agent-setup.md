@@ -61,26 +61,17 @@ says so, add `~/.local/bin` to the person's `PATH`. Check the install with `psco
 
 ## 3. Connect the CLI to the same account
 
-`pscore score submit` uploads a local draft to a hosted project and the run appears in the project's History. It
-reads a project API key from `PERSONASCORE_API_KEY` or a mounted secret. A dedicated client configuration can select the installation origin. [Configuration guide](configuration.md)
+For interactive CLI use, run `pscore login` and have the person approve the terminal in their browser. If the
+browser does not open, give them the URL printed by the CLI and have them open it on the same computer.
+Use `pscore auth status` and `pscore workspace list` to check the account and accessible workspaces. When more
+than one workspace is listed, use `pscore context use https://app.personascore.app --org WORKSPACE` to select
+the intended workspace before running `pscore project list`. These checks start no jobs. See the
+[hosted CLI guide](../design/cli.md#personal-hosted-sessions) for credential storage and disconnection.
 
-1. Ask the person to open **API keys** in their workspace sidebar at https://app.personascore.app and issue a key
-   for the project, with **Read project data and results** and **Start jobs and spend workspace credits**.
-2. Ask them to save the one-time value themselves, as `PERSONASCORE_API_KEY` in their shell profile or secret
-   manager.
-3. In a new shell, check the key without printing it. Use the project slug from the project's page address:
-
-   ```sh
-   curl --fail-with-body -sS -o /dev/null -w '%{http_code}\n' \
-     -H "Authorization: Bearer $PERSONASCORE_API_KEY" \
-     https://app.personascore.app/api/v1/projects/PROJECT
-   ```
-
-   `200` means the CLI can reach the project.
-
-To score a draft, run `pscore score submit --file DRAFT --project PROJECT --card SCORECARD`. Without
-`--max-scores` it shows the price and asks before it spends credits. The
-[CLI guide](../design/cli.md#scoring-a-native-document) has the details.
+For unattended document submissions, use a project API key with read and run grants. Have the person issue it
+in **Workspace → API keys** and save it in the job's secret store. The
+[native document CLI guide](../design/cli.md#scoring-a-native-document) explains `pscore score submit`,
+spending limits and retries. The [configuration guide](configuration.md) covers unattended client settings.
 
 ## 4. Optional: run the app on this machine
 
@@ -88,7 +79,8 @@ Skip this unless the person asked for a locally hosted copy. A local copy keeps 
 hosted account, and its AI features use the person's own model provider credentials.
 
 1. Run `pscore install`. It needs Node 22.12 or later with npm.
-2. Follow **Local web app** in `~/.local/share/personascore/source/README.md` for storage and model credentials.
+2. Run `pscore config validate` to check the installation. Follow **Local web app** in
+   `~/.local/share/personascore/source/README.md` for storage and model credentials.
 3. Start the app in the background with `pscore dev --detach` and check that it answers at the address it prints,
    http://localhost:5470 by default. `pscore stop` ends it.
 4. To connect agents to the local copy, add `http://localhost:5470/api/mcp` under the name `personascore-local`,
@@ -99,7 +91,7 @@ hosted account, and its AI features use the person's own model provider credenti
 Tell the person:
 
 - which agents are connected, and which still wait for their approval;
-- whether the CLI is installed and whether its key check returned `200`;
+- whether the CLI is installed and which workspace and project it can reach;
 - what is left for them to do;
 - one thing to try, such as “Which project can you access, and what do its personas care about?”
 

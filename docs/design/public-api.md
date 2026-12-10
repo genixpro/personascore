@@ -1,9 +1,11 @@
 # Public API
 
 A product engineer should be able to score a release candidate from CI, read the evidence and rotate the
-credential without stopping the integration. Workspace owners manage credentials from Projects → API keys.
+credential without stopping the integration. Workspace owners manage credentials under **Workspace → API keys**.
 Scoring integrations list current scorecards, quote the page and selected revision IDs, then read the per-card results from one capture. Read access is the default. Editing project data, starting work and creating projects require separate grants.
 Workspace reach requires an explicit choice. Human accounts control purchases and key administration.
+
+Start with the [developer quickstart](https://app.personascore.app/developers#score) for a runnable website scoring example. The [versioned OpenAPI contract](../api/v1/openapi.json) defines request and response shapes.
 
 Every workspace owner can issue keys; there is no enrollment list (owner decision, 2026-12-09, when feature
 flags and pilots were removed). Revoking a key disables it on subsequent requests. Track refused requests,

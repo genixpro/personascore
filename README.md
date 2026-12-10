@@ -42,7 +42,7 @@ Writing a page now takes minutes. Knowing how customers will react still takes w
 ## How it works
 
 1. **Research your customers.** Give it your website. Persona Score researches your market and builds a persona for each kind of buyer. Every need and worry links to its source. Add your own interview and sales notes.
-2. **Predict the reaction.** Each persona grades your page, email or idea out of 100 against a scorecard you control. Three judge models sample each criterion several times, and the report shows the evidence, the fix and the spread.
+2. **Predict the reaction.** Judge models grade your page, email or idea out of 100 against a scorecard you control. The report shows the evidence, suggested fixes and the spread across repeated grades. The hosted Standard Judge uses three models. The local and self-hosted presets use one model by default.
 3. **Make it land.** The optimizer generates alternatives, scores each against the same criteria, and tells you when a difference is larger than the noise. You decide what ships.
 
 <table>
@@ -76,7 +76,7 @@ claude mcp add --transport http personascore https://app.personascore.app/api/mc
 codex mcp add personascore --url https://app.personascore.app/api/mcp
 ```
 
-ChatGPT and Claude connect to the same endpoint. To have a coding agent connect itself, install the CLI and link both to your account, give it the [agent setup guide](docs/operations/agent-setup.md). See [agent connections](docs/design/agent-connections.md), the [public API](docs/design/public-api.md) and the [OpenAPI schema](docs/api/v1/openapi.json).
+ChatGPT and Claude connect to the same endpoint. To have a coding agent connect itself, install the CLI and link both to your account, give it the [agent setup guide](docs/operations/agent-setup.md). For REST, start with the [developer quickstart](https://app.personascore.app/developers#score) and the [OpenAPI schema](docs/api/v1/openapi.json). The [agent connection design](docs/design/agent-connections.md) and [public API design](docs/design/public-api.md) describe the contracts.
 
 ## Quick start
 
@@ -86,29 +86,35 @@ Sign up at **[app.personascore.app](https://app.personascore.app)**, paste a lin
 
 ### Local CLI
 
-Grade a native document, unpublished HTML page, or public URL from your terminal. Native file scoring uses Poppler, and Office, OpenDocument and text conversion also use Docker. You need [uv](https://docs.astral.sh/uv/) and Node 22 or later.
+Install Git, [uv](https://docs.astral.sh/uv/), and Node 22.12 or later with npm. On Linux, see the [CLI guide](docs/design/cli.md#install-from-the-website) for browser prerequisites. From a fresh clone, generate a rubric and read a saved example without model credentials.
 
 ```sh
 git clone https://github.com/genixpro/personascore.git
 cd personascore
 ./pscore install
-./pscore scorecard template --out card.yaml
-./pscore score run --html dist/index.html --scorecard card.yaml --out report.json
-./pscore score run --file pricing.docx --scorecard card.yaml --out pricing.json
+mkdir -p .local
+./pscore scorecard template --out .local/first-scorecard.yaml
+cat examples/landing-page/report.json
 ```
 
-`./pscore install` creates `.env` and installs the Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both work. Read the [worked example](examples/landing-page/README.md) for a complete walkthrough with a saved report, and the [CLI guide](docs/design/cli.md) for personas, research, workspaces and the optimizer.
+`./pscore install` creates `.env` and installs the Python dependencies, web toolchain and Playwright browser. An extracted source archive works as well. At this point you have an editable rubric and can inspect the fixture report, which used offline model responses.
 
-**Model access.** New local installations can grade using a direct OpenAI, Anthropic or Gemini API key. Set the operator key in `.env` and run `./pscore doctor` to check the selected models. For a local model server, set a compatible endpoint and choose a model that accepts PDF inputs and structured answers. The [self-hosting guide](docs/operations/self-hosting.md) covers credentials, optional capabilities, local accounts, OIDC and the single-server deployment. The hosted Standard panel uses Vertex AI and OpenAI.
+**Optional live grade.** Set one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` in the checkout's `.env`. Run `./pscore doctor` and check that the grading role is ready. A compatible model endpoint must support PDF inputs and structured answers. See [model access](docs/operations/self-hosting.md#choose-model-access) for that configuration.
+
+```sh
+./pscore score run --html examples/landing-page/index.html \
+  --scorecard examples/landing-page/card.yaml --out .local/first-grade.json
+```
+
+The live command sends the capture and rubric to the configured provider and uses that account's quota. Open `.local/first-grade.json` to inspect the result. See the [worked example](examples/landing-page/README.md) for how to read it and the [CLI guide](docs/design/cli.md#scoring-a-native-document) for native files.
+
+### Hosted CLI
+
+Run `./pscore login` and approve the terminal in your browser. Use `./pscore auth status`, `./pscore workspace list`, and `./pscore project list` to check where the terminal can work. The [hosted CLI guide](docs/design/cli.md#personal-hosted-sessions) explains how to switch workspaces and installations.
 
 ### Local web app
 
 Use `./pscore config show` to inspect the effective installation or `./pscore config init` to start a TOML configuration. See the [configuration guide](docs/operations/configuration.md) for overrides, validation and settings.
-
-To work with your hosted account, run `./pscore login`, approve the terminal in your browser,
-then run `./pscore workspace list` and `./pscore project list`. If you belong to several
-workspaces, select one with `./pscore context use https://app.personascore.app --org WORKSPACE`.
-Use `./pscore auth status` to check the active installation. [Hosted CLI guide](docs/design/cli.md#personal-hosted-sessions)
 
 After `./pscore install`, run `./pscore dev`. A new checkout saves records in `.local/data` and artifacts in `.local/files`. The API, worker and local CLI share those records. To use SQLite, PostgreSQL, or MongoDB, choose a backend in `.env` before starting the app. See the [storage configuration and backup guide](docs/operations/self-hosting.md#choose-record-storage).
 
@@ -124,7 +130,7 @@ The Dockerfile builds `runtime`, `worker` and `capture` targets. The [operator g
 | --- | --- |
 | API and worker | Python 3.13, FastAPI, Pydantic AI, configurable record storage |
 | Web app | React 19, React Aria, TanStack Query, Vite |
-| Models | Vertex AI (Gemini, Claude) and OpenAI judges, with Batch APIs for large runs |
+| Models | Provider-qualified models for local and self-hosted installations. Hosted Standard uses Vertex AI and OpenAI, with Batch APIs for large runs. |
 | Page capture | Playwright Chromium in an isolated service behind a public-network proxy |
 | Integrations | Remote MCP server with OAuth, versioned REST API, API keys |
 
