@@ -37,34 +37,46 @@ const card: CardDetail = {
   ],
 };
 const path = "/p/proj_1/scorecards/card_1";
+
+type User = Awaited<ReturnType<typeof renderScreens>>["user"];
+
+/** Open the header's menu of the card's upkeep and return the item named `name`. */
+async function menuItem(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: "More scorecard actions" }));
+  return screen.findByRole("menuitem", { name });
+}
 const apiPath = "/api/projects/proj_1/scorecards/card_1";
 
 it("shows stored anchors and discards edits when cancelled", async () => {
   const api = fakeApi({ [`GET ${apiPath}`]: () => json(card) });
   const { user } = await renderScreens(scorecardsScreens, path);
   expect(await screen.findByText("A checkable source.")).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Rename scorecard" }));
+  await user.click(await menuItem(user, "Rename"));
   await user.type(screen.getByRole("textbox", { name: "Name" }), " draft");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: /Can I verify the claim.*50%/ })).toBeTruthy();
   expect(api.sent("POST", apiPath + "/versions")).toHaveLength(0);
 });
 
-it("leads the card's name with its avatar, or its initials, without changing how the heading is read", async () => {
+it("heads the page with the card's avatar beside its name, or its initials, as a persona's portrait heads its profile", async () => {
   let drawn = false;
   fakeApi({ [`GET ${apiPath}`]: () => json({ ...card, avatar: drawn ? AVATAR : null }) });
   const first = await renderScreens(scorecardsScreens, path);
   const waiting = await screen.findByRole("heading", { level: 1, name: "First impression" });
-  expect(waiting.querySelector(".scorecard-avatar[data-initials]")?.textContent, "initials until it is drawn").toBe(
-    "FI",
-  );
+  const hero = () => waiting.closest(".scorecard-hero");
+  expect(
+    hero()?.querySelector('.scorecard-avatar[data-size="hero"][data-initials]')?.textContent,
+    "initials until it is drawn",
+  ).toBe("FI");
+  expect(waiting.querySelector(".scorecard-avatar"), "the heading reads as the name alone").toBeNull();
   first.unmount();
   drawn = true;
   await renderScreens(scorecardsScreens, path);
   const heading = await screen.findByRole("heading", { level: 1, name: "First impression" });
-  expect(heading.querySelector("img.scorecard-avatar")?.getAttribute("src"), "then the card's own picture").toBe(
-    AVATAR,
-  );
+  expect(
+    heading.closest(".scorecard-hero")?.querySelector('img.scorecard-avatar[data-size="hero"]')?.getAttribute("src"),
+    "then the card's own picture",
+  ).toBe(AVATAR);
 });
 
 it("opens the new revision after renaming", async () => {
@@ -75,7 +87,7 @@ it("opens the new revision after renaming", async () => {
     ["GET " + apiPath.replace("card_1", "card_2")]: () => json(next),
   });
   const { user } = await renderScreens(scorecardsScreens, path);
-  await user.click(await screen.findByRole("button", { name: "Rename scorecard" }));
+  await user.click(await menuItem(user, "Rename"));
   const name = screen.getByRole("textbox", { name: "Name" });
   await user.clear(name);
   await user.type(name, "New name");
@@ -94,7 +106,7 @@ it("preserves the draft when another editor saves first", async () => {
     },
   });
   const { user } = await renderScreens(scorecardsScreens, path);
-  await user.click(await screen.findByRole("button", { name: "Rename scorecard" }));
+  await user.click(await menuItem(user, "Rename"));
   const name = screen.getByRole("textbox", { name: "Name" });
   await user.clear(name);
   await user.type(name, "My draft.");
@@ -105,7 +117,7 @@ it("preserves the draft when another editor saves first", async () => {
   );
   expect(screen.getByDisplayValue("My draft.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("button", { name: "Rename scorecard" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "More scorecard actions" })).toBeNull();
 });
 
 it("recovers a failed card read through the retry action", async () => {
@@ -115,19 +127,33 @@ it("recovers a failed card read through the retry action", async () => {
   await screen.findByText("Scorecard could not be loaded");
   available = true;
   await user.click(screen.getByRole("button", { name: /retry|try again/i }));
-  expect(await screen.findByRole("button", { name: "Rename scorecard" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "More scorecard actions" })).toBeTruthy();
 });
 
 it("keeps rubric controls out of the rename form", async () => {
   fakeApi({ [`GET ${apiPath}`]: () => json(card) });
   const { user } = await renderScreens(scorecardsScreens, path);
-  const regenerate = await screen.findByRole("link", { name: "Regenerate scorecard" });
+  const regenerate = await menuItem(user, "Regenerate");
   expect(regenerate.getAttribute("href")).toContain("regenerate=card_1");
-  await user.click(screen.getByRole("button", { name: "Rename scorecard" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
   expect(screen.queryByRole("textbox", { name: /Question|Weight|What it measures/ })).toBeNull();
   await user.clear(screen.getByRole("textbox", { name: "Name" }));
   const save = screen.getByRole("button", { name: "Save name" });
   expect(save.hasAttribute("disabled") || save.getAttribute("aria-disabled") === "true").toBe(true);
+});
+
+it("shows Score a page as the header's one button and keeps the card's upkeep in a menu beside it", async () => {
+  fakeApi({ [`GET ${apiPath}`]: () => json(card) });
+  const { user } = await renderScreens(scorecardsScreens, path);
+  await screen.findByRole("button", { name: "Score a page" });
+  const header = screen.getByRole("heading", { level: 1 }).closest(".screen-head") as HTMLElement;
+  expect(
+    within(header)
+      .getAllByRole("button")
+      .map((button) => button.textContent || button.getAttribute("aria-label")),
+  ).toEqual(["More scorecard actions", "Score a page"]);
+  await user.click(screen.getByRole("button", { name: "More scorecard actions" }));
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Regenerate", "Archive"]);
 });
 
 it("shows the card's name, purpose and judges", async () => {
@@ -146,9 +172,9 @@ it("archives the card as a new revision", async () => {
     ["GET " + apiPath.replace("card_1", "card_2")]: () => json(archived),
   });
   const { user } = await renderScreens(scorecardsScreens, path);
-  await user.click(await screen.findByRole("button", { name: "Archive scorecard" }));
-  expect(await screen.findByRole("button", { name: "Restore scorecard" })).toBeTruthy();
-  expect(screen.getByText(/Archived/)).toBeTruthy();
+  await user.click(await menuItem(user, "Archive"));
+  expect(await screen.findByText(/Archived/)).toBeTruthy();
+  expect(await menuItem(user, "Restore"), "the archived revision offers the way back").toBeTruthy();
   expect(api.sent("POST", apiPath + "/archive")[0]?.body).toEqual({ archived: true });
 });
 
@@ -207,6 +233,6 @@ it("returns to the questions to edit from another tab", async () => {
   });
   const { user } = await renderScreens(scorecardsScreens, path + "?tab=history");
   await screen.findByText("No pages scored with this scorecard yet");
-  await user.click(screen.getByRole("button", { name: "Rename scorecard" }));
+  await user.click(await menuItem(user, "Rename"));
   expect(await screen.findByRole("button", { name: "Save name" })).toBeTruthy();
 });

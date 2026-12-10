@@ -1,0 +1,8 @@
+/* The scorecard page's header, laid out as a persona's profile (personas/frontend/profile/profile.css): the avatar at
+   the top left, the name and what the card measures beside it. On a phone the avatar sits above the name instead. */
+.scorecard-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ps-space-xl); align-items: start; }
+.scorecard-hero-text { max-width: 72ch; margin-top: var(--ps-space-sm); }
+@container main (max-width: 640px) {
+  .scorecard-hero { grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-md); }
+  .scorecard-avatar[data-size="hero"] { width: 112px; height: 112px; }
+}

@@ -7,3 +7,6 @@
 /* Leading a list row. */
 .scorecard-avatar[data-size="thumb"] { width: var(--ps-space-6); height: var(--ps-space-6); border-radius: var(--ps-radius-control); }
 .scorecard-avatar[data-size="thumb"][data-initials] { font-size: var(--ps-text-sm); }
+/* Heading the card's own page: the size and frame of a persona's portrait on its profile. */
+.scorecard-avatar[data-size="hero"] { width: 168px; height: 168px; border: 0; border-radius: var(--ps-radius-card); padding: var(--ps-space-2xs); background: var(--ps-teal); }
+.scorecard-avatar[data-size="hero"][data-initials] { color: var(--ps-night); font-size: var(--ps-text-2xl); }

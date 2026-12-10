@@ -13,13 +13,15 @@ import { useNavigate, useSearchParams } from "react-router";
 import { transientReadFailure, api, ApiError, keys, errorMessage } from "@/general/frontend/backend_api/client";
 import { useProjectEvents } from "@/general/frontend/backend_api/live";
 import type { CardDetail, CardEdit } from "@/general/frontend/backend_api/types";
-import { Button } from "@/general/frontend/ui/controls/Button";
+import { Button, buttonClass } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { Form, TextField } from "@/general/frontend/ui/forms/fields";
 import { Inline, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { RefreshNotice, ErrorState, Loading } from "@/general/frontend/ui/layout/States";
 import { Text } from "@/general/frontend/ui/layout/Text";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
+import { Menu, MenuItem } from "@/general/frontend/ui/overlays/Menu";
 import { ScreenHeader } from "@/general/frontend/ui/screen/ScreenHeader";
 import { SectionTabs } from "@/general/frontend/ui/screen/SectionTabs";
 import { ScorecardQuestions } from "./ScorecardQuestions";
@@ -27,6 +29,7 @@ import { ScorecardSources } from "./ScorecardSources";
 import { scorecardHref, scorecardRegenerateHref, scoringHref, type ScorecardTab } from "./links";
 import { ScorecardAvatar } from "./ScorecardAvatar";
 import { ScorecardHistoryTab } from "./ScorecardHistoryTab";
+import "./ScorecardScreen.css";
 import { ScorecardScoreTab } from "./ScorecardScoreTab";
 
 /** The URL always identifies one immutable revision, including when reached from a past result. */
@@ -90,67 +93,61 @@ function CardView({ project, card }: { project: string; card: CardDetail }) {
     );
   return (
     <Page>
-      <ScreenHeader
-        trail={[{ label: "Scoring", href: scoringHref(project) }]}
-        title={card.name}
-        // The card's avatar leads its name, so the page opens on the face the library showed.
-        titleContent={
-          <Inline as="span" gap="sm" align="center" wrap={false}>
-            <ScorecardAvatar card={card} size="thumb" />
-            {card.name}
-          </Inline>
-        }
-        label="Scorecard"
-        secondary={
-          editable && (
-            <>
-              <Button
-                onPress={() => {
+      {/* Headed as a persona's profile is: the card's avatar large at the top left, the face the library showed, and
+          its name and what it measures beside it. */}
+      <div className="scorecard-hero">
+        <ScorecardAvatar card={card} size="hero" />
+        <ScreenHeader
+          trail={[{ label: "Scoring", href: scoringHref(project) }]}
+          title={card.name}
+          label="Scorecard"
+          // Scoring is what the page is for, so it is the one action shown; the card's upkeep, done now and then,
+          // waits in a menu beside it (user decision, 2026-12-09).
+          secondary={
+            editable && (
+              <CardMenu
+                project={project}
+                card={card}
+                onRename={() => {
                   setEditing(true);
                   choose("questions");
                 }}
-              >
-                Rename scorecard
+              />
+            )
+          }
+          // The Score tab holds the scoring form and its own primary action, so the header's steps aside there.
+          primary={
+            editable &&
+            tab !== "score" &&
+            !card.archived && (
+              <Button variant="pri" onPress={() => choose("score")}>
+                Score a page
               </Button>
-              <Link button="sec" href={scorecardRegenerateHref(project, "judges", card.id)}>
-                Regenerate scorecard
-              </Link>
-              <ArchiveButton project={project} card={card} />
-            </>
-          )
-        }
-        // The Score tab holds the scoring form and its own primary action, so the header's steps aside there.
-        primary={
-          editable &&
-          tab !== "score" &&
-          !card.archived && (
-            <Button variant="pri" onPress={() => choose("score")}>
-              Score a page
-            </Button>
-          )
-        }
-      >
-        <Stack gap="xs">
-          {card.description && <Text as="p">{card.description}</Text>}
-          <Inline gap="xs">
-            <Text tone="muted">Based on</Text>
-            <ScorecardSources {...card} />
-          </Inline>
-          <Inline gap="xs">
-            <Text tone="muted">
-              Version {card.version}
-              {current ? "" : " · Historical version"}
-              {card.archived ? " · Archived" : ""}
-            </Text>
-            {/* A historical version is a fact about this page, so the way to the current one sits beside it. */}
-            {!current && (
-              <Link href={scorecardHref(project, card.current_id)} target={editing ? "_blank" : undefined}>
-                Open current scorecard
-              </Link>
-            )}
-          </Inline>
-        </Stack>
-      </ScreenHeader>
+            )
+          }
+        >
+          <Stack gap="xs" className="scorecard-hero-text">
+            {card.description && <Text as="p">{card.description}</Text>}
+            <Inline gap="xs">
+              <Text tone="muted">Based on</Text>
+              <ScorecardSources {...card} />
+            </Inline>
+            <Inline gap="xs">
+              <Text tone="muted">
+                Version {card.version}
+                {current ? "" : " · Historical version"}
+                {card.archived ? " · Archived" : ""}
+              </Text>
+              {/* A historical version is a fact about this page, so the way to the current one sits beside it. */}
+              {!current && (
+                <Link href={scorecardHref(project, card.current_id)} target={editing ? "_blank" : undefined}>
+                  Open current scorecard
+                </Link>
+              )}
+            </Inline>
+          </Stack>
+        </ScreenHeader>
+      </div>
       {!current && editing && (
         <Text role="status">A newer version is available. Your draft is still here for comparison.</Text>
       )}
@@ -188,8 +185,11 @@ function useSave(project: string, card: CardDetail) {
   });
 }
 
-/** Archive the card (hidden from the library and from scoring) or restore it; either saves a new revision. */
-function ArchiveButton({ project, card }: { project: string; card: CardDetail }) {
+/**
+ * The card's upkeep behind one button: rename it, regenerate its questions, or archive it (hidden from the library and
+ * from scoring) or restore it. Renaming opens the form on the page; archiving saves a new revision and opens it.
+ */
+function CardMenu({ project, card, onRename }: { project: string; card: CardDetail; onRename: () => void }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const change = useMutation({
@@ -202,9 +202,22 @@ function ArchiveButton({ project, card }: { project: string; card: CardDetail })
   });
   return (
     <>
-      <Button onPress={() => change.mutate()} isPending={change.isPending}>
-        {card.archived ? "Restore scorecard" : "Archive scorecard"}
-      </Button>
+      <Menu
+        label="More scorecard actions"
+        trigger={<UiGlyph name="more" />}
+        triggerClassName={buttonClass("sec", undefined, true)}
+        placement="bottom end"
+      >
+        <MenuItem id="rename" onAction={onRename}>
+          Rename
+        </MenuItem>
+        <MenuItem id="regenerate" href={scorecardRegenerateHref(project, "judges", card.id)}>
+          Regenerate
+        </MenuItem>
+        <MenuItem id="archive" onAction={() => change.mutate()} isDisabled={change.isPending}>
+          {card.archived ? "Restore" : "Archive"}
+        </MenuItem>
+      </Menu>
       {change.isError && <Text role="alert">{errorMessage(change.error)}</Text>}
     </>
   );

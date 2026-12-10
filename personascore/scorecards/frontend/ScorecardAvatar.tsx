@@ -15,10 +15,10 @@ type Faced = Pick<CardListing, "name" | "avatar">;
 
 /**
  * The card's avatar, or its initials on an inset tile until one is drawn, so a grid keeps its rhythm. `cover` heads
- * a grid card; `thumb` leads a list row. Either way it is decoration (`alt=""`, hidden initials): the card's name
- * beside it is what says which card this is.
+ * a grid card; `thumb` leads a list row; `hero` heads the card's own page, as a persona's portrait heads its profile.
+ * Either way it is decoration (`alt=""`, hidden initials): the card's name beside it is what says which card this is.
  */
-export function ScorecardAvatar({ card, size }: { card: Faced; size: "cover" | "thumb" }) {
+export function ScorecardAvatar({ card, size }: { card: Faced; size: "cover" | "thumb" | "hero" }) {
   if (card.avatar) return <img className="scorecard-avatar" data-size={size} src={card.avatar} alt="" loading="lazy" />;
   return (
     <div className="scorecard-avatar" data-size={size} data-initials="" aria-hidden="true">
