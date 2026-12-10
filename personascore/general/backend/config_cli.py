@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from personascore.general.backend.config import REPO_ROOT, Settings
@@ -106,8 +107,11 @@ def reference() -> str:
 
 def _init() -> None:
     path = config_path() or REPO_ROOT / CONFIG_FILE
-    with path.open("x", encoding="utf-8") as stream:
-        stream.write(example())
+    try:
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(example())
+    except FileExistsError as error:
+        raise SettingsError(f"Configuration file {path} already exists. Use config show to inspect it.") from error
     print(f"Created {path}")  # noqa: T201
 
 
@@ -151,8 +155,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=["show", "validate", "init", "reference", "env", "ports"])
     parser.add_argument("--role", choices=["installation", "api", "worker", *ISOLATED_ROLES], default="installation")
     args = parser.parse_args(argv)
+    role = cast("str", args.role)
     try:
-        _run(cast("str", args.command), cast("str", args.role))
+        _run(cast("str", args.command), role)
+    except ValidationError as error:
+        # Name settings as they appear in TOML and shell environments without exposing submitted values.
+        model = ISOLATED_ROLES.get(role, Settings)
+        names = {
+            key: f"{section}.{key} ({key.upper()})"
+            for section, schema in model.sections.items()
+            for key in schema.model_fields
+        }
+        for issue in error.errors(include_url=False, include_context=False, include_input=False):
+            key = str(issue["loc"][0]) if issue["loc"] else "Configuration"
+            print(f"{names.get(key, key)}: {issue['msg']}", file=sys.stderr)  # noqa: T201
+        return 1
     except (SettingsError, ValueError, OSError) as error:
         print(error, file=sys.stderr)  # noqa: T201
         return 1

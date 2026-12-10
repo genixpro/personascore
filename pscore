@@ -1,5 +1,8 @@
 #!/bin/sh
-# The developer CLI. Runs pscore from its own project (personascore/general/developer_cli) with uv, so it works from a
-# fresh clone with nothing installed but uv. Usage: ./pscore --help
-here="$(cd "$(dirname "$0")" && pwd)"
+# Run the CLI in its own Python environment while keeping the caller's working directory.
+if ! command -v uv >/dev/null 2>&1; then
+    printf '%s\n' 'Persona Score needs uv on PATH. Install uv from https://docs.astral.sh/uv/getting-started/installation/ and retry ./pscore --help.' >&2
+    exit 127
+fi
+here="$(CDPATH= cd "$(dirname "$0")" && pwd)" || exit 1
 exec uv run --quiet --project "$here/personascore/general/developer_cli" pscore "$@"

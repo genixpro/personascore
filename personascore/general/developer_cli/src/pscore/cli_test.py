@@ -1,11 +1,40 @@
 """The commands as a developer types them, with the tools they start replaced by a recorder."""
 
+import shutil
+import subprocess
+
 import pytest
 from typer.testing import CliRunner
 
 from pscore import cli, env
 
 runner = CliRunner()
+
+
+@pytest.mark.component
+def test_root_help_guides_hosted_and_local_users():
+    result = runner.invoke(cli.app, ["--help"], terminal_width=100)
+    assert result.exit_code == 0, result.output
+    assert "pscore login" in result.output
+    assert "pscore install" in result.output
+    assert "pscore COMMAND --help" in result.output
+    assert "Local installation" in result.output
+    assert "Repository development" in result.output
+
+
+@pytest.mark.component
+@pytest.mark.subprocess
+def test_checkout_launcher_explains_missing_uv(tmp_path):
+    result = subprocess.run(
+        [str(env.REPO_ROOT / "pscore"), "--help"],
+        env={"PATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 127
+    assert "Install uv" in result.stderr
+    assert "./pscore --help" in result.stderr
 
 
 @pytest.fixture
@@ -30,6 +59,25 @@ def calls(monkeypatch, tmp_path):
 
 def commands(calls) -> list[str]:
     return [" ".join(cmd) for cmd, _ in calls]
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("command", ["show", "validate"])
+def test_config_role_typo_is_caught_before_starting_the_backend(calls, command):
+    result = runner.invoke(cli.app, ["config", command, "--role", "workers"])
+    assert result.exit_code == 2
+    assert "--role" in result.output
+    assert "worker" in result.output
+    assert not calls
+
+
+@pytest.mark.component
+def test_unknown_home_in_config_path_names_the_option(calls):
+    result = runner.invoke(cli.app, ["--config", "~pscore-no-such-test-user/settings.toml", "config", "show"])
+    assert result.exit_code == 2
+    assert "--config" in result.output
+    assert "home directory" in result.output
+    assert not calls
 
 
 @pytest.mark.component
@@ -71,6 +119,70 @@ def test_paths_without_a_suite_are_refused(calls):
     assert result.exit_code == 2
     assert "--part" in result.output
     assert calls == []
+
+
+@pytest.mark.component
+def test_cli_suite_accepts_a_checkout_relative_path(calls, monkeypatch):
+    monkeypatch.chdir(env.REPO_ROOT)
+    path = env.CLI_PROJECT / "src/pscore/dev_test.py"
+    result = runner.invoke(cli.app, ["test", "--part", "cli", str(path.relative_to(env.REPO_ROOT))])
+    assert result.exit_code == 0, result.output
+    assert calls[0][0][-1] == str(path)
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("profile", [[], ["--profile", "edit"]])
+@pytest.mark.parametrize("expression", ["misspelled", "unit and"])
+def test_invalid_test_tags_name_the_option_before_selecting_suites(calls, monkeypatch, profile, expression):
+    monkeypatch.setattr(cli.gates, "changed", lambda _: [])
+    result = runner.invoke(cli.app, ["test", "--part", "cli", *profile, "--tags", expression])
+    assert result.exit_code == 2, result.output
+    assert "--tags" in result.output
+    assert calls == []
+
+
+@pytest.mark.component
+def test_invalid_test_profile_names_the_option_and_choices(calls):
+    result = runner.invoke(cli.app, ["test", "--profile", "missing"])
+    assert result.exit_code == 2
+    assert "--profile" in result.output
+    assert "commit" in result.output
+
+
+@pytest.mark.component
+def test_test_profile_reports_an_empty_selection(calls, monkeypatch):
+    monkeypatch.setattr(cli.gates, "changed", lambda _: [])
+    result = runner.invoke(cli.app, ["test", "--profile", "edit"])
+    assert result.exit_code == 0
+    assert "No tests selected" in result.output
+    assert calls == []
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("group", ["ui", "analyze", "design", "evals"])
+def test_bare_developer_groups_show_their_commands(calls, group):
+    result = runner.invoke(cli.app, [group])
+    assert "Commands" in result.output
+
+
+@pytest.mark.component
+def test_eval_compare_finds_the_bundled_baseline_from_another_directory(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate.json"
+    shutil.copyfile(env.REPO_ROOT / "spikes/phase2/results/shape_reliability.json", candidate)
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(cli.app, ["evals", "compare", candidate.name])
+    assert result.exit_code == 0, result.output
+    assert "Statements with their own citations" in result.output
+
+
+@pytest.mark.component
+def test_eval_compare_names_the_file_with_invalid_results(tmp_path):
+    candidate = tmp_path / "candidate.json"
+    candidate.write_text('{"unexpected": true}')
+    result = runner.invoke(cli.app, ["evals", "compare", str(candidate)])
+    assert result.exit_code == 2, result.output
+    assert candidate.name in result.output
+    assert "JSON array" in result.output
 
 
 @pytest.mark.component
@@ -168,6 +280,18 @@ def test_dev_refuses_a_port_in_the_background(calls):
     result = runner.invoke(cli.app, ["dev", "--port", "5611", "--detach"])
     assert result.exit_code != 0
     assert "--port" in result.output
+    assert not env.ENV_FILE.exists()
+
+
+@pytest.mark.component
+def test_dev_reports_an_occupied_port_before_starting(calls, monkeypatch):
+    monkeypatch.setattr(cli.dev, "port_free", lambda port: port != 5470)
+    monkeypatch.setattr(cli.dev, "start_watchdog", lambda: pytest.fail("Dev started with an occupied port"))
+    result = runner.invoke(cli.app, ["dev"])
+    assert result.exit_code == 1
+    assert "5470" in result.output
+    assert "already in use" in result.output
+    assert calls == []
 
 
 @pytest.mark.component

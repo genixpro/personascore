@@ -10,8 +10,8 @@ import typer
 from pscore import env
 from pscore.ui.scenes import load_scenes
 
-design = typer.Typer(help="Inspect the screen inventory supporting docs/design/v1.md.")
-evals = typer.Typer(help="Evaluate real research outputs independently of the offline test suite.")
+design = typer.Typer(no_args_is_help=True, help="Inspect the screen inventory supporting docs/design/v1.md.")
+evals = typer.Typer(no_args_is_help=True, help="Evaluate real research outputs independently of the offline test suite.")
 BASELINE = Path("spikes/phase2/results/shape_reliability.json")
 
 
@@ -81,6 +81,17 @@ def grounding_rate(rows: list[dict]) -> float:
     return supported / total
 
 
+def read_grounding_rate(path: Path, argument: str) -> float:
+    """Read a saved result and identify its source if it cannot be evaluated."""
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("Expected a JSON array of evaluation results.")
+        return grounding_rate(rows)
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(f"{path.name}: {exc}", param_hint=argument) from exc
+
+
 @evals.command("scorecard-quality")
 def scorecard_quality(
     distances_only: Annotated[bool, typer.Option(help="Sweep distance cutoffs without grading the fixed rubrics.")] = False,
@@ -105,12 +116,13 @@ def run() -> None:
 
 @evals.command()
 def compare(
-    candidate: Path, baseline: Annotated[Path, typer.Option(help="Saved result from the same case.")] = BASELINE
+    candidate: Annotated[Path, typer.Argument(help="JSON results from pscore evals run.")],
+    baseline: Annotated[
+        Path | None, typer.Option(help="Saved results from the same case. Defaults to the release baseline.")
+    ] = None,
 ) -> None:
     """Compare statement-level grounding against a saved release baseline and fail on regression."""
-    try:
-        before, after = (grounding_rate(json.loads(path.read_text())) for path in (baseline, candidate))
-    except (ValueError, OSError) as exc:
-        raise typer.BadParameter(str(exc)) from exc
+    before = read_grounding_rate(baseline or env.REPO_ROOT / BASELINE, "--baseline")
+    after = read_grounding_rate(candidate, "candidate")
     typer.echo(f"Statements with their own citations: baseline {before:.1%}, candidate {after:.1%}")
     raise typer.Exit(int(after < before))

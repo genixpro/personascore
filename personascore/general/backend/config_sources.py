@@ -90,6 +90,10 @@ class InstallationSettings(BaseSettings):
         try:
             with path.open("rb") as stream:
                 sections: dict[str, object] = tomllib.load(stream)
+        except FileNotFoundError as error:
+            raise SettingsError(
+                f"Configuration file {path} does not exist. Choose an existing file or run config init."
+            ) from error
         except OSError as error:
             raise SettingsError(f"Cannot read configuration file {path}.") from error
         except (ValueError, UnicodeError) as error:
@@ -112,10 +116,13 @@ class InstallationSettings(BaseSettings):
         values: dict[str, object] = {}
         for override in os.environ.get("PSCORE_OVERRIDES", "").splitlines():
             name, separator, value = override.partition("=")
+            # Without a separator, the entire argument may be an accidentally pasted credential.
+            if not separator:
+                raise SettingsError("Use --set section.key=value for each override.")
             section, _, key = name.partition(".")
             model = cls.sections.get(section)
-            if not separator or model is None or key not in model.model_fields:
-                raise SettingsError(f"Unknown override {name!r}. Use section.key=value.")
+            if model is None or key not in model.model_fields:
+                raise SettingsError(f"Unknown override {name!r}. Run pscore config reference for setting names.")
             if not model.model_fields[key].repr:
                 raise SettingsError(f"Supply {name} through the environment or a mounted secret.")
             # TOML gives inline lists and booleans their types. Bare identifiers are convenient in a shell.

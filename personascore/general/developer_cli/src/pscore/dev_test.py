@@ -7,7 +7,9 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -90,6 +92,121 @@ def test_a_missing_or_broken_state_file_means_nothing_is_running(tmp_path):
 
 
 @pytest.mark.unit
+def test_stop_ignores_non_process_ids(tmp_path, monkeypatch):
+    path = tmp_path / "dev.json"
+    path.write_text(json.dumps({"api": -1, "web": 0, "other": True}))
+    signalled = []
+    monkeypatch.setattr(dev, "alive", lambda pid: signalled.append(pid) or True)
+    monkeypatch.setattr(dev, "_stop_group", signalled.append)
+    assert dev.stop(path) == []
+    assert signalled == []
+
+
+@pytest.mark.unit
+def test_detached_start_cleans_up_when_the_second_command_cannot_start(tmp_path, monkeypatch):
+    class Process:
+        pid = 12345
+
+        def wait(self, *, timeout):
+            pass
+
+    stopped = []
+    starters = iter([Process()])
+
+    def launch(*_args, **_kwargs):
+        try:
+            return next(starters)
+        except StopIteration:
+            raise FileNotFoundError("missing web executable") from None
+
+    monkeypatch.setattr(dev, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(dev, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(dev, "_stop_group", stopped.append)
+    monkeypatch.setattr(dev, "port_free", lambda _: True)
+    monkeypatch.setattr(dev.subprocess, "Popen", launch)
+    with pytest.raises(FileNotFoundError, match="missing web executable"):
+        dev.start_detached(dev.Ports(9101, 9102))
+    assert stopped == [12345]
+    assert not dev.STATE_FILE.exists()
+
+
+@pytest.mark.unit
+def test_detached_restart_waits_for_the_previous_server_to_release_its_port(tmp_path, monkeypatch):
+    released = []
+    monkeypatch.setattr(dev, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(dev, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(dev, "_stop_detached", lambda _: ["api", "web"])
+    monkeypatch.setattr(dev, "port_free", lambda port: port != 9101 or bool(released))
+    monkeypatch.setattr(dev.time, "sleep", released.append)
+
+    def launch(*_args, **_kwargs):
+        assert released, "Started the replacement before the previous server released its port"
+        raise OSError("fixture ends before spawning")
+
+    monkeypatch.setattr(dev.subprocess, "Popen", launch)
+    with pytest.raises(OSError, match="fixture ends"):
+        dev.start_detached(dev.Ports(9101, 9102))
+
+
+@pytest.mark.unit
+def test_a_second_detached_start_or_stop_cannot_replace_state_mid_startup(tmp_path, monkeypatch):
+    starting = threading.Event()
+    finish = threading.Event()
+
+    def launch_first(*_args, **_kwargs):
+        starting.set()
+        assert finish.wait(timeout=5)
+        raise OSError("fixture ends before spawning")
+
+    def spawn(*_args, **_kwargs):
+        assert not starting.is_set(), "A second start entered process launch"
+        return launch_first()
+
+    monkeypatch.setattr(dev, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(dev, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(dev, "port_free", lambda _: True)
+    monkeypatch.setattr(dev.subprocess, "Popen", spawn)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(dev.start_detached, dev.Ports(9101, 9102))
+        try:
+            assert starting.wait(timeout=5)
+            with pytest.raises(dev.StartError, match="already in progress"):
+                dev.start_detached(dev.Ports(9103, 9104))
+            with pytest.raises(dev.StartError, match="already in progress"):
+                dev.stop()
+        finally:
+            finish.set()
+        with pytest.raises(OSError, match="fixture ends"):
+            first.result(timeout=5)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("entry", [27001, {"pid": 27001, "started": "earlier"}])
+def test_stop_never_signals_a_stale_unowned_pid(tmp_path, monkeypatch, entry):
+    path = tmp_path / "dev.json"
+    path.write_text(json.dumps({"api": entry}))
+    signalled = []
+    monkeypatch.setattr(dev, "alive", lambda _: True)
+    monkeypatch.setattr(dev, "process_identity", lambda pid: dev.ProcessIdentity(pid, "later", "unrelated-process"))
+    monkeypatch.setattr(dev, "_stop_group", signalled.append)
+    assert dev.stop(path) == []
+    assert signalled == []
+
+
+@pytest.mark.unit
+def test_stop_recognizes_legacy_processes_only_from_the_same_checkout(tmp_path, monkeypatch):
+    path = tmp_path / "dev.json"
+    path.write_text(json.dumps({"api": 27001, "web": 27002}))
+    commands = {27001: f"uv run uvicorn {dev.API_APP} --reload", 27002: "pnpm run dev --strictPort"}
+    monkeypatch.setattr(dev, "process_identity", lambda pid: dev.ProcessIdentity(pid, "now", commands[pid]))
+    monkeypatch.setattr(dev, "process_directory", lambda pid: env.REPO_ROOT if pid == 27001 else tmp_path)
+    signalled = []
+    monkeypatch.setattr(dev, "_stop_group", signalled.append)
+    assert dev.stop(path) == ["api"]
+    assert signalled == [27001]
+
+
+@pytest.mark.unit
 def test_nothing_answers_on_a_closed_port():
     assert dev.answers("http://127.0.0.1:9/") is False
 
@@ -99,9 +216,10 @@ def test_nothing_answers_on_a_closed_port():
 def test_stop_ends_the_recorded_processes_and_removes_the_state_file(tmp_path):
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
     path = tmp_path / "dev.json"
-    path.write_text(json.dumps({"api": proc.pid, "web": 2**22 + 12345}))
     try:
-        assert dev.alive(proc.pid)
+        process = dev.process_identity(proc.pid)
+        assert process is not None
+        path.write_text(json.dumps({"api": {"pid": proc.pid, "started": process.started}, "web": 2**22 + 12345}))
         # Only the one that was running is reported; the stale id is ignored.
         assert dev.stop(path) == ["api"]
         assert proc.wait(timeout=10) != 0

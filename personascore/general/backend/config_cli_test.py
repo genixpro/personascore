@@ -22,7 +22,7 @@ def test_config_show_reports_effective_backend_and_redacts_credentials(monkeypat
     assert "synthetic-password" not in output
 
 
-def test_config_init_does_not_overwrite_an_existing_file(tmp_path, monkeypatch):
+def test_config_init_does_not_overwrite_an_existing_file(tmp_path, monkeypatch, capsys):
     path = tmp_path / "config.toml"
     monkeypatch.setenv("PSCORE_CONFIG", str(path))
     assert main(["init"]) == 0
@@ -30,6 +30,40 @@ def test_config_init_does_not_overwrite_an_existing_file(tmp_path, monkeypatch):
     original = path.read_bytes()
     assert main(["init"]) == 1
     assert path.read_bytes() == original
+    assert "config show" in capsys.readouterr().err
+
+
+def test_missing_config_file_explains_how_to_create_one(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "new-installation.toml"
+    monkeypatch.setenv("PSCORE_CONFIG", str(path))
+
+    assert main(["validate"]) == 1
+
+    error = capsys.readouterr().err
+    assert str(path) in error
+    assert "config init" in error
+
+
+def test_malformed_override_does_not_echo_the_input(monkeypatch, capsys):
+    monkeypatch.setenv("PSCORE_OVERRIDES", "synthetic-private-pasted-value")
+
+    assert main(["validate"]) == 1
+
+    error = capsys.readouterr().err
+    assert "--set section.key=value" in error
+    assert "synthetic-private-pasted-value" not in error
+
+
+def test_invalid_setting_names_its_toml_key_and_environment_variable(monkeypatch, capsys):
+    monkeypatch.setenv("DATA_BACKEND", "synthetic-invalid-value")
+
+    assert main(["validate"]) == 1
+
+    error = capsys.readouterr().err
+    assert "records.data_backend (DATA_BACKEND)" in error
+    assert "sqlite" in error
+    assert "https://errors.pydantic.dev" not in error
+    assert "synthetic-invalid-value" not in error
 
 
 @pytest.mark.parametrize(

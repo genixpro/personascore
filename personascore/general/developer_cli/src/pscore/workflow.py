@@ -10,8 +10,8 @@ from pscore import dev, env, gates, hooks
 from pscore.core import analyzers, coverage, reports
 from pscore.ui import browser, tokens
 
-ui = typer.Typer(help="Generate and check the web UI.")
-analyze = typer.Typer(help="Inspect module dependencies and code quality.")
+ui = typer.Typer(no_args_is_help=True, help="Generate and check the web UI.")
+analyze = typer.Typer(no_args_is_help=True, help="Inspect module dependencies and code quality.")
 
 
 @ui.command(name="tokens")
@@ -89,7 +89,7 @@ for analysis_name, analyzer in ANALYSES.items():
 
 def measured_coverage() -> analyzers.Report:
     """Run the full gate and use the line counts it just measured."""
-    if env.run([str(env.REPO_ROOT / "pscore"), "check"]):
+    if env.run([str(env.REPO_ROOT / "pscore"), "check"], stdout=2):
         raise typer.Exit(1)
     measured = json.loads((env.LOCAL_DIR / "coverage.json").read_text())
     return analyzers.Report(
@@ -134,7 +134,7 @@ def gallery() -> None:
 
 @analyze.command(name="coverage")
 def coverage_report() -> None:
-    """Measure and print per-module line coverage and floors."""
+    """Measure and print per-module line coverage and floors as JSON."""
     typer.echo(json.dumps(measured_coverage().to_json(), indent=2))
 
 

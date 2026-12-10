@@ -11,6 +11,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import uuid
 from io import StringIO
 from pathlib import Path
@@ -98,12 +99,15 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
 
 
 def tool_env() -> dict[str, str]:
-    """The environment the project's tools run in: this process's, unchanged.
+    """Keep the shell settings and let each project command select its own environment.
 
     `.env` is deliberately not merged in. The API and Vite each read the file themselves, and the tests must not
     see it at all (personascore/conftest.py): a developer's AUTH_DEV_USER would otherwise reach every test.
     """
-    return dict(os.environ)
+    settings = dict(os.environ)
+    if (active := settings.get("VIRTUAL_ENV")) and Path(active).resolve() == Path(sys.prefix).resolve():
+        settings.pop("VIRTUAL_ENV")
+    return settings
 
 
 def pnpm() -> list[str]:
@@ -124,9 +128,19 @@ def pnpm() -> list[str]:
     return ["npx", "--yes", pinned]
 
 
-def run(cmd: list[str], *, cwd: Path = REPO_ROOT, env: dict[str, str] | None = None) -> int:
-    """Run a tool in the foreground, with its output going straight to the terminal. Returns its exit code."""
-    return subprocess.run(cmd, cwd=cwd, env=env or tool_env(), check=False).returncode
+def run(cmd: list[str], *, cwd: Path = REPO_ROOT, env: dict[str, str] | None = None, stdout: int | None = None) -> int:
+    """Run a tool and return its exit code, inheriting stdout unless a file descriptor is supplied."""
+    try:
+        return subprocess.run(
+            cmd, cwd=cwd, env=env if env is not None else tool_env(), stdout=stdout, check=False
+        ).returncode
+    except FileNotFoundError as exc:
+        if exc.filename == cmd[0]:
+            tool = "Node.js (which includes npx)" if cmd[0] == "npx" else cmd[0]
+            typer.echo(f"Cannot start {cmd[0]}. Install {tool} and make sure it is on PATH.", err=True)
+        else:
+            typer.echo(f"Cannot start {cmd[0]}: {exc}", err=True)
+        return 127
 
 
 def config_command(*args: str) -> list[str]:
@@ -136,7 +150,9 @@ def config_command(*args: str) -> list[str]:
 
 def config_output(*args: str) -> str:
     """Read a machine-readable result, leaving configuration errors on stderr."""
-    result = subprocess.run(config_command(*args), cwd=REPO_ROOT, stdout=subprocess.PIPE, text=True, check=False)
+    result = subprocess.run(
+        config_command(*args), cwd=REPO_ROOT, env=tool_env(), stdout=subprocess.PIPE, text=True, check=False
+    )
     if result.returncode:
         raise typer.Exit(result.returncode)
     return result.stdout

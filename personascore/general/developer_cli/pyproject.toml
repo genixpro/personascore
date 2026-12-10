@@ -3,7 +3,7 @@ name = "pscore"
 version = "0.1.0"
 license = "MIT"
 license-files = ["LICENSE"]
-description = "pscore: the developer CLI for Persona Score (install, dev, test, lint, check)"
+description = "Persona Score CLI for hosted and local projects, scoring, and development"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "typer>=0.15",

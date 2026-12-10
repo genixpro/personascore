@@ -1,9 +1,4 @@
-"""The `pscore` commands: install, dev, stop, status, test, lint, format, check, build, generate, db, env.
-
-Each command is a short list of steps over the project's own tools (uv, pytest, ruff, basedpyright, pnpm, vitest,
-oxlint, tsc, stylelint). A step that fails does not stop the ones after it: a lint run reports everything wrong
-at once, and the command exits non-zero at the end.
-"""
+"""Entry point for Persona Score workflows, local installation, and repository development."""
 
 from __future__ import annotations
 
@@ -20,19 +15,31 @@ import typer
 
 from pscore import checks, deps, dev, docs_links, env, gates, practices, product, public_api, workflow
 from pscore.core import affected, coverage, testscan, testtags
+from pscore.core.errors import UsageError
 from pscore.ui import browser
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Persona Score product and development commands.")
+LOCAL = "Local installation"
+DEVELOPMENT = "Repository development"
+app = typer.Typer(
+    no_args_is_help=True,
+    add_completion=False,
+    help=(
+        "Work with Persona Score projects, personas, and scores from your terminal.\n\n"
+        "Hosted account: start with `pscore login`, then run `pscore workspace list`.\n\n"
+        "Local setup: start with `pscore install`, then run `pscore doctor`.\n\n"
+        "Run `pscore COMMAND --help` for arguments and options."
+    ),
+)
 generate_app = typer.Typer(no_args_is_help=True, help="Regenerate files that are derived from the code.")
 db_app = typer.Typer(no_args_is_help=True, help="Manage the configured data store.")
 config_app = typer.Typer(no_args_is_help=True, help="Inspect and initialize the installation configuration.")
 docs_app = typer.Typer(no_args_is_help=True, help="Check repository documentation.")
-app.add_typer(generate_app, name="generate")
-app.add_typer(db_app, name="db")
-app.add_typer(config_app, name="config")
-app.add_typer(docs_app, name="docs")
+app.add_typer(generate_app, name="generate", rich_help_panel=DEVELOPMENT)
+app.add_typer(db_app, name="db", rich_help_panel=LOCAL)
+app.add_typer(config_app, name="config", rich_help_panel=LOCAL)
+app.add_typer(docs_app, name="docs", rich_help_panel=DEVELOPMENT)
 judges_app = typer.Typer(no_args_is_help=True, help="Measure Judge configurations.")
-app.add_typer(judges_app, name="judges")
+app.add_typer(judges_app, name="judges", rich_help_panel=DEVELOPMENT)
 
 
 @judges_app.command(
@@ -45,11 +52,11 @@ def judge_benchmark(context: typer.Context) -> None:
     )
 
 
-app.command()(deps.deps)
-app.add_typer(practices.design, name="design")
-app.add_typer(practices.evals, name="evals")
-app.add_typer(workflow.ui, name="ui")
-app.add_typer(workflow.analyze, name="analyze")
+app.command(rich_help_panel=DEVELOPMENT)(deps.deps)
+app.add_typer(practices.design, name="design", rich_help_panel=DEVELOPMENT)
+app.add_typer(practices.evals, name="evals", rich_help_panel=DEVELOPMENT)
+app.add_typer(workflow.ui, name="ui", rich_help_panel=DEVELOPMENT)
+app.add_typer(workflow.analyze, name="analyze", rich_help_panel=DEVELOPMENT)
 product.register(app)
 
 APP_PATH = "personascore"
@@ -67,28 +74,46 @@ def configure(
 ) -> None:
     """Carry one set of installation overrides to every local process started by the command."""
     if selected := config or os.environ.get("PSCORE_CONFIG"):
-        os.environ["PSCORE_CONFIG"] = str(Path(selected).expanduser().resolve())
+        try:
+            path = Path(selected).expanduser()
+        except RuntimeError as error:
+            raise typer.BadParameter(
+                "Cannot expand the home directory. Give an explicit path.", param_hint="--config"
+            ) from error
+        os.environ["PSCORE_CONFIG"] = str(path.absolute())
     if overrides:
         if any("\n" in value or "\r" in value for value in overrides):
             raise typer.BadParameter("Use one line per setting.", param_hint="--set")
         os.environ["PSCORE_OVERRIDES"] = "\n".join(overrides)
 
 
+class ConfigRole(StrEnum):
+    """Settings roles accepted by the installation resolver."""
+
+    installation = "installation"
+    api = "api"
+    worker = "worker"
+    capture = "capture"
+    client = "client"
+
+
 @config_app.command()
 def show(
-    role: Annotated[str, typer.Option(help="Show installation, capture or unattended client settings.")] = "installation",
+    role: Annotated[
+        ConfigRole, typer.Option(help="Settings role. API and worker share installation settings.")
+    ] = ConfigRole.installation,
 ) -> None:
     """Show effective settings and their winning sources, with credentials redacted."""
-    args = ["--role", role] if role != "installation" else []
+    args = ["--role", role.value] if role != ConfigRole.installation else []
     raise typer.Exit(env.run(env.config_command("show", *args)))
 
 
 @config_app.command()
 def validate(
-    role: Annotated[str, typer.Option(help="Installation, api, worker, capture or client.")] = "installation",
+    role: Annotated[ConfigRole, typer.Option(help="Settings role to validate.")] = ConfigRole.installation,
 ) -> None:
     """Check a role's configuration offline."""
-    raise typer.Exit(env.run(env.config_command("validate", "--role", role)))
+    raise typer.Exit(env.run(env.config_command("validate", "--role", role.value)))
 
 
 @config_app.command()
@@ -219,12 +244,25 @@ def test_steps(parts: list[Part], marker: str | None, paths: list[str]) -> list[
     return steps
 
 
-@app.command()
+def test_paths(paths: list[str], part: Part) -> list[str]:
+    """Resolve caller-relative paths before changing to a suite's directory."""
+    suite_dir = env.CLI_PROJECT if part == Part.cli else env.REPO_ROOT
+    if Path.cwd() == suite_dir:
+        return paths
+    resolved = []
+    for value in paths:
+        path, separator, test = value.partition("::")
+        candidate = Path(path)
+        resolved.append(f"{candidate.resolve()}{separator}{test}" if candidate.exists() else value)
+    return resolved
+
+
+@app.command(rich_help_panel=LOCAL)
 def install() -> None:
     """Set up a checkout: create `.env` if missing, then install the Python and web dependencies and the browser.
 
-    The browser is the Chromium that page capture drives (personascore/sites/backend/browser.py). Playwright keeps
-    it in the user's cache, so after the first install this step only checks that it is there.
+    Install uv and Node.js first. Persona Score uses pnpm to install the web dependencies and Playwright to install
+    Chromium for page capture. You can run install again to pick up dependency changes.
     """
     created = not env.ENV_FILE.exists()
     env.ensure_env()
@@ -240,7 +278,7 @@ def install() -> None:
     finish(failed, "Install")
 
 
-@app.command(name="dev")
+@app.command(name="dev", rich_help_panel=LOCAL)
 def dev_command(
     detach: Annotated[bool, typer.Option("--detach", help="Start in the background and return once both answer.")] = False,
     port: Annotated[
@@ -249,68 +287,84 @@ def dev_command(
             "--port",
             min=1,
             max=65535,
-            help="Serve the web app on this port instead of the one in .env; the API keeps its own while it is free."
-            " For launchers that choose a free port, such as Claude's preview (.claude/launch.json).",
+            help="Serve the web app on this port in the foreground. The API keeps its configured port when available.",
         ),
     ] = None,
 ) -> None:
     """Start the API and the web app locally. Uses the configured data backend (see README.md)."""
-    env.ensure_env()
-    if not detach:
-        ports = dev.choose_ports(port)
-        typer.echo(f"Starting the API and the web app. Open http://localhost:{ports.web}  (Ctrl-C stops both.)")
-        raise typer.Exit(dev.run_foreground(ports))
-    if port is not None:
-        # status and stop find detached servers on the configured ports, so a detached run must use them.
-        typer.secho(
-            "--port runs in this terminal only; change PSCORE_WEB_PORT in .env to move a detached server.",
-            fg=typer.colors.RED,
+    if detach and port is not None:
+        raise typer.BadParameter(
+            "Set PSCORE_WEB_PORT in your installation configuration when using --detach.", param_hint="--port"
         )
-        raise typer.Exit(2)
-    ports = dev.configured_ports()
-    web = f"http://localhost:{ports.web}"
-    _, not_ready = dev.start_detached(ports)
+    try:
+        env.ensure_env()
+        ports = dev.choose_ports(port)
+        web = f"http://localhost:{ports.web}"
+        if not detach:
+            dev.check_ports(ports)
+            typer.echo(f"Starting the API and the web app. Open {web} (Ctrl-C stops both.)")
+            raise typer.Exit(dev.run_foreground(ports))
+        _, not_ready = dev.start_detached(ports)
+    except (dev.StartError, OSError) as exc:
+        typer.echo(f"Could not start the dev servers. {exc}", err=True)
+        raise typer.Exit(1) from exc
     if not_ready:
-        dev.stop()
         logs = dev.LOG_DIR.relative_to(env.REPO_ROOT)
-        typer.secho(f"Did not come up: {', '.join(not_ready)}. See {logs}/.", fg=typer.colors.RED)
+        typer.echo(f"Did not come up: {', '.join(not_ready)}. See {logs}/.", err=True)
         raise typer.Exit(1)
     typer.echo(f"Running in the background at {web}. `pscore stop` ends it; logs are in .local/logs/.")
 
 
-@app.command()
+@app.command(rich_help_panel=LOCAL)
 def stop() -> None:
     """Stop the dev servers that `pscore dev --detach` started."""
-    stopped = dev.stop()
+    try:
+        stopped = dev.stop()
+    except (dev.StartError, OSError) as exc:
+        typer.echo(f"Could not stop the dev servers. {exc}", err=True)
+        raise typer.Exit(1) from exc
     typer.echo(f"Stopped: {', '.join(stopped)}." if stopped else "Nothing was running.")
 
 
-@app.command()
+@app.command(rich_help_panel=LOCAL)
 def status() -> None:
     """Say whether the dev servers answer, and on which ports."""
     for server in dev.servers():
         typer.echo(f"{server.name:4} {'up' if dev.answers(server.url) else 'down':5} {server.url}")
 
 
-@app.command(name="test")
+@app.command(name="test", rich_help_panel=DEVELOPMENT)
 def run_tests(
-    paths: Annotated[list[str] | None, typer.Argument(help="Test files or folders, passed to the chosen suite.")] = None,
-    part: Annotated[list[Part] | None, typer.Option("--part", help="Suite to run; repeat for several.")] = None,
-    profile: Annotated[str | None, typer.Option(help="Use the edit, commit or wide selection.")] = None,
+    paths: Annotated[
+        list[str] | None, typer.Argument(help="Test files or folders, relative to the current directory.")
+    ] = None,
+    part: Annotated[list[Part] | None, typer.Option("--part", help="Suite to run. Repeat for several.")] = None,
+    profile: Annotated[str | None, typer.Option(help="Test selection from test-tags.toml.")] = None,
     marker: Annotated[
         str | None, typer.Option("-m", "--tags", help="Tag expression from test-tags.toml, e.g. 'unit'.")
     ] = None,
 ) -> None:
-    """Run the tests: backend (pytest), frontend (vitest) and the CLI's own. Give `--part` when passing paths."""
+    """Run backend, frontend and CLI tests. Select one suite with --part when passing paths.
+
+    Use --profile edit for changed modules, commit for affected modules, or wide for fast unit and component tests
+    across the repository.
+    """
     if paths and (part is None or len(part) != 1):
-        typer.secho("Paths belong to one suite: name it with --part backend|frontend|cli.", fg=typer.colors.RED)
-        raise typer.Exit(2)
-    if not profile:
-        finish(run_steps(test_steps(part or [], marker, paths or [])), "Tests")
-        return
+        raise typer.BadParameter("Name one suite when passing paths: backend, frontend or cli.", param_hint="--part")
+    if paths and profile:
+        raise typer.BadParameter("Use a profile or pass explicit paths.", param_hint="--profile")
     registry = testtags.load(env.REPO_ROOT)
-    if profile not in registry.profiles or paths:
-        raise typer.BadParameter("select edit, commit or wide without explicit paths")
+    if marker and marker.strip():
+        try:
+            testtags.check_names(testtags.parse_expr(marker), registry)
+        except UsageError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--tags") from exc
+    if not profile:
+        caller_paths = test_paths(paths, part[0]) if paths and part else []
+        finish(run_steps(test_steps(part or [], marker, caller_paths)), "Tests")
+        return
+    if profile not in registry.profiles:
+        raise typer.BadParameter(f"Choose from {', '.join(registry.profiles)}.", param_hint="--profile")
     policy = registry.profiles[profile]
     selected = affected.select(env.REPO_ROOT, gates.changed(env.REPO_ROOT), depth=policy.select)
     steps: list[Step] = []
@@ -324,16 +378,19 @@ def run_tests(
             continue
         selector = " and ".join(f"({x})" for x in (marker, policy.tags) if x)
         steps.extend(test_steps([suite], selector, chosen_paths))
+    if not steps:
+        typer.echo(f"No tests selected by the {profile} profile. Use --profile wide to cover all modules.")
+        return
     finish(run_steps(steps), "Tests")
 
 
-@app.command()
+@app.command(rich_help_panel=DEVELOPMENT)
 def lint(tighten: Annotated[bool, typer.Option("--tighten", help="Record reduced quality findings.")] = False) -> None:
     """Run every static check: ruff, basedpyright, the repository's own rules, oxlint, tsc, stylelint, oxfmt."""
     finish(run_steps(lint_steps(tighten=tighten)), "Lint")
 
 
-@app.command(name="format")
+@app.command(name="format", rich_help_panel=DEVELOPMENT)
 def format_command() -> None:
     """Rewrite files to the house format and apply the lint fixes that are safe."""
     steps: list[Step] = [
@@ -346,7 +403,7 @@ def format_command() -> None:
     finish(run_steps(steps), "Format")
 
 
-@app.command()
+@app.command(rich_help_panel=DEVELOPMENT)
 def check(
     no_review: Annotated[bool, typer.Option("--no-review", help="Skip the advisory agent design review.")] = False,
     snapshots: Annotated[bool, typer.Option("--snapshots", help="Also compare every screen with the last version.")] = False,
@@ -373,7 +430,7 @@ def check(
                             "--cov=personascore",
                             f"--cov-report=json:{backend}",
                         ],
-                        env={**os.environ, "COVERAGE_FILE": str(folder / ".coverage")},
+                        env={**env.tool_env(), "COVERAGE_FILE": str(folder / ".coverage")},
                     ),
                 ),
                 (
@@ -420,7 +477,7 @@ def check(
     finish(failed, "Check")
 
 
-@app.command()
+@app.command(rich_help_panel=DEVELOPMENT)
 def build() -> None:
     """Build the web app into dist/, which the API serves when the folder exists."""
     finish(run_steps([("web build (vite)", pnpm("run", "build"))]), "Build")
@@ -477,7 +534,7 @@ def db_reset(
     raise typer.Exit(env.run(["uv", "run", "python", "-m", "personascore.general.backend.store.reset", *args]))
 
 
-@app.command(name="env")
+@app.command(name="env", rich_help_panel=LOCAL)
 def env_command() -> None:
     """Show where this checkout runs: its database name and ports. Prints no secrets."""
     raise typer.Exit(env.run(env.config_command("env")))

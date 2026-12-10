@@ -1,6 +1,7 @@
 """The `.env` handling and tool lookup: what a fresh checkout gets, and that a developer's values are never changed."""
 
 import json
+import sys
 
 import pytest
 
@@ -46,6 +47,26 @@ def test_ensure_env_leaves_a_complete_file_untouched(tmp_path):
 def test_pnpm_on_the_path_is_used_directly(monkeypatch):
     monkeypatch.setattr(env.shutil, "which", lambda _: "/usr/bin/pnpm")
     assert env.pnpm() == ["pnpm"]
+
+
+def test_tool_environment_clears_the_cli_venv_without_losing_other_settings(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "cli" / ".venv"))
+    monkeypatch.setenv("VIRTUAL_ENV", "cli/.venv")
+    monkeypatch.setenv("PSCORE_CONFIG", "example.toml")
+    child = env.tool_env()
+    assert "VIRTUAL_ENV" not in child
+    assert child["PSCORE_CONFIG"] == "example.toml"
+    assert env.os.environ["VIRTUAL_ENV"] == "cli/.venv"
+
+
+def test_run_reports_missing_dependencies_without_raising(monkeypatch, capsys):
+    def missing(*_args, **_kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "npx")
+
+    monkeypatch.setattr(env.subprocess, "run", missing)
+    assert env.run(["npx", "--yes", "pnpm"]) == 127
+    assert "npx" in capsys.readouterr().err
 
 
 def test_without_pnpm_the_pinned_version_runs_through_npx(monkeypatch, tmp_path):
