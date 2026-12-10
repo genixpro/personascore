@@ -20,6 +20,14 @@ HOSTED = "https://app.personascore.app"
 SERVICE = "Persona Score CLI"
 
 
+class ConfigurationError(typer.Exit):
+    """Print a copyable path without Rich's terminal-width wrapping."""
+
+    def __init__(self, message: str, path: Path, recovery: str) -> None:
+        super().__init__(code=2)
+        typer.echo(f"Error: {message}\n{path}\n{recovery}", err=True)
+
+
 def origin(value: str) -> str:
     """Permit HTTPS installation origins and HTTP loopback during local development."""
     try:
@@ -58,10 +66,12 @@ def config() -> dict[str, Any]:
     except FileNotFoundError:
         return {"active": "local", "hosts": {}}
     except OSError:
-        raise typer.BadParameter(f"Cannot read {path}. Check the configuration directory and its permissions.") from None
+        raise ConfigurationError(
+            "Cannot read CLI context.", path, "Check the configuration directory and its permissions."
+        ) from None
     except (ValueError, KeyError, TypeError):
         pass
-    raise typer.BadParameter(f"Invalid CLI context in {path}. Restore it or move it aside and run pscore login.")
+    raise ConfigurationError("Invalid CLI context.", path, "Restore it or move it aside and run pscore login.")
 
 
 def _valid_profile(profile: object) -> bool:
@@ -85,7 +95,9 @@ def lock() -> Iterator[None]:
             fcntl.flock(stream, fcntl.LOCK_EX)
             yield
     except OSError:
-        raise typer.BadParameter(f"Cannot update CLI configuration in {root}. Check its path and permissions.") from None
+        raise ConfigurationError(
+            "Cannot update CLI configuration.", root / "contexts.json", "Check its path and permissions."
+        ) from None
 
 
 def save(value: dict[str, Any]) -> None:

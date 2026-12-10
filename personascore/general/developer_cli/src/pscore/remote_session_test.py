@@ -31,22 +31,25 @@ def test_login_rejects_invalid_origin_before_launching_browser(host, monkeypatch
 
 @pytest.mark.parametrize("profile", [None, {}, {"key": 7}])
 def test_status_explains_malformed_context(tmp_path, monkeypatch, profile):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("COLUMNS", "48")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ("long-configuration-directory-" * 4)))
     host = "https://score.example.test"
     with session.lock():
         session.save({"active": host, "hosts": {host: profile}})
     result = CliRunner().invoke(app, ["auth", "status"])
     assert result.exit_code == 2, result.output
-    assert "contexts.json" in result.stderr
+    assert str(session.directory() / "contexts.json") in result.stderr
     assert "move it aside" in result.stderr
 
 
 def test_context_selection_explains_blocked_configuration_directory(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("COLUMNS", "48")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ("long-configuration-directory-" * 4)))
+    session.directory().parent.mkdir()
     session.directory().write_text("a file cannot be used as a configuration directory")
     result = CliRunner().invoke(app, ["context", "use", "local"])
     assert result.exit_code == 2, result.output
-    assert "personascore/contexts.json" in result.stderr
+    assert str(session.directory() / "contexts.json") in result.stderr
     assert "directory" in result.stderr
 
 

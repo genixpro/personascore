@@ -115,7 +115,7 @@ def login(host: Annotated[str, typer.Option(help="Installation URL. HTTPS except
                         "Remove the previous session in Connected terminals in the web app. Automatic disconnect failed.",
                         err=True,
                     )
-    except typer.BadParameter:
+    except (typer.BadParameter, session.ConfigurationError):
         with suppress(typer.BadParameter):
             session.request(host, "POST", "/api/cli/disconnect", json={"refresh_token": pair["refresh_token"]})
         if stored:
