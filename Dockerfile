@@ -1,5 +1,5 @@
 # Build the static web application from the same revision as the API.
-FROM node:24-bookworm-slim AS web
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install -g pnpm@12.25.1 && pnpm install --frozen-lockfile
@@ -7,8 +7,8 @@ COPY tsconfig.json .oxlintrc.json ./
 COPY personascore ./personascore
 RUN pnpm run build
 
-FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
-FROM python:3.13-slim-bookworm AS base
+FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS base
 WORKDIR /app
 ENV ENV=cloud PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1
 
