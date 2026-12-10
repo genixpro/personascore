@@ -24,6 +24,8 @@ STANDARD_PANEL = " + ".join(STANDARD_MODELS) + " (3 each)"
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # <repo>/personascore/general/backend/config.py
 
+type DataBackend = Literal["filesystem", "mongodb", "postgresql", "sqlite"]
+
 
 class Settings(BaseSettings):
     """Every setting the API and the worker read, in one place.
@@ -84,6 +86,20 @@ class Settings(BaseSettings):
         return self.gcp_project
 
     # storage
+    data_backend: DataBackend | None = Field(default=None, description="Repository storage engine.")
+    data_root: Path = Field(default=Path(".local/data"), description="Filesystem repository directory.")
+    sqlite_path: Path = Field(default=Path(".local/personascore_dev.sqlite3"), description="SQLite database path.")
+    postgresql_url: str = Field(default="", repr=False, description="PostgreSQL connection URI.")
+
+    @property
+    def selected_data_backend(self) -> DataBackend:
+        """Keep explicitly configured MongoDB installations and hosted defaults on MongoDB."""
+        if self.data_backend:
+            return self.data_backend
+        if self.env != "local" or {"mongodb_uri", "mongodb_db"} & self.model_fields_set:
+            return "mongodb"
+        return "filesystem"
+
     mongodb_uri: str = Field(default="mongodb://localhost:27017", description="MongoDB connection string.")
     mongodb_db: str = Field(
         default="personascore_dev", description="Database name. `pscore dev` writes one into `.env` for local work."

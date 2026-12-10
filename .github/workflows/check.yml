@@ -8,6 +8,17 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: personascore_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      PSCORE_TEST_POSTGRESQL_URL: postgresql://postgres@127.0.0.1:5432/personascore_test
     steps:
       - name: Start MongoDB with transactions for workspace ownership changes
         run: |
@@ -43,3 +54,34 @@ jobs:
           name: ui-diffs
           path: .local/ui-diffs
           if-no-files-found: ignore
+  storage-parity:
+    name: Repository parity (${{ matrix.backend }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [filesystem, sqlite, postgresql]
+    services:
+      postgres:
+        image: ${{ matrix.backend == 'postgresql' && 'postgres:17-alpine' || '' }}
+        env:
+          POSTGRES_DB: personascore_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      PYTEST_XDIST_AUTO_NUM_WORKERS: '2'
+      PERSONASCORE_TEST_DATA_BACKEND: ${{ matrix.backend }}
+      PSCORE_TEST_POSTGRESQL_URL: postgresql://postgres@127.0.0.1:5432/personascore_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: |
+          pipx install uv==0.13.9
+          npm install --global pnpm@12.25.1
+          ./pscore install
+          ./pscore test --part backend --tags mongo

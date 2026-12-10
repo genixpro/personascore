@@ -70,14 +70,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     Everything before `yield` runs once before the first request, everything after it once at shutdown.
     """
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    # Cloud releases prepare Atlas before promotion. A local checkout still bootstraps its own database.
-    if get_settings().env == "local":
-        try:
-            store = Store()
-            await store.ensure_indexes()
-            await seed_directory(store)
-        except Exception:
-            log.exception("could not ensure database indexes at startup")
+    # Hosted MongoDB releases install indexes before promotion. New installations initialize on first use.
+    settings = get_settings()
+    if settings.env == "local" or settings.selected_data_backend != "mongodb":
+        store = Store()
+        await store.ensure_indexes()
+        await seed_directory(store)
     sweeper = (
         asyncio.create_task(local_sweeper(), name="local-sweep") if isinstance(work.get_queue(), work.LocalQueue) else None
     )
@@ -111,7 +109,7 @@ def create_app() -> FastAPI:
             allow_headers=["Authorization", "Last-Event-ID"],
             max_age=3600,
         )
-    app.state.hub = EventHub(mode=settings.events_mode)
+    app.state.hub = EventHub(lambda: Store().events, mode=settings.events_mode)
 
     @app.middleware("http")
     async def no_browser_cache(request: Request, call_next: RequestResponseEndpoint) -> Response:

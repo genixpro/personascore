@@ -12,16 +12,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections import defaultdict, deque
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
 
-from pymongo import ASCENDING
-from pymongo.asynchronous.database import AsyncDatabase
-from pymongo.errors import OperationFailure, PyMongoError
-
-from personascore.general.backend.events.log import EVENTS, EventDoc
+from personascore.general.backend.events.log import EventDoc, EventLog
 from personascore.ontology.backend import now
 
 log = logging.getLogger(__name__)
@@ -35,16 +30,8 @@ RESET: EventDoc = {"reset": True}  # put on a queue that overflowed: the browser
 class EventHub:
     """Fans the event log out to this instance's open streams: one watcher per process, many subscribers."""
 
-    def __init__(self, db_factory: Callable[[], AsyncDatabase[dict[str, Any]]] | None = None, mode: str = "auto") -> None:
-        """`mode`: "auto" tries a change stream and falls back to polling; "poll" never watches.
-
-        `db_factory` gives the database to watch; by default the app's (tests pass their own).
-        """
-        if db_factory is None:
-            from personascore.general.backend.store.store import get_db  # noqa: PLC0415  # store imports events: import late
-
-            db_factory = get_db
-        self._db_factory = db_factory
+    def __init__(self, feed: Callable[[], EventLog], mode: str = "auto") -> None:
+        self._feed = feed
         self._mode = mode
         self._subs: dict[str, set[asyncio.Queue[EventDoc]]] = defaultdict(set)
         self._task: asyncio.Task[None] | None = None
@@ -107,10 +94,12 @@ class EventHub:
         while True:
             try:
                 # Ask the factory each attempt, on this loop, so the client belongs to the loop running the watcher.
-                db = self._db_factory()
-                if self._mode == "auto" and await self._watch(db):
-                    return
-                await self._poll(db)
+                feed = self._feed()
+                if self._mode == "auto":
+                    self.watching = "change_stream"
+                    async for event in feed.changes():
+                        self.publish(_public(event))
+                await self._poll(feed)
                 return
             # Cancellation is how `stop` ends the watcher; it must not be swallowed by the retry below.
             except asyncio.CancelledError:
@@ -122,66 +111,21 @@ class EventHub:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30.0)
 
-    async def _watch(self, db: AsyncDatabase[dict[str, Any]]) -> bool:
-        """Follow inserts with a change stream. Returns False if the server cannot do that."""
-        token = None
-        try:
-            while True:
-                # Only inserts matter: events are written once and never updated; TTL deletions are ignored.
-                # `resume_after` restarts after the last event delivered; max_await_time_ms makes `try_next`
-                # return every second when idle, so the loop re-checks that the stream is still alive.
-                async with await db[EVENTS].watch(
-                    [{"$match": {"operationType": "insert"}}], resume_after=token, max_await_time_ms=1000
-                ) as stream:
-                    self.watching = "change_stream"
-                    log.info("event hub: following the event log with a change stream")
-                    while stream.alive:
-                        change = await stream.try_next()
-                        if change is not None:
-                            token = stream.resume_token
-                            self.publish(_public(change["fullDocument"]))
-        except OperationFailure as e:
-            # 40573: change streams need a replica set (local single-node MongoDB). 40324 is "unrecognised pipeline
-            # stage", from servers with no `$changeStream` at all. The message check catches other wordings.
-            if e.code in (40573, 40324) or "replica set" in str(e).lower():
-                log.info("event hub: change streams unavailable (%s); polling instead", e.code)
-                return False
-            raise
-        except PyMongoError:
-            # Before the first event we can't resume, so let `_run` retry from scratch with its back-off.
-            if token is None:
-                raise
-            # After a network blip or failover, resume from the last token so no insert is missed.
-            log.warning("event hub: change stream interrupted; resuming", exc_info=True)
-            return await self._watch(db)
-
-    async def _poll(self, db: AsyncDatabase[dict[str, Any]]) -> None:
-        """Follow the log by re-reading recent events twice a second, for MongoDB without change streams."""
+    async def _poll(self, feed: EventLog) -> None:
+        """Follow the durable log, tolerating skew between writers and paginating through bursts."""
         self.watching = "poll"
-        # Re-reading an overlap window returns events already published, so remember recent ids. The deque bounds
-        # the memory (oldest id forgotten first) and the set makes the membership test O(1).
-        seen: deque[str] = deque(maxlen=5000)
-        seen_set: set[str] = set()
-        # Start from now: a fresh hub has no streams yet, and each stream replays its own backlog from the log.
-        cursor = now()
+        seen: set[str] = set()
+        start = now() - POLL_OVERLAP
         while True:
-            # Read from a little before the newest `at` seen: `at` comes from each writer's clock, so an event can
-            # land with a timestamp slightly earlier than one already read. Sorted by `at` so the cursor only moves
-            # forward; the limit bounds one tick's work, and the rest comes on the next tick.
-            batch = (
-                await db[EVENTS].find({"at": {"$gte": cursor - POLL_OVERLAP}}).sort("at", ASCENDING).limit(1000).to_list()
-            )
-            for ev in batch:
-                if ev["_id"] in seen_set:
-                    continue
-                # A full deque drops its oldest id on append without telling us; forget that id from the set first
-                # so the two stay in step.
-                if len(seen) == seen.maxlen:
-                    seen_set.discard(seen[0])
-                seen.append(ev["_id"])
-                seen_set.add(ev["_id"])
-                self.publish(_public(ev))
-                cursor = max(cursor, ev["at"])
+            next_start = now() - POLL_OVERLAP
+            # Remember only the notices that the next overlap can return.
+            overlap: set[str] = set()
+            async for event in feed.recent(start):
+                if event["_id"] not in seen:
+                    self.publish(_public(event))
+                if event["at"] >= next_start:
+                    overlap.add(event["_id"])
+            seen, start = overlap, next_start
             await asyncio.sleep(POLL_INTERVAL)
 
 

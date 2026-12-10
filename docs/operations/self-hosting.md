@@ -4,11 +4,41 @@
 
 For local scoring, install from a clone or extracted source archive with uv and Node. Run `./pscore install` and see the [worked example](../../examples/landing-page/README.md). The foreground CLI stores optional workspace data in the directory you choose. Exclude its `.personascore/` folder from version control when it contains private briefs or captures.
 
-For the local web interface, use the loopback MongoDB replica set and startup commands in the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. Model-backed work requires an operator-owned Vertex AI project and credentials. For Standard scorecard jobs, configure OPENAI_API_KEY on the worker. It is used for on-demand OpenAI grading and, for runs of GRADING_BATCH_MIN_CARDS (default 6) or more scorecards, for OpenAI Batch. The worker sends the captured PDF and grading rubric to the configured providers.
+For the local web interface, run `./pscore dev` after installing from the [README](../../README.md). The local development identity skips interactive authentication. Keep the local instance on your machine. Model-backed work requires an operator-owned Vertex AI project and credentials. For Standard scorecard jobs, configure OPENAI_API_KEY on the worker. It is used for on-demand OpenAI grading and, for runs of GRADING_BATCH_MIN_CARDS (default 6) or more scorecards, for OpenAI Batch. The worker sends the captured PDF and grading rubric to the configured providers.
+
+## Choose record storage
+
+Put one of these configurations in the installation’s `.env`, or supply the same environment to the API, worker and CLI. Restart running processes after changing settings.
+
+| Backend | Configuration | Deployment |
+| --- | --- | --- |
+| Filesystem | `DATA_BACKEND=filesystem` and optionally `DATA_ROOT=.local/data` | Default for new local clones. One POSIX host with a persistent disk supporting file locks and atomic rename. |
+| SQLite | `DATA_BACKEND=sqlite` and optionally `SQLITE_PATH=.local/personascore_dev.sqlite3` | One host. The app creates the database and uses WAL journaling. |
+| PostgreSQL | `DATA_BACKEND=postgresql` and `POSTGRESQL_URL=postgresql://localhost/personascore_dev` | Create the database first, and grant the application role permission to create and update its tables. |
+| MongoDB | `DATA_BACKEND=mongodb`, `MONGODB_URI=mongodb://localhost:27017`, `MONGODB_DB=personascore_dev` | Use a replica set for transactional team operations. |
+
+For a local MongoDB replica set:
+
+```sh
+docker run -d --name personascore-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+docker exec personascore-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+```
+
+The filesystem backend commits a complete snapshot under an interprocess lock. Its cost grows with the size of the installation. SQL stores records individually and indexes tenant and record identifiers. Transactions serialize within one installation. Record storage and artifact storage are separate settings. API and worker processes need the same `FILES_ROOT` or GCS bucket.
+
+An explicit backend selection takes precedence. Existing installations configured with `MONGODB_DB` or `MONGODB_URI` and existing hosted defaults continue using MongoDB. If an older local installation used MongoDB entirely through implicit defaults, set `DATA_BACKEND=mongodb` before upgrading. Selecting a different backend opens its own dataset. Existing portable CLI folders remain accessible with `--workspace`.
+
+Run the repository and API conformance tests against a single backend with
+`PERSONASCORE_TEST_DATA_BACKEND=filesystem ./pscore test --part backend --tags mongo`.
+The historical `mongo` tag selects the shared repository tests. Substitute `sqlite`, `mongodb`, or `postgresql` to
+run the same checks. PostgreSQL tests require a disposable `personascore_*` database configured through
+`PSCORE_TEST_POSTGRESQL_URL` and permission to create isolated schemas.
+
+Stop writers while taking a coordinated backup of records and artifacts. Copy the filesystem backend's data directory, use SQLite's `.backup` command, use `pg_dump` for PostgreSQL, or use `mongodump` for MongoDB. Restore into a separate location using the same backend, restore the artifacts, and verify a saved project and its evidence before directing clients there.
 
 ## Operate a hosted instance
 
-Build the Dockerfile targets `runtime`, `worker`, and `capture` from the same revision. Pin their image digests for promotion and recovery. The API serves the compiled UI. Use HTTPS, your own Firebase project and authorized domain, and a MongoDB replica set with a dedicated application user. Configure `ENV=cloud`, `GCP_PROJECT`, the Firebase web settings, and `MCP_ORIGIN` on the API. Set `BILLING_ORIGIN` to your HTTPS UI origin. Keep credentials in the operator's secret manager.
+Build the Dockerfile targets `runtime`, `worker`, and `capture` from the same revision. Pin their image digests for promotion and recovery. The API serves the compiled UI. Use HTTPS, your own Firebase project and authorized domain, and a persistent storage backend accessible from both API and worker instances. Configure `ENV=cloud`, `GCP_PROJECT`, the Firebase web settings, and `MCP_ORIGIN` on the API. Set `BILLING_ORIGIN` to your HTTPS UI origin. Keep credentials in the operator's secret manager.
 
 Configure the API and worker with the same database and private file store. For the Google Cloud deployment, set `FILES_BACKEND=gcs`, `GCS_BUCKET`, and `WORK_BACKEND=cloud_tasks`; configure the queue, worker job, dispatch identity and region for your own project. Give the API enqueue and file-read access. Give the worker only the storage, model and capture-invocation permissions it needs. The API and worker must agree on the queue and artifact locations.
 

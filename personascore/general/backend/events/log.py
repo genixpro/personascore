@@ -15,17 +15,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import AfterValidator, Field
 from pymongo import ASCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import OperationFailure
 
 from personascore.ontology.backend import now
 from personascore.ontology.backend.ids import ProjectId
 from personascore.ontology.backend.stored import StoredDocument, StoredId
+
+if TYPE_CHECKING:
+    from personascore.general.backend.store.mongo import Db
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +90,7 @@ class EventCounter(StoredDocument):
     seq: int = Field(default=0, ge=0, description="The last sequence number handed out; 0 before the first event.")
 
 
-async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
+async def ensure_indexes(db: Db) -> None:
     """Create the event log's indexes (called from `Store.ensure_indexes`)."""
     # (project_id, seq) serves `since` and the replay, and its uniqueness turns any duplicate sequence number into an
     # error instead of a silently repeated event.
@@ -96,7 +100,7 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
     await db[EVENTS].create_index([("at", ASCENDING)], expireAfterSeconds=int(RETAIN.total_seconds()))
 
 
-async def append(db: AsyncDatabase[dict[str, Any]], project_id: str, topics: Iterable[str]) -> EventDoc:
+async def append(db: Db, project_id: str, topics: Iterable[str]) -> EventDoc:
     """Record that these topics changed in a project. Returns the event."""
     # Unknown topics are dropped and the rest sorted, so an event's topics are a stable, browser-known set.
     names = sorted({t for t in topics if t in TOPICS})
@@ -116,13 +120,13 @@ async def append(db: AsyncDatabase[dict[str, Any]], project_id: str, topics: Ite
     return event
 
 
-async def latest_seq(db: AsyncDatabase[dict[str, Any]], project_id: str) -> int:
+async def latest_seq(db: Db, project_id: str) -> int:
     """The project's latest sequence number, or 0 for a project that has never had an event."""
     doc = await db[SEQS].find_one({"_id": project_id})
     return EventCounter.model_validate(doc).seq if doc else 0
 
 
-async def since(db: AsyncDatabase[dict[str, Any]], project_id: str, after: int, limit: int) -> list[EventDoc]:
+async def since(db: Db, project_id: str, after: int, limit: int) -> list[EventDoc]:
     """Events after `after`, oldest first, at most `limit`."""
     cursor = db[EVENTS].find({"project_id": project_id, "seq": {"$gt": after}}).sort("seq", ASCENDING).limit(limit)
     return await cursor.to_list()
@@ -131,7 +135,7 @@ async def since(db: AsyncDatabase[dict[str, Any]], project_id: str, after: int, 
 class EventLog:
     """Repository for the event log. Reached as `store.events`, so callers never need the database handle."""
 
-    def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
+    def __init__(self, db: Db) -> None:
         self._db = db
 
     async def ensure_indexes(self) -> None:
@@ -150,6 +154,33 @@ class EventLog:
         """The project's events after `after`, oldest first, at most `limit`."""
         return await since(self._db, project_id, after, limit)
 
+    async def changes(self) -> AsyncIterator[EventDoc]:
+        """Follow native inserts when available. Exhaustion selects durable polling."""
+        if not isinstance(self._db, AsyncDatabase):
+            return
+        try:
+            async with await self._db[EVENTS].watch(
+                [{"$match": {"operationType": "insert"}}], max_await_time_ms=1000
+            ) as stream:
+                # The driver resumes supported transient errors using its last delivered token.
+                async for change in stream:
+                    yield change["fullDocument"]
+        except OperationFailure as error:
+            if error.code not in (40573, 40324) and "replica set" not in str(error).lower():
+                raise
+
+    async def recent(self, start: datetime, *, page_size: int = 1000) -> AsyncIterator[EventDoc]:
+        """Walk every notice since start, including bursts with equal writer timestamps."""
+        where: EventDoc = {"at": {"$gte": start}}
+        while True:
+            page = await self._db[EVENTS].find(where).sort([("at", 1), ("_id", 1)]).limit(page_size).to_list()
+            for row in page:
+                yield row
+            if len(page) < page_size:
+                return
+            last = page[-1]
+            where = {"$or": [{"at": {"$gt": last["at"]}}, {"at": last["at"], "_id": {"$gt": last["_id"]}}]}
+
     def for_project(self, project_id: str, interval: float = 0.5) -> ProjectEvents:
         """A coalescing writer for one project's events (see ProjectEvents)."""
         return ProjectEvents(self._db, project_id, interval)
@@ -165,7 +196,7 @@ class ProjectEvents:
     Use from inside a running event loop.
     """
 
-    def __init__(self, db: AsyncDatabase[dict[str, Any]], project_id: str, interval: float = 0.5) -> None:
+    def __init__(self, db: Db, project_id: str, interval: float = 0.5) -> None:
         self.db, self.project_id, self.interval = db, project_id, interval
         self._pending: set[str] = set()
         self._timer: asyncio.TimerHandle | None = None

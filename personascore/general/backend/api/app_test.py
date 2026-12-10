@@ -7,7 +7,6 @@ go through httpx's ASGITransport into the app in memory.
 from __future__ import annotations
 
 import asyncio
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -169,6 +168,10 @@ class _Lifecycle:
             finally:
                 life.calls.append("sweeper.stopped")
 
+        async def seed_directory(_store):
+            pass
+
+        monkeypatch.setattr(app_module, "seed_directory", seed_directory)
         monkeypatch.setattr(app_module, "Store", _Store)
         monkeypatch.setattr(app_module, "close_clients", close_clients)
         monkeypatch.setattr(app_module, "local_sweeper", local_sweeper)
@@ -206,18 +209,14 @@ async def test_other_queues_get_no_sweeper(monkeypatch: pytest.MonkeyPatch, tmp_
 
 
 @pytest.mark.unit
-async def test_the_server_still_starts_when_indexes_cannot_be_ensured(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
-):
-    """A database that is briefly unreachable at start-up is logged, not fatal, so /api/health still answers."""
+async def test_failed_storage_initialization_prevents_local_startup(monkeypatch, tmp_path):
+    """A local server may serve requests only after installing its storage constraints."""
     app = _build(monkeypatch, tmp_path / "no-build")
     life = _Lifecycle(indexes_fail=True)
     life.install(monkeypatch, app)
-    with caplog.at_level(logging.ERROR, logger=app_module.__name__):
+    with pytest.raises(ConnectionError, match="database unreachable"):
         async with app_module.lifespan(app):
             pass
-    assert "could not ensure database indexes" in caplog.text, f"the failure must be logged; got {caplog.text!r}"
-    assert life.calls[-2:] == ["hub.stop", "close_clients"], f"shut-down must still run; got {life.calls}"
 
 
 @pytest.mark.component

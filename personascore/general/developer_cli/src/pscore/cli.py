@@ -24,7 +24,7 @@ from pscore.ui import browser
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Persona Score product and development commands.")
 generate_app = typer.Typer(no_args_is_help=True, help="Regenerate files that are derived from the code.")
-db_app = typer.Typer(no_args_is_help=True, help="Manage the local MongoDB database.")
+db_app = typer.Typer(no_args_is_help=True, help="Manage the configured data store.")
 app.add_typer(generate_app, name="generate")
 app.add_typer(db_app, name="db")
 
@@ -179,7 +179,7 @@ def dev_command(
         ),
     ] = None,
 ) -> None:
-    """Start the API and the web app locally. Needs a MongoDB at MONGODB_URI (see README.md)."""
+    """Start the API and the web app locally. Uses the configured data backend (see README.md)."""
     env.ensure_env()
     if not detach:
         ports = dev.choose_ports(port)
@@ -396,13 +396,15 @@ def db_calibrate_scorecards(
 def db_reset(
     yes: Annotated[bool, typer.Option("--yes", help="Confirm: this deletes every project in the local database.")] = False,
 ) -> None:
-    """Drop the local database (MONGODB_DB) and rebuild its indexes. Only databases named personascore_* are touched."""
-    name = env.setting("MONGODB_DB")
-    if not name.startswith(env.DB_PREFIX):
-        typer.secho(f"MONGODB_DB is '{name}': only databases named {env.DB_PREFIX}* are reset.", fg=typer.colors.RED)
-        raise typer.Exit(1)
+    """Reset the configured local installation after explicit confirmation."""
+    backend = env.data_backend()
+    if backend == "mongodb":
+        name = env.setting("MONGODB_DB")
+        if not name.startswith(env.DB_PREFIX):
+            typer.secho(f"MONGODB_DB is '{name}': only databases named {env.DB_PREFIX}* are reset.", fg=typer.colors.RED)
+            raise typer.Exit(1)
     if not yes:
-        typer.echo(f"This deletes everything in '{name}'. Run again with --yes to do it.")
+        typer.echo(f"This deletes every project in the configured {backend} store. Run again with --yes to do it.")
         raise typer.Exit(1)
     # The app's own module does the drop: it knows the store, and repeats the name and environment checks.
     raise typer.Exit(env.run(["uv", "run", "python", "-m", "personascore.general.backend.store.reset"]))
@@ -412,6 +414,15 @@ def db_reset(
 def env_command() -> None:
     """Show where this checkout runs: its database name and ports. Prints no secrets."""
     typer.echo(f"{'repo':16} {env.REPO_ROOT}")
-    for name in ("MONGODB_DB", "PSCORE_API_PORT", "PSCORE_WEB_PORT"):
+    backend = env.data_backend()
+    typer.echo(f"{'DATA_BACKEND':16} {backend}")
+    location = {"filesystem": ("DATA_ROOT", ".local/data"), "sqlite": ("SQLITE_PATH", ".local/personascore_dev.sqlite3")}
+    if backend in location:
+        key, default = location[backend]
+        path = env.REPO_ROOT / (os.environ.get(key) or env.read_env().get(key, default))
+        typer.echo(f"{key:16} {path.resolve()}")
+    if backend == "mongodb":
+        typer.echo(f"{'MONGODB_DB':16} {env.setting('MONGODB_DB')}")
+    for name in ("PSCORE_API_PORT", "PSCORE_WEB_PORT"):
         typer.echo(f"{name:16} {env.setting(name)}")
     typer.echo(f"{'pnpm':16} {' '.join(env.pnpm())}")

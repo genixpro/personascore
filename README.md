@@ -102,13 +102,7 @@ cd personascore
 
 ### Local web app
 
-The web app needs MongoDB with replica-set support for transactions. For a local Docker setup:
-
-```sh
-docker run -d --name personascore-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
-docker exec personascore-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
-./pscore dev
-```
+After `./pscore install`, run `./pscore dev`. A new checkout saves records in `.local/data` and artifacts in `.local/files`. The API, worker and local CLI share those records. To use SQLite, PostgreSQL, or MongoDB, choose a backend in `.env` before starting the app. See the [storage configuration and backup guide](docs/operations/self-hosting.md#choose-record-storage).
 
 Open the URL the command prints (default http://localhost:5470). Local development signs in as the configured development identity. Use `./pscore dev --port 5600` to choose the web port for one session. The included Claude preview configuration chooses a free port for each checkout.
 
@@ -120,7 +114,7 @@ The Dockerfile builds `runtime`, `worker` and `capture` targets. The [operator g
 
 | Area | Stack |
 | --- | --- |
-| API and worker | Python 3.13, FastAPI, Pydantic AI, MongoDB |
+| API and worker | Python 3.13, FastAPI, Pydantic AI, configurable record storage |
 | Web app | React 19, React Aria, TanStack Query, Vite |
 | Models | Vertex AI (Gemini, Claude) and OpenAI judges, with Batch APIs for large runs |
 | Page capture | Playwright Chromium in an isolated service behind a public-network proxy |

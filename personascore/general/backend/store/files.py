@@ -29,7 +29,7 @@ import aiohttp
 import httpx
 from gcloud.aio.storage import Storage
 
-from personascore.general.backend.config import get_settings
+from personascore.general.backend.config import REPO_ROOT, get_settings
 
 
 class FileStore(Protocol):
@@ -405,7 +405,7 @@ def get_files() -> FileStore:
     s = get_settings()
     if s.files_backend == "gcs":
         return GcsFileStore(s.gcs_bucket)
-    return LocalFileStore(s.files_root)
+    return LocalFileStore(str(REPO_ROOT / s.files_root))
 
 
 def project_folder(org_id: str, project_id: str) -> str:

@@ -18,6 +18,7 @@ def test_ensure_env_creates_the_file_with_every_default(tmp_path):
     path = tmp_path / ".env"
     assert env.ensure_env(path) == env.DEFAULT_ENV
     assert env.read_env(path) == env.DEFAULT_ENV
+    assert env.read_env(path)["DATA_BACKEND"] == "filesystem"
     assert path.read_text().startswith("#")
 
 
@@ -26,6 +27,7 @@ def test_ensure_env_keeps_existing_values_and_comments_and_adds_only_what_is_mis
     path.write_text("# mine\nMONGODB_DB=personascore_other\nSECRET=keep")
     settings = env.ensure_env(path)
     assert settings["MONGODB_DB"] == "personascore_other"
+    assert settings["DATA_BACKEND"] == "mongodb"
     assert settings["SECRET"] == "keep"
     assert settings["PSCORE_API_PORT"] == env.DEFAULT_ENV["PSCORE_API_PORT"]
     text = path.read_text()

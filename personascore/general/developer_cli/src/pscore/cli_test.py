@@ -153,7 +153,8 @@ def test_db_reset_with_yes_runs_the_apps_reset_module(calls):
 def test_env_shows_the_database_and_ports(calls):
     result = runner.invoke(cli.app, ["env"])
     assert result.exit_code == 0
-    assert "personascore_dev" in result.output
+    assert "filesystem" in result.output
+    assert ".local/data" in result.output
     assert "8470" in result.output
     assert "5470" in result.output
 
@@ -184,3 +185,13 @@ def test_dev_refuses_a_port_in_the_background(calls):
     result = runner.invoke(cli.app, ["dev", "--port", "5611", "--detach"])
     assert result.exit_code != 0
     assert "--port" in result.output
+
+
+@pytest.mark.component
+def test_env_reports_selected_sqlite_path(calls, monkeypatch):
+    monkeypatch.setenv("DATA_BACKEND", "sqlite")
+    monkeypatch.setenv("SQLITE_PATH", "study.sqlite3")
+    result = runner.invoke(cli.app, ["env"])
+    assert "sqlite" in result.output
+    assert "study.sqlite3" in result.output
+    assert "MONGODB_DB" not in result.output

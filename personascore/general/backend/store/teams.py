@@ -11,6 +11,7 @@ from uuid import uuid4
 from pydantic import Field
 from pymongo.asynchronous.client_session import AsyncClientSession
 
+from personascore.general.backend.store.document_database import DocumentDatabase
 from personascore.general.backend.store.memberships import Membership, membership_id
 from personascore.general.backend.store.mongo import Db
 from personascore.ontology.backend.enums import MemberRole
@@ -60,21 +61,23 @@ class Teams:
         await self.invites.create_index("expires", expireAfterSeconds=0)
         await self.members.create_index("org_id")
 
-    async def _change[T](self, scope: OrgScope, action: Callable[[AsyncClientSession], Awaitable[T]]) -> T:
-        async def locked(session: AsyncClientSession) -> T:
+    async def _change[T](self, scope: OrgScope, action: Callable[[AsyncClientSession | None], Awaitable[T]]) -> T:
+        async def locked(session: AsyncClientSession | None) -> T:
             # Taking the same write lock before reading roles rules out snapshot-isolation write skew.
             result = await self.orgs.update_one({"_id": scope.org_id}, {"$inc": {"team_revision": 1}}, session=session)
             if not result.matched_count:
                 raise TeamError(404, "That workspace was not found.")
             return await action(session)
 
+        if isinstance(self.db, DocumentDatabase):
+            return await self.db.transaction(lambda: locked(None))
         async with self.db.client.start_session() as session:
             return await session.with_transaction(locked)
 
     async def bootstrap(self, scope: OrgScope, uid: str) -> bool:
         """Repair first-sign-in provisioning only while this is still the user's personal workspace."""
 
-        async def create(session: AsyncClientSession) -> bool:
+        async def create(session: AsyncClientSession | None) -> bool:
             if not await self.orgs.find_one({"_id": scope.org_id, "personal_for": uid}, session=session):
                 return False
             await self._add(scope, uid, MemberRole.owner, session)
@@ -82,11 +85,11 @@ class Teams:
 
         return await self._change(scope, create)
 
-    async def _add(self, scope: OrgScope, uid: str, role: MemberRole, session: AsyncClientSession) -> None:
+    async def _add(self, scope: OrgScope, uid: str, role: MemberRole, session: AsyncClientSession | None) -> None:
         member = Membership(id=membership_id(scope.org_id, uid), org_id=scope.org_id, uid=uid, role=role)
         await self.members.update_one({"_id": member.id}, {"$setOnInsert": member.to_mongo()}, upsert=True, session=session)
 
-    async def _owner(self, scope: OrgScope, uid: str, session: AsyncClientSession) -> None:
+    async def _owner(self, scope: OrgScope, uid: str, session: AsyncClientSession | None) -> None:
         member = await self.members.find_one({**scope.filter(), "uid": uid}, session=session)
         if not member:
             raise TeamError(404, "That workspace was not found.")
@@ -96,7 +99,7 @@ class Teams:
     async def rename(self, scope: OrgScope, actor: str, name: str) -> None:
         """Rename without moving any workspace resources."""
 
-        async def change(session: AsyncClientSession) -> None:
+        async def change(session: AsyncClientSession | None) -> None:
             await self._owner(scope, actor, session)
             await self.orgs.update_one({"_id": scope.org_id}, {"$set": {"name": name}}, session=session)
 
@@ -105,7 +108,7 @@ class Teams:
     async def membership(self, scope: OrgScope, actor: str, uid: str, role: MemberRole | None) -> None:
         """Change a role or remove a member, detaching the founder's default on handoff."""
 
-        async def change(session: AsyncClientSession) -> None:
+        async def change(session: AsyncClientSession | None) -> None:
             if actor != uid or role is not None:
                 await self._owner(scope, actor, session)
             target = {**scope.filter(), "uid": uid}
@@ -141,7 +144,7 @@ class Teams:
     async def issue(self, scope: OrgScope, actor: str, email: str) -> Invitation:
         """Create or resend. Serialize duplicate requests and limit sends across the workspace."""
 
-        async def create(session: AsyncClientSession) -> Invitation:
+        async def create(session: AsyncClientSession | None) -> Invitation:
             await self._owner(scope, actor, session)
             # User profiles reflect Firebase's most recent sighting. Acceptance always checks the live verified token.
             ids = await self.members.distinct("uid", scope.filter(), session=session)
@@ -183,7 +186,7 @@ class Teams:
     async def revoke(self, scope: OrgScope, actor: str, token: str) -> None:
         """A revoke racing acceptance either cancels a live invitation or reports it is gone."""
 
-        async def delete(session: AsyncClientSession) -> None:
+        async def delete(session: AsyncClientSession | None) -> None:
             await self._owner(scope, actor, session)
             if not (
                 await self.invites.delete_one({**scope.filter(), "token": token, "accepted": None}, session=session)
@@ -209,7 +212,7 @@ class Teams:
             if current["email"] != email or current.get("accepted") not in (None, uid):
                 raise TeamError(403, "Sign in with the verified email address that received this invitation.")
             # Consuming the token and inserting the membership share a commit, so retries cannot resurrect a grant.
-            if session is not None and current.get("accepted") is None:
+            if accept and current.get("accepted") is None:
                 await self._add(scope, uid, MemberRole.member, session)
                 await self.invites.update_one({"_id": current["_id"]}, {"$set": {"accepted": uid}}, session=session)
             return scope.org_id

@@ -24,6 +24,7 @@ LOCAL_DIR = REPO_ROOT / ".local"
 # What a fresh checkout's `.env` starts with. Ports sit away from the usual 8000/5173 so the app can run beside
 # other projects on the same machine; change them in `.env` if they clash.
 DEFAULT_ENV = {
+    "DATA_BACKEND": "filesystem",
     "MONGODB_URI": "mongodb://localhost:27017",
     "MONGODB_DB": "personascore_dev",
     "AUTH_DEV_USER": "dev@example.com",
@@ -91,6 +92,8 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
     path = path or ENV_FILE
     current = read_env(path)
     missing = {k: v for k, v in worktree_defaults(path.parent).items() if k not in current}
+    if path.exists() and "DATA_BACKEND" in missing:
+        missing["DATA_BACKEND"] = "mongodb"
     if missing:
         head = "" if path.exists() else "# Local settings for this checkout. Not committed. See .env.example.\n"
         body = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -103,6 +106,16 @@ def ensure_env(path: Path | None = None) -> dict[str, str]:
 def setting(name: str) -> str:
     """One setting: the process environment first, then `.env`, then the local default."""
     return os.environ.get(name) or read_env().get(name) or worktree_defaults(ENV_FILE.parent)[name]
+
+
+def data_backend() -> str:
+    """Read the backend selection without importing application dependencies into the developer CLI."""
+    settings = read_env() | dict(os.environ)
+    return settings.get("DATA_BACKEND") or (
+        "mongodb"
+        if {"MONGODB_DB", "MONGODB_URI"} & settings.keys() or settings.get("ENV", "local") != "local"
+        else "filesystem"
+    )
 
 
 def tool_env() -> dict[str, str]:

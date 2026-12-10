@@ -21,15 +21,17 @@ import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 from pymongo import ReturnDocument
-from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
 from personascore.ontology.backend import now
 from personascore.ontology.backend.stored import StoredDocument
+
+if TYPE_CHECKING:
+    from personascore.general.backend.store.mongo import Db
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +52,7 @@ def project_lease_key(project_id: str) -> str:
     return f"project:{project_id}"
 
 
-async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
+async def ensure_indexes(db: Db) -> None:
     """Create the leases index (called from `Store.ensure_indexes`)."""
     await db[LEASES].create_index("until")
 
@@ -72,7 +74,7 @@ class LeaseState(StoredDocument):
 class Lease:
     """A lease this process holds. Every write is conditioned on (owner, epoch), so it only ever touches our own."""
 
-    def __init__(self, db: AsyncDatabase[dict[str, Any]], key: str, owner: str, epoch: int, ttl: timedelta) -> None:
+    def __init__(self, db: Db, key: str, owner: str, epoch: int, ttl: timedelta) -> None:
         self.db, self.key, self.owner, self.epoch, self.ttl = db, key, owner, epoch, ttl
         self.lost = False  # True once a renewal has been refused: someone else may hold the lease now
         self._heartbeat: asyncio.Task[None] | None = None
@@ -140,9 +142,7 @@ class Lease:
         await self.db[LEASES].update_one({"_id": self.key}, {"$set": {"failures": 0, "not_before": None}})
 
 
-async def acquire(
-    db: AsyncDatabase[dict[str, Any]], key: str, *, ttl: timedelta = TTL, owner: str | None = None
-) -> Lease | None:
+async def acquire(db: Db, key: str, *, ttl: timedelta = TTL, owner: str | None = None) -> Lease | None:
     """Take the lease if nobody holds it. Returns None when it is held."""
     owner = owner or uuid.uuid4().hex
     t = now()
@@ -164,9 +164,7 @@ async def acquire(
 
 
 @asynccontextmanager
-async def lease(
-    db: AsyncDatabase[dict[str, Any]], key: str, *, ttl: timedelta = TTL, heartbeat: bool = True
-) -> AsyncGenerator[Lease | None]:
+async def lease(db: Db, key: str, *, ttl: timedelta = TTL, heartbeat: bool = True) -> AsyncGenerator[Lease | None]:
     """Hold the lease for the length of the block. Yields None if someone else has it.
 
     Yielding None rather than raising lets a duplicate task simply return; the block should check `held.lost`
@@ -185,18 +183,18 @@ async def lease(
         await held.release()
 
 
-async def lease_state(db: AsyncDatabase[dict[str, Any]], key: str) -> dict[str, Any]:
+async def lease_state(db: Db, key: str) -> dict[str, Any]:
     """The lease document, or {} if the thing has never been worked on."""
     return await db[LEASES].find_one({"_id": key}) or {}
 
 
-async def live(db: AsyncDatabase[dict[str, Any]], key: str) -> bool:
+async def live(db: Db, key: str) -> bool:
     """Is someone holding this lease right now?"""
     until = (await lease_state(db, key)).get("until")
     return until is not None and until > now()
 
 
-async def forget(db: AsyncDatabase[dict[str, Any]], prefix: str) -> None:
+async def forget(db: Db, prefix: str) -> None:
     """Delete every lease whose key starts with `prefix`, failure counts included."""
     # re.escape: keys contain ":" and ids may contain other regex metacharacters; the prefix must match literally.
     # The anchored regex lets MongoDB use the _id index for the prefix scan.
@@ -211,7 +209,7 @@ class Leases:
             return  # someone else is already doing it
     """
 
-    def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
+    def __init__(self, db: Db) -> None:
         self._db = db
 
     async def ensure_indexes(self) -> None:

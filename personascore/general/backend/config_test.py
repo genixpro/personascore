@@ -52,3 +52,16 @@ def test_cloud_discovery_accepts_the_configured_checkout_origin():
     """Existing hosted installations already supply a canonical HTTPS checkout origin."""
     settings = Settings.model_validate({"env": "cloud", "billing_origin": "https://selfhost.example"})
     assert settings.agent_origin == "https://selfhost.example"
+
+
+@pytest.mark.parametrize(
+    ("fields", "backend"),
+    [
+        ({}, "filesystem"),
+        ({"mongodb_db": "existing"}, "mongodb"),
+        ({"env": "cloud"}, "mongodb"),
+        ({"mongodb_db": "existing", "data_backend": "sqlite"}, "sqlite"),
+    ],
+)
+def test_data_backend_selection(fields, backend):
+    assert Settings.model_validate(fields).selected_data_backend == backend

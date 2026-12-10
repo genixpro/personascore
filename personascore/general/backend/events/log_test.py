@@ -18,6 +18,7 @@ from personascore.general.backend.events.hub import RESET, EventHub
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
+from personascore.ontology.backend import now
 
 # Every test writes the event log in a real MongoDB, and each exercises the log, the hub or the stream through
 # its public interface.
@@ -83,7 +84,7 @@ async def test_project_events_coalesce_a_burst_into_one_notice(store: Store):
 @pytest.mark.slow
 async def test_hub_follows_the_log_and_fans_out_only_to_that_projects_streams(store: Store):
     # A standalone MongoDB cannot open change streams, so "auto" falls back to polling there.
-    hub = EventHub(lambda: store.db, mode="auto")
+    hub = EventHub(lambda: store.events, mode="auto")
     mine, also_mine, other = hub.subscribe("proj_a"), hub.subscribe("proj_a"), hub.subscribe("proj_b")
     await asyncio.sleep(0.3)
     await events.append(store.db, "proj_a", ["scores"])
@@ -101,7 +102,7 @@ async def test_hub_follows_the_log_and_fans_out_only_to_that_projects_streams(st
 
 
 async def test_hub_polls_when_told_to(store: Store):
-    hub = EventHub(lambda: store.db, mode="poll")
+    hub = EventHub(lambda: store.events, mode="poll")
     q = hub.subscribe("proj_a")
     await asyncio.sleep(0.1)
     await events.append(store.db, "proj_a", ["jobs"])
@@ -110,7 +111,7 @@ async def test_hub_polls_when_told_to(store: Store):
 
 
 async def test_a_stream_that_falls_far_behind_is_told_to_reset(store: Store):
-    hub = EventHub(lambda: store.db, mode="poll")
+    hub = EventHub(lambda: store.events, mode="poll")
     q = hub.subscribe("proj_a")
     for i in range(1, 400):
         hub.publish({"project_id": "proj_a", "seq": i, "topics": ["scores"]})
@@ -168,7 +169,7 @@ async def client(store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
     # the route dependency.
     monkeypatch.setattr(app_module, "get_settings", lambda: settings)
     app = create_app()
-    app.state.hub = EventHub(lambda: store.db, mode="poll")
+    app.state.hub = EventHub(lambda: store.events, mode="poll")
     app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[current_user] = lambda: User(uid=USER_ID, email="t@example.com")
     # Asked per request, so a test that hangs up itself gets the long lifetime (Wire).
@@ -306,3 +307,12 @@ async def test_config_names_the_stream_origin(store):
     app.dependency_overrides[get_settings] = lambda: Settings(events_origin="https://run.example")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
         assert (await c.get("/api/config")).json()["events_origin"] == "https://run.example"
+
+
+async def test_feed_pages_through_an_identical_timestamp(store):
+    stamp = now()
+    await store.db["events"].insert_many(
+        [{"_id": str(seq), "at": stamp, "seq": seq, "project_id": "proj_pages", "topics": ["jobs"]} for seq in range(5)]
+    )
+    rows = [event async for event in store.events.recent(stamp, page_size=2)]
+    assert [event["seq"] for event in rows] == list(range(5))

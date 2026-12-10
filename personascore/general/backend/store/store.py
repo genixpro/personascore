@@ -1,15 +1,13 @@
 # pyright: strict
-"""MongoDB access: one database, one repository per collection.
-
-`Store` is the facade every caller receives: it exposes a repository per collection and nothing else touches the
-database (AGENTS.md, "Data access and models"). Uses pymongo's asyncio client.
-"""
+"""Construct the application repositories over one configured database."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 
+from psycopg import Error as PostgreSQLError
 from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 
@@ -20,7 +18,9 @@ from personascore.general.backend.store.api_keys import ApiKeys
 from personascore.general.backend.store.api_requests import ApiRequests
 from personascore.general.backend.store.captures import CaptureRepository
 from personascore.general.backend.store.committees import CommitteeRepository
+from personascore.general.backend.store.connection import document_database
 from personascore.general.backend.store.directory import DirectoryRepository
+from personascore.general.backend.store.document_database import DocumentDatabase
 from personascore.general.backend.store.evaluations import EvaluationRepository
 from personascore.general.backend.store.formats import FormatRepository
 from personascore.general.backend.store.jobs import JobRepository
@@ -68,6 +68,8 @@ def _client(uri: str) -> AsyncMongoClient[Doc]:
 def get_db() -> Db:
     """The application database. Call from inside a running event loop."""
     s = get_settings()
+    if s.selected_data_backend != "mongodb":
+        return document_database(s)
     return _client(s.mongodb_uri)[s.mongodb_db]
 
 
@@ -75,8 +77,12 @@ async def database_ready() -> bool:
     """Probe the shared primary connection within Cloud Run's HTTP probe deadline."""
     try:
         async with asyncio.timeout(2):
-            await get_db().command("ping")
-    except (TimeoutError, PyMongoError):
+            db = get_db()
+            if isinstance(db, DocumentDatabase):
+                await db.ping()
+            else:
+                await db.command("ping")
+    except (TimeoutError, OSError, ValueError, PyMongoError, sqlite3.Error, PostgreSQLError):
         return False
     return True
 

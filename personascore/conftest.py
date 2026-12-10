@@ -1,6 +1,6 @@
 """Shared fixtures. Tests never touch Cloud Storage or the model (Pydantic AI's guard is set below).
 
-They do use MongoDB: the server the developer already runs (MONGODB_URI, or PERSONASCORE_TEST_MONGODB_URI to point
+By default store tests use MongoDB: the server the developer already runs (MONGODB_URI, or PERSONASCORE_TEST_MONGODB_URI to point
 the tests elsewhere). A test session works in its own database, `personascore_test_<random>`, so the app's own
 database is never touched, and drops it at the end. The collections are emptied before each test rather than the
 database being dropped, because every new collection costs the server open files.
@@ -17,8 +17,10 @@ import asyncio
 import os
 import tomllib
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import pytest
 from pydantic_ai import models
@@ -174,11 +176,67 @@ def queue():
     work.set_queue(None)
 
 
+# The standard gate exercises the new clone default and the existing hosted backend.
+# Each dedicated parity job supplies a single backend, including service-free SQLite runs.
+@pytest.fixture(params=os.environ.get("PERSONASCORE_TEST_DATA_BACKEND", "filesystem,mongodb").split(","))
+def installation_environment(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[dict[str, str]]:
+    """Choose an isolated installation for the backend matrix and for subprocesses.
+
+    Each SQL test gets its own file or PostgreSQL schema. MongoDB store tests reuse the session
+    database with cleared collections, while subprocess tests get an independent database name.
+    """
+    backend = request.param
+    if backend == "filesystem":
+        yield {"DATA_BACKEND": backend, "DATA_ROOT": str(tmp_path / "records")}
+    elif backend == "sqlite":
+        yield {"DATA_BACKEND": backend, "SQLITE_PATH": str(tmp_path / "records.sqlite3")}
+    elif backend == "mongodb":
+        # Subprocesses get an isolated database; the ordinary store fixture empties its reusable session DB.
+        name = SESSION_DB if "store" in request.fixturenames else f"{SESSION_DB}_{uuid.uuid4().hex[:8]}"
+        _used.add(name)
+        yield {"DATA_BACKEND": backend, "MONGODB_URI": _uri(), "MONGODB_DB": name}
+    elif backend == "postgresql":
+        import psycopg
+        from psycopg import sql
+
+        # Create a fresh schema inside the test server and drop only that schema on teardown.
+        dsn = os.environ.get("PSCORE_TEST_POSTGRESQL_URL")
+        if not dsn:
+            pytest.fail("PostgreSQL parity requires PSCORE_TEST_POSTGRESQL_URL.", pytrace=False)
+        schema = f"{SESSION_DB}_{uuid.uuid4().hex[:8]}"
+        with psycopg.connect(dsn, autocommit=True) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            try:
+                # libpq requires percent encoding for spaces in the per-connection search_path option.
+                url = urlsplit(dsn)
+                parameters = dict(parse_qsl(url.query))
+                parameters["options"] = f"{parameters.get('options', '')} -c search_path={schema}".strip()
+                yield {
+                    "DATA_BACKEND": backend,
+                    "POSTGRESQL_URL": urlunsplit(url._replace(query=urlencode(parameters, quote_via=quote))),
+                }
+            finally:
+                connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+    else:
+        pytest.fail(f"Unknown PERSONASCORE_TEST_DATA_BACKEND: {backend}", pytrace=False)
+
+
 @pytest.fixture
-async def store() -> AsyncIterator[Store]:
-    """A Store on the session's test database, emptied before the test."""
-    async with fresh_store() as s:
-        yield s
+async def store(installation_environment, monkeypatch) -> AsyncIterator[Store]:
+    """Exercise the same repository and route tests against the selected isolated backend."""
+    _require_tag("mongo", "the storage fixture")
+    for key, value in installation_environment.items():
+        monkeypatch.setenv(key, value)
+    # Make factory opens and fixture-injected Store objects agree on the test installation.
+    get_settings.cache_clear()
+    try:
+        if installation_environment["DATA_BACKEND"] == "mongodb":
+            async with fresh_store() as s:
+                yield s
+        else:
+            yield Store()
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.fixture
