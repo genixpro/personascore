@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRequestRejectedError, NativeOutput, models
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.models.openai import OpenAIResponsesModel
 
 from personascore.general.backend.config import Settings
 from personascore.general.backend.llm import runtime
@@ -155,3 +156,13 @@ async def test_grading_cache_reuses_the_pdf_and_falls_back_for_an_ineligible_cap
     assert create.await_count == 2
     await llm.aclose()
     delete.assert_awaited_once_with(name=cache)
+
+
+async def test_openai_models_share_the_client_closed_with_the_run(monkeypatch):
+    llm = LlmRun()
+    monkeypatch.setattr(llm.settings, "openai_api_key", "offline")
+    first = llm.model("gpt-6-luna")
+    second = llm.model("gpt-6-sol")
+    assert isinstance(first, OpenAIResponsesModel) and isinstance(second, OpenAIResponsesModel)
+    await llm.aclose()
+    assert first.client is second.client and first.client.is_closed()

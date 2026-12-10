@@ -462,6 +462,7 @@ async def _score_installed(
     *,
     subject: str | None,
     local: bool,
+    judge: str | None = None,
 ) -> ScorecardRunDetailOut:
     """Pin the evidence before starting the ordinary scoring job and wallet lifecycle."""
     pages = pdf_pages(evidence)
@@ -488,10 +489,12 @@ async def _score_installed(
     )
     await ws.store.captures.insert(scope, capture)
     await ws.store.events.append(scope.project_id, ["sites"])
-    return await _grade_installed(ws, cards, capture)
+    return await _grade_installed(ws, cards, capture, judge)
 
 
-async def _grade_installed(ws: InstalledProject, cards: list[CardContent], capture: Capture) -> ScorecardRunDetailOut:
+async def _grade_installed(
+    ws: InstalledProject, cards: list[CardContent], capture: Capture, judge: str | None = None
+) -> ScorecardRunDetailOut:
     """Use the installation's ordinary billing, history and grading lifecycle."""
     pinned = [card if isinstance(card, Scorecard) else await ws.publish_card(card, reuse_import=True) for card in cards]
     run, job = await start_run(
@@ -501,6 +504,7 @@ async def _grade_installed(ws: InstalledProject, cards: list[CardContent], captu
         ws.user.uid,
         None,
         scorecard_ids=[c.id for c in pinned],
+        judge_id=judge,
         capture=capture if not capture.original_path else None,
         document_id=capture.id if capture.original_path else None,
     )
@@ -554,6 +558,7 @@ async def _cards_for_run(
 @score_app.command("run")
 def score_run(
     *,
+    judge: Annotated[str | None, typer.Option(help="Workspace Judge ID for an installed project.")] = None,
     scorecard: Annotated[list[Path] | None, typer.Option(help="JSON or YAML scorecard file, repeatable.")] = None,
     card: Annotated[list[str] | None, typer.Option(help="Saved revision ID, repeatable.")] = None,
     url: str | None = None,
@@ -573,6 +578,8 @@ def score_run(
 
     async def score() -> DocumentGrade | SavedGrade | ScorecardRunDetailOut:
         ws = await open_project(workspace, project) if project is not None else None
+        if judge and not isinstance(ws, InstalledProject):
+            raise ValueError("Select an installed project to use a workspace Judge.")
         if workspace is not None and project is None:
             raise ValueError("Pass --project when selecting a workspace.")
         scope = (await read_project(ws, project)).scope if ws is not None and project is not None else None
@@ -586,11 +593,13 @@ def score_run(
                 capture = await prepare_installed(file, ws.project.scope, ws.store)
             finally:
                 await close_quarantine()
-            return await _grade_installed(ws, cards, capture)
+            return await _grade_installed(ws, cards, capture, judge)
         native = await asyncio.to_thread(prepare_document, file, ContainerOfficeRenderer()) if file is not None else None
         evidence, source = (native.pdf, str(file)) if native else await _evidence(url, pdf, html, viewport)
         if isinstance(ws, InstalledProject):
-            return await _score_installed(ws, cards, evidence, source, viewport, subject=subject, local=url is None)
+            return await _score_installed(
+                ws, cards, evidence, source, viewport, subject=subject, local=url is None, judge=judge
+            )
         # Portable workspaces can grade offline without the shared installation.
         typer.echo("Grading evidence…", err=True)
         llm = foreground_llm(ws, scope) if ws is not None and scope is not None else LlmRun()

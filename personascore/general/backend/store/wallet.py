@@ -1,9 +1,12 @@
 """Workspace score accounting. A unique sequence serializes competing writers on standalone MongoDB."""
 
-from datetime import datetime
-from typing import Literal
+from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
 from pymongo.errors import DuplicateKeyError
 
 from personascore.general.backend.billing.catalog import STARTER
@@ -23,6 +26,27 @@ class BillingConflictError(Exception):
     """The quoted work cannot be purchased on the terms presented."""
 
 
+ScoreAmount = Annotated[Decimal, Field(decimal_places=3, allow_inf_nan=False)]
+
+
+def _from_milliscores(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+    """Existing ledger and quote records predate fractional prices and contain whole scores."""
+    if row.get("score_scale") != 1000:
+        return row
+    return {**row, **{key: Decimal(row[f"{key}_milliscores"]) / 1000 for key in fields}}
+
+
+def _to_milliscores(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+    stored = {**row, "score_scale": 1000}
+    for key in fields:
+        amount = stored.pop(key)
+        stored[f"{key}_milliscores"] = int(amount * 1000)
+        # A worker from before fractional pricing can still read whole-score records during rollout.
+        if amount == int(amount):
+            stored[key] = int(amount)
+    return stored
+
+
 class Entry(BaseModel):
     """Immutable financial movement plus the resulting available balance."""
 
@@ -31,12 +55,21 @@ class Entry(BaseModel):
     sequence: int = Field(description="Contiguous workspace ledger position.")
     key: str = Field(description="Unique operation, allowing safe redelivery.")
     kind: EntryKind = Field(description="Grant, purchase, reservation or settlement.")
-    delta: int = Field(description="Signed change to spendable scores.")
-    balance: int = Field(ge=0, description="Spendable scores after this movement.")
+    delta: ScoreAmount = Field(description="Signed change to spendable scores.")
+    balance: ScoreAmount = Field(ge=0, description="Spendable scores after this movement.")
     free_available: bool = Field(description="Whether the first research entitlement is available.")
     created_at: datetime = Field(default_factory=now, description="UTC time of the movement.")
-    charged: int = Field(default=0, description="Final usage on settlement.")
+    charged: ScoreAmount = Field(default=Decimal(0), description="Final usage on settlement.")
     grant_reason: str | None = Field(default=None, description="Internal operator note for a complimentary grant.")
+
+    @classmethod
+    def from_record(cls, row: dict[str, Any]) -> Entry:
+        """Read a whole-score or scaled integer ledger movement."""
+        return cls.model_validate(_from_milliscores(row, ("delta", "balance", "charged")))
+
+    def record(self) -> dict[str, Any]:
+        """Encode the ledger movement in integer thousandths."""
+        return _to_milliscores(self.model_dump(), ("delta", "balance", "charged"))
 
 
 class Quote(ProjectDocument):
@@ -44,6 +77,10 @@ class Quote(ProjectDocument):
 
     subject: str = Field(description="Page address, persona id, or an optimization's terms.")
     action: Literal["research", "score", "optimize"] = Field(description="Kind of work.")
+    judge_id: str | None = Field(default=None, description="Workspace Judge selected for this quote or run.")
+    judge_name: str | None = Field(default=None, description="Judge display name when the work was quoted.")
+    judge_revision: int | None = Field(default=None, description="Workspace definition revision at quotation.")
+    price_version: str | None = Field(default=None, description="Published pricing snapshot at quotation.")
     judge: JudgeConfiguration | None = Field(default=None, description="Grading configuration pinned at quotation.")
     tier: Tier = Field(default="standard", description="Selected grading tier.")
     scorecard_ids: list[str] = Field(default_factory=list, description="Sorted ids pinned at quotation.")
@@ -51,11 +88,20 @@ class Quote(ProjectDocument):
     effort: ModelEffort = Field(description="Grading effort at quotation.")
     repeats: int = Field(ge=1, description="Maximum charged repetitions per persona.")
     gradings: int = Field(default=0, ge=0, description="For an optimization: the most gradings it may make.")
-    unit: int = Field(ge=0, description="Price per evaluation or research packet.")
-    maximum: int = Field(ge=0, description="Maximum charge.")
+    unit: ScoreAmount = Field(ge=0, description="Price per evaluation or research packet.")
+    maximum: ScoreAmount = Field(ge=0, description="Maximum charge.")
     free: bool = Field(description="Whether this quote uses the research entitlement.")
     catalog: str = Field(description="Price book version.")
     expires: datetime = Field(description="Last time the quote may be accepted.")
+
+    def to_mongo(self) -> dict[str, Any]:
+        """Store the exact accepted amounts as integer thousandths."""
+        return _to_milliscores(super().to_mongo(), ("unit", "maximum"))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _decode_amounts(cls, row: object) -> object:
+        return _from_milliscores(row, ("unit", "maximum")) if isinstance(row, dict) else row
 
 
 class QuoteRepository(ScopedRepository[Quote]):
@@ -84,7 +130,7 @@ class WalletRepository:
     async def history(self, scope: OrgScope, limit: int = 100, *, before: int | None = None) -> list[Entry]:
         """Newest entries first, with a stable sequence cursor."""
         where = scope.filter() | ({"sequence": {"$lt": before}} if before is not None else {})
-        return [Entry.model_validate(d) async for d in self._entries.find(where).sort("sequence", -1).limit(limit)]
+        return [Entry.from_record(d) async for d in self._entries.find(where).sort("sequence", -1).limit(limit)]
 
     async def activity(self, scope: OrgScope, limit: int = 100, *, before: int | None = None) -> list[Entry]:
         """Newest grants, purchases and reservations first: every entry but settlements, which belong to a job.
@@ -95,7 +141,7 @@ class WalletRepository:
         where: dict[str, object] = {**scope.filter(), "kind": {"$ne": "settle"}}
         if before is not None:
             where["sequence"] = {"$lt": before}
-        return [Entry.model_validate(d) async for d in self._entries.find(where).sort("sequence", -1).limit(limit)]
+        return [Entry.from_record(d) async for d in self._entries.find(where).sort("sequence", -1).limit(limit)]
 
     async def settlements(self, scope: OrgScope, job_ids: list[str]) -> dict[str, Entry]:
         """The settlement of each of these jobs that has one, by job id (a settlement's key is `settle:<job id>`)."""
@@ -103,7 +149,7 @@ class WalletRepository:
         rows = self._entries.find(scope.filter() | {"kind": "settle", "key": {"$in": keys}})
         found: dict[str, Entry] = {}
         async for row in rows:
-            entry = Entry.model_validate(row)
+            entry = Entry.from_record(row)
             found[entry.key.removeprefix("settle:")] = entry
         return found
 
@@ -115,18 +161,18 @@ class WalletRepository:
     async def get(self, scope: OrgScope, key: str) -> Entry | None:
         """Find a previous operation without revealing another tenant's ledger."""
         row = await self._entries.find_one({**scope.filter(), "key": key})
-        return Entry.model_validate(row) if row else None
+        return Entry.from_record(row) if row else None
 
     async def post(
         self,
         scope: OrgScope,
         key: str,
         kind: EntryKind,
-        delta: int,
+        delta: Decimal | int,
         *,
         project_id: str | None = None,
         free_change: int = 0,
-        charged: int = 0,
+        charged: Decimal | int = 0,
         grant_reason: str | None = None,
     ) -> Entry:
         """Atomically validate funds and append. Recompute from the new head when another writer wins."""
@@ -150,14 +196,14 @@ class WalletRepository:
                 sequence=previous.sequence + 1 if previous else 1,
                 key=key,
                 kind=kind,
-                delta=delta,
-                balance=balance,
+                delta=Decimal(delta),
+                balance=Decimal(balance),
                 free_available=bool(free),
-                charged=charged,
+                charged=Decimal(charged),
                 grant_reason=grant_reason,
             )
             try:
-                await self._entries.insert_one({**entry.model_dump(), "_id": f"{scope.org_id}:{entry.sequence}"})
+                await self._entries.insert_one({**entry.record(), "_id": f"{scope.org_id}:{entry.sequence}"})
                 return entry
             except DuplicateKeyError:
                 continue
@@ -165,7 +211,7 @@ class WalletRepository:
     async def outstanding(self, cutoff: datetime, scope: ProjectScope | None) -> list[Entry]:
         """Unreconciled older reservations; unscoped iteration is exclusively for the worker sweep."""
         where = {"kind": "reserve", "closed": {"$ne": True}, "created_at": {"$lt": cutoff}}
-        return [Entry.model_validate(d) async for d in self._entries.find(where | (scope.filter() if scope else {}))]
+        return [Entry.from_record(d) async for d in self._entries.find(where | (scope.filter() if scope else {}))]
 
     async def close_hold(self, scope: ProjectScope, key: str) -> None:
         """Mark the reservation reconciled only after its immutable settlement exists."""

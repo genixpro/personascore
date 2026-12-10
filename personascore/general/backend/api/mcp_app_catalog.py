@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, create_model
 
 from personascore.general.backend.api.mcp_catalog import Inputs, Operation, Success
 from personascore.general.backend.api.schemas import JobOut
+from personascore.general.backend.billing.judge_routes import JudgeLibrary
 from personascore.general.backend.billing.routes import CheckoutOut, PackRequest, QuoteOut, WalletOut
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.formats import FormatContent
@@ -352,6 +353,14 @@ def app_operations() -> tuple[Operation, ...]:
             output=Success,
             body=ReviewRequest,
             destructive=True,
+        ),
+        action(
+            "list_project_judges",
+            "List scoring Judges",
+            "Read saved Judges, model settings and the per-card price.",
+            "GET",
+            _P + "/judges",
+            output=JudgeLibrary,
         ),
         action(
             "list_project_scorecards",

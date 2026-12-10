@@ -5,6 +5,24 @@
     "No projects yet"
   ],
   [
+    "judges",
+    "/o/org_demo/judges",
+    "Create Judge"
+  ],
+  [
+    "judges--editor",
+    "/o/org_demo/judges",
+    "1 score per completed card",
+    {
+      "steps": [
+        [
+          "press",
+          "Create Judge"
+        ]
+      ]
+    }
+  ],
+  [
     "team",
     "/o/org_demo/settings/members",
     "Teammate email"
@@ -208,7 +226,7 @@
   [
     "scorecard--score",
     "/p/proj_demo/scorecards/card_demo?tab=score",
-    "Standard · 2 scores"
+    "2 scores maximum"
   ],
   [
     "scorecard--document",

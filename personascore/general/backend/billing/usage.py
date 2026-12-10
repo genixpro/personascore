@@ -1,10 +1,12 @@
 """Price user-visible work before enqueue and settle against durable results, independently of vendor costs."""
 
 from datetime import timedelta
+from decimal import Decimal
 from typing import Literal
 
 from personascore.general.backend.billing.catalog import PREMIUM, RESEARCH, STANDARD, VERSION
-from personascore.general.backend.config import STANDARD_PANEL, STANDARD_SAMPLES, Settings
+from personascore.general.backend.billing.judge_refresh import custom_price, published_prices
+from personascore.general.backend.config import STANDARD_PANEL, Settings
 from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.wallet import BillingConflictError, Quote, Tier
@@ -25,6 +27,7 @@ async def offer(
     *,
     tier: Tier = "standard",
     scorecard_ids: list[str] | None = None,
+    judge_id: str | None = None,
     gradings: int = 0,
 ) -> Quote:
     """Snapshot the maximum cost and grader. The quote id doubles as the future job id.
@@ -33,11 +36,29 @@ async def offer(
     An optimization is priced per grading it may make (`gradings`): every
     candidate graded by every judge, which the optimizer counts (optimizer/backend/runs.py).
     """
+    if judge_id is not None and (action != "score" or tier != "standard"):
+        raise BillingConflictError("Choose a Judge for standard scorecard grading.")
     wallet = await store.wallet.open(scope.org)
     free = action == "research" and wallet.free_available
     unit = (0 if free else RESEARCH) if action == "research" else (PREMIUM if tier == "premium" else STANDARD)
     ids = sorted(scorecard_ids or [])
     standard = action == "score" and tier == "standard"
+    judge = JudgeConfiguration.standard(settings) if standard else None
+    saved = None
+    version = None
+    unit = Decimal(unit)
+    if judge_id and judge_id != "standard":
+        if not standard or judge is None:
+            raise BillingConflictError("Choose a Judge for standard scorecard grading.")
+        saved = await store.judges.get(scope.org, judge_id)
+        if saved is None or saved.archived:
+            raise BillingConflictError("Choose an available workspace Judge.")
+        version, book = await published_prices(store)
+        try:
+            unit = Decimal(custom_price(book, saved.config, settings)) / 1000
+        except ValueError as exc:
+            raise BillingConflictError(str(exc)) from exc
+        judge = saved.config
     if action == "research":
         maximum = unit
     elif action == "optimize":
@@ -56,14 +77,18 @@ async def offer(
         action=action,
         scorecard_ids=ids,
         catalog=VERSION,
-        unit=unit,
+        unit=Decimal(unit),
         free=free,
-        repeats=STANDARD_SAMPLES if standard else settings.grade_repeats,
+        repeats=sum(entry.repeats for entry in judge.models) if judge else settings.grade_repeats,
         gradings=gradings,
-        judge=JudgeConfiguration.standard(settings) if standard else None,
-        model=(settings.premium_model or model) if tier == "premium" else model,
+        judge=judge,
+        judge_id=saved.id if saved else None,
+        judge_name=saved.name if saved else ("Standard" if standard else None),
+        judge_revision=saved.revision if saved else None,
+        price_version=version,
+        model=saved.name if saved else ((settings.premium_model or model) if tier == "premium" else model),
         effort=settings.premium_effort if tier == "premium" else settings.effort_analysis,
-        maximum=maximum,
+        maximum=Decimal(maximum),
         expires=now() + timedelta(minutes=10),
     )
     return await store.quotes.insert(scope, quote)
@@ -79,6 +104,7 @@ async def reserve(
     tier: Tier,
     quote_id: str | None,
     scorecard_ids: list[str] | None = None,
+    judge_id: str | None = None,
     gradings: int = 0,
 ) -> Quote:
     """Reserve the quoted maximum, or price and reserve it now for a caller that sent no quote.
@@ -88,9 +114,21 @@ async def reserve(
     quote = (
         await store.quotes.get(scope, quote_id)
         if quote_id
-        else await offer(store, settings, scope, action, subject, tier=tier, scorecard_ids=scorecard_ids, gradings=gradings)
+        else await offer(
+            store,
+            settings,
+            scope,
+            action,
+            subject,
+            tier=tier,
+            scorecard_ids=scorecard_ids,
+            gradings=gradings,
+            judge_id=judge_id,
+        )
     )
     quote = _require_terms(quote, action, subject, tier, scorecard_ids, gradings=gradings)
+    if (judge_id is not None and quote.judge is None) or quote.judge_id != (None if judge_id == "standard" else judge_id):
+        raise BillingConflictError("Choose the Judge on the quote.")
     await store.wallet.post(
         scope.org, quote.id, "reserve", -quote.maximum, project_id=scope.project_id, free_change=-int(quote.free)
     )
@@ -162,7 +200,7 @@ async def settle(store: Store, scope: ProjectScope, job_id: str) -> None:
         delivered = await store.candidates.gradings_delivered(scope, job.subject_id) if job else 0
     elif job:
         evaluations = await store.evaluations.for_run(scope, job.subject_id)
-        if quote.model == STANDARD_PANEL:
+        if quote.judge or quote.model == STANDARD_PANEL:
             delivered = sum(e.total is not None and len(e.repeat_totals) == quote.repeats for e in evaluations)
         else:
             # Older reservations and premium scores keep the per-repeat terms they accepted.

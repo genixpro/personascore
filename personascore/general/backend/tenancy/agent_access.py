@@ -36,6 +36,7 @@ _RIGHTS: Mapping[AgentGrant, tuple[tuple[str, str], ...]] = {
         ("GET", _P + "/personas/{persona_id}/sharing"),
         ("GET", _P + "/committees"),
         ("GET", _P + "/committees/{committee_id}"),
+        ("GET", _P + "/judges"),
         ("GET", _P + "/scorecards"),
         ("GET", _P + "/scorecards/templates"),
         ("GET", _P + "/scorecards/drafts/{job_id}"),

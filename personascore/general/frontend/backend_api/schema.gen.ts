@@ -842,6 +842,64 @@ export interface JoinWorkspace {
 
 export type JsonValue = unknown;
 
+/** Execution parameters pinned together when a Judge is quoted. */
+export interface JudgeConfiguration {
+  /** Ordered grading model entries. */
+  models: JudgeModel[];
+  /** Maximum rubric criteria in each grading request. */
+  criteria_per_call: number;
+}
+
+/** A named workspace configuration and its expected edit revision. */
+export interface JudgeEdit {
+  /** Workspace display name. */
+  name: string;
+  /** Ordered grading slots and criteria per request. */
+  config: JudgeConfiguration;
+  /** Revision required for an edit. */
+  revision?: number;
+  /** Whether the Judge was removed from selection. */
+  archived?: boolean;
+}
+
+/** The selectable Judges and measured model capabilities in this workspace. */
+export interface JudgeLibrary {
+  /** Selectable configurations in the workspace. */
+  judges: JudgeView[];
+  /** Selectable reasoning levels by supported model. */
+  models: Record<string, string[]>;
+  /** Effective price book version. */
+  version: string;
+  /** Whether this member can manage Judges. */
+  owner: boolean;
+}
+
+/** One model's contribution to the final mean. */
+export interface JudgeModel {
+  /** Provider model identifier. */
+  model: string;
+  /** Effective reasoning level for this model. */
+  effort: ModelEffort;
+  /** Required complete samples from this model. */
+  repeats: number;
+}
+
+/** A library entry with its published cost per completed card. */
+export interface JudgeView {
+  /** Workspace display name. */
+  name: string;
+  /** Ordered grading slots and criteria per request. */
+  config: JudgeConfiguration;
+  /** Revision required for an edit. */
+  revision?: number;
+  /** Whether the Judge was removed from selection. */
+  archived?: boolean;
+  /** Stable identifier accepted by scoring requests. */
+  id: string;
+  /** Published price per completed card, when available. */
+  scores: number | null;
+}
+
 /** A conventional API key keeps the public REST operations and defaults to read permission. */
 export interface KeyCreate {
   /** Integration name shown to workspace owners. */
@@ -947,6 +1005,8 @@ export interface MeOut {
 
 /** What a member may do in an organization. */
 export type MemberRole = "owner" | "member";
+
+export type ModelEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /** Immutable native version and its human-readable name. */
 export interface NativeSource {
@@ -1386,6 +1446,8 @@ export interface QuoteRequest {
   action: "score" | "research";
   /** URL or persona id. */
   subject?: string | null;
+  /** Saved workspace Judge. Omit for the default. */
+  judge_id?: string | null;
   /** Grading tier. */
   tier?: "standard" | "premium";
   /** For research on a persona the creation wizard has not created yet: the wizard's request id. */
@@ -1517,6 +1579,8 @@ export interface RunCardOut {
 
 /** The app uses the internal identity of each selected revision. */
 export interface ScorecardRunCreate {
+  /** Saved workspace Judge. Omit for the default. */
+  judge_id?: string | null;
   /** Standard or premium grading. */
   tier?: "standard" | "premium";
   /** Quoted work to reserve. */
@@ -1545,6 +1609,10 @@ export interface ScorecardRunDetailOut {
   url: string;
   /** The screen size of the capture. */
   viewport: Viewport;
+  /** Quoted Judge name. */
+  judge_name?: string | null;
+  /** Pinned Judge settings. */
+  judge?: JudgeConfiguration | null;
   /** Selected grading tier. */
   tier: "standard" | "premium";
   /** The pinned passing mark for this run. */
@@ -1579,6 +1647,10 @@ export interface ScorecardRunOut {
   url: string;
   /** The screen size of the capture. */
   viewport: Viewport;
+  /** Quoted Judge name. */
+  judge_name?: string | null;
+  /** Pinned Judge settings. */
+  judge?: JudgeConfiguration | null;
   /** Selected grading tier. */
   tier: "standard" | "premium";
   /** The pinned passing mark for this run. */

@@ -32,6 +32,23 @@ ROOT = Path(__file__).resolve().parents[6]
 BASE_TIMEOUT_MS = 10_000
 # Each readiness marker belongs to the loaded screen rather than its navigation or loading skeleton.
 SCENES = load_scenes()
+JUDGE_MODELS = ("gpt-6-luna", "claude-haiku-5-5", "gemini-3.1-flash-lite")
+JUDGE_LIBRARY = {
+    "owner": True,
+    "version": "2026-12-07",
+    "models": {model: ["low", "medium", "high"] for model in JUDGE_MODELS},
+    "judges": [
+        {
+            "id": "standard",
+            "name": "Standard",
+            "scores": 1,
+            "config": {
+                "criteria_per_call": 1,
+                "models": [{"model": model, "effort": "medium", "repeats": 3} for model in JUDGE_MODELS],
+            },
+        }
+    ],
+}
 PROJECT = {
     "id": "proj_demo",
     "org_id": "org_demo",
@@ -194,6 +211,8 @@ API = {
         "invitations": [{"email": "sam@example.com", "delivery": "sent", "token": "demo"}],
     },
     "/api/invitations/demo": {"name": "Demo", "org_id": "org_demo"},
+    "/api/orgs/org_demo/judges": JUDGE_LIBRARY,
+    "/api/projects/proj_demo/judges": JUDGE_LIBRARY,
     "/api/orgs/org_demo/api-keys": [
         {
             "id": "key_ci",
@@ -724,6 +743,7 @@ API["/api/projects/proj_demo/optimizations/opt_demo"] = {
 
 
 POSTS: dict[str, object] = {
+    "/api/orgs/org_demo/judges/preview": 1,
     "/api/orgs/org_demo/api-keys": {
         "key": {
             "id": "key_deploy",

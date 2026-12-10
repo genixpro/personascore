@@ -27,12 +27,17 @@ class JudgeConfiguration(BaseModel):
     @classmethod
     def standard(cls, settings: Settings) -> JudgeConfiguration:
         """Resolve the legacy panel's effective provider-specific settings."""
+        return cls.standard_terms(settings.effort_analysis, settings.grading_criteria_per_call)
+
+    @classmethod
+    def standard_terms(cls, reasoning: ModelEffort, criteria_per_call: int) -> JudgeConfiguration:
+        """Reconstruct historical Standard using only the terms persisted on that run."""
         models: list[JudgeModel] = []
         for name in STANDARD_MODELS:
-            effort = settings.effort_analysis
+            effort = reasoning
             if name == "gpt-6-luna":
                 effort = "medium"
             elif name.startswith("gemini") and effort in ("xhigh", "max"):
                 effort = "high"
             models.append(JudgeModel(model=name, effort=effort, repeats=SAMPLES_PER_MODEL))
-        return cls(models=tuple(models), criteria_per_call=settings.grading_criteria_per_call)
+        return cls(models=tuple(models), criteria_per_call=criteria_per_call)

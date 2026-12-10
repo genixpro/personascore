@@ -13,6 +13,7 @@ from google.genai.errors import APIError
 from openai import APIConnectionError, APIStatusError
 
 from personascore.general.backend.config import STANDARD_MODELS, Settings
+from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.llm.openai_batch import OpenAIGradingBatch
 from personascore.general.backend.llm.vertex_batch import VertexGradingBatch
 from personascore.ontology.backend.scope import ProjectScope
@@ -25,10 +26,13 @@ if TYPE_CHECKING:
 class GradingBatches:
     """Three independently checkpointed jobs share one captured run. Pending submissions survive restarts."""
 
-    def __init__(self, settings: Settings, scope: ProjectScope, run_id: str) -> None:
+    def __init__(
+        self, settings: Settings, scope: ProjectScope, run_id: str, judge: JudgeConfiguration | None = None
+    ) -> None:
+        models = tuple(dict.fromkeys(m.model for m in judge.models)) if judge else STANDARD_MODELS
         self.jobs = {
             model: (OpenAIGradingBatch if model == "gpt-6-luna" else VertexGradingBatch)(settings, scope, run_id, model)
-            for model in STANDARD_MODELS
+            for model in models
         }
         self.models: dict[str, GradingBatchModel] = {}
 

@@ -7,6 +7,9 @@ store, so it stays there.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from datetime import datetime
+
 from pymongo import ASCENDING
 
 from personascore.general.backend.llm.calls import COLLECTION, LlmCall
@@ -28,6 +31,7 @@ class LlmCallLog:
         """`for_job` reads one job's calls in order; spend per organization is summed over a period."""
         await self._coll.create_index([("job_id", ASCENDING), ("created_at", ASCENDING)])
         await self._coll.create_index([("org_id", ASCENDING), ("created_at", ASCENDING)])
+        await self._coll.create_index([("delivery", ASCENDING), ("created_at", ASCENDING)])
 
     async def for_job(self, job_id: str) -> list[LlmCall]:
         """Every call made during a job, oldest first."""
@@ -38,3 +42,27 @@ class LlmCallLog:
         """Total across all worker deliveries, using the deduplicated rows in the job's project."""
         cursor = self._coll.find({**scope.filter(), "job_id": job_id}, {"cost_usd": 1})
         return sum(doc.get("cost_usd") or 0.0 for doc in await cursor.to_list())
+
+    async def reference_usage(self, start: datetime, end: datetime) -> AsyncIterator[LlmCall]:
+        """Stream only metering fields from requests matching the online reference delivery mode."""
+        fields = (
+            "created_at",
+            "job_id",
+            "model",
+            "effort",
+            "criteria_count",
+            "input_tokens",
+            "output_tokens",
+            "reasoning_tokens",
+            "cache_read_input_tokens",
+            "cache_write_input_tokens",
+        )
+        where = {
+            "created_at": {"$gte": start, "$lt": end},
+            "delivery": "online",
+            "criteria_count": {"$gte": 1},
+            "input_tokens": {"$gte": 0},
+            "output_tokens": {"$gt": 0},
+        }
+        async for row in self._coll.find(where, dict.fromkeys(fields, 1)):
+            yield LlmCall.model_validate({**row, "purpose": "reference grading usage"})

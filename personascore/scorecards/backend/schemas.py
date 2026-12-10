@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from personascore.general.backend.api.schemas import AddressedOut, JobOut, Out
 from personascore.general.backend.llm.artwork import THUMBNAIL_PATTERN
+from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store.score_runs import MAX_RUN_CARDS, NativeSource, RunCard, WebSource
 from personascore.general.backend.store.scorecards import Criterion, ScorecardSource, SharedPersonaVersion
 from personascore.general.backend.store.wallet import Tier
@@ -83,6 +84,12 @@ class ScorecardRunOut(AddressedOut):
     )
     url: str = Field(description="The page being scored.")
     viewport: Viewport = Field(description="The screen size of the capture.")
+    judge_name: str | None = Field(
+        default=None, description="Quoted Judge name.", json_schema_extra={"x-response-optional": True}
+    )
+    judge: JudgeConfiguration | None = Field(
+        default=None, description="Pinned Judge settings.", json_schema_extra={"x-response-optional": True}
+    )
     tier: Tier = Field(default="standard", description="Selected grading tier.")
     passing_score: Literal[50, 60] = Field(
         default=60, description="The pinned passing mark for this run.", json_schema_extra={"x-response-optional": True}
@@ -105,6 +112,7 @@ class RunRequest(BaseModel):
     """The body of POST /api/projects/{project_id}/score-runs."""
 
     model_config = ConfigDict(extra="forbid")
+    judge_id: str | None = Field(default=None, description="Saved workspace Judge. Omit for the default.")
     tier: Tier = Field(default="standard", description="Standard or premium grading.")
     quote_id: str | None = Field(default=None, description="Quoted work to reserve.")
 

@@ -161,7 +161,8 @@ class LlmRun:
             from pydantic_ai.models.openai import OpenAIResponsesModel  # noqa: PLC0415
             from pydantic_ai.providers.openai import OpenAIProvider  # noqa: PLC0415
 
-            self._openai = AsyncOpenAI(api_key=self.settings.openai_api_key, max_retries=0)
+            if self._openai is None:
+                self._openai = AsyncOpenAI(api_key=self.settings.openai_api_key, max_retries=0)
             self._models[name] = OpenAIResponsesModel(name, provider=OpenAIProvider(openai_client=self._openai))
         if name not in self._models and is_gemini(name):
             self._models[name] = gemini_model(name, self.settings)

@@ -19,6 +19,7 @@ import logging
 import sys
 
 from personascore.general.backend import work
+from personascore.general.backend.billing import judge_refresh
 from personascore.general.backend.store import Store, close_clients, get_files
 from personascore.general.backend.work import jobs
 from personascore.optimizer.backend import runs as optimizations
@@ -34,6 +35,7 @@ from personascore.workspace.backend import analysis
 # UnknownTaskError. Add each module's import here as it gains background work.
 TASK_MODULES = (
     jobs,
+    judge_refresh,
     document_intake,
     document_maintenance,
     characters,

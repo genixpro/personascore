@@ -236,7 +236,6 @@ async def grade(
     Run grouped requests sequentially per online judge so the first request warms the PDF cache. Unusable answers
     are re-asked and one extra repeat is available for noisy single-model scores.
     """
-    wanted = settings.grade_repeats
     if judge is None and settings.model_analysis == STANDARD_PANEL:
         judge = JudgeConfiguration.standard(settings)
     size = judge.criteria_per_call if judge else settings.grading_criteria_per_call
@@ -267,6 +266,21 @@ async def grade(
     if judge:
         return await _panel(judge, settings, card, groups, ask, batched=llm.grading_batched)
 
+    return await _single_model(settings, card, groups, ask)
+
+
+async def _single_model(
+    settings: Settings,
+    card: CardContent,
+    groups: list[CardContent],
+    ask: Callable[[Settings, CardContent], Awaitable[Grade | None]],
+) -> tuple[list[CriterionResult], list[float]]:
+    """Honor historical single-model quotes, including their retry and reasoning policies."""
+    wanted = settings.grade_repeats
+    if settings.model_analysis == "gpt-6-luna":
+        settings = settings.model_copy(update={"effort_analysis": "medium"})
+
+    # A partial set of groups cannot contribute a complete repeat to the score.
     async def once() -> Grade | None:
         findings: list[Finding] = []
         for group in groups:

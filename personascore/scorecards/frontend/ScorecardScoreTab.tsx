@@ -88,7 +88,12 @@ interface ScorePageFormProps {
 export function ScorePageForm({ project, scorecardIds, minimum, returnTo, website, children }: ScorePageFormProps) {
   const [params] = useSearchParams();
   const loop = useAddressSelection("loop", params.get("loop"));
-  const [tier, setTier] = useState<"standard" | "premium">(params.get("tier") === "premium" ? "premium" : "standard");
+  const [judge, setJudge] = useState(params.get("judge") ?? "standard");
+  const library = useQuery({ queryKey: ["project", project, "judges"], queryFn: () => api.projectJudges(project) });
+  const selection = judge === "standard" ? { tier: "standard" as const } : { judge_id: judge };
+  const available = library.data?.judges.filter((item) => item.scores !== null) ?? [
+    { id: "standard", name: "Standard", scores: 1 },
+  ];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Null until the person edits the field, so a website that loads after the form is drawn still fills it in, and
@@ -111,8 +116,8 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
     return () => window.clearTimeout(timer);
   }, [subject]);
   const price = useQuery({
-    queryKey: ["score-price", project, scorecardIds, settled, tier],
-    queryFn: () => api.quote(project, { action: "score", subject: settled, tier, scorecard_ids: scorecardIds }),
+    queryKey: ["score-price", project, scorecardIds, settled, judge],
+    queryFn: () => api.quote(project, { action: "score", subject: settled, ...selection, scorecard_ids: scorecardIds }),
     enabled: scorecardIds.length >= minimum && subject === settled && Boolean(settled || (!documentMode && website)),
     retry: false,
     gcTime: 0,
@@ -127,7 +132,8 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
       ? price.data
       : undefined;
   const checkoutReturn = new URL(returnTo, window.location.origin);
-  checkoutReturn.searchParams.set("tier", tier);
+  if (judge === "standard") checkoutReturn.searchParams.set("tier", "standard");
+  else checkoutReturn.searchParams.set("judge", judge);
   if (documentMode && documentId) checkoutReturn.searchParams.set("document", documentId);
   if (!documentMode && subject) checkoutReturn.searchParams.set("url", subject);
   else checkoutReturn.searchParams.delete("url");
@@ -140,7 +146,7 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
       api.createScoreRun(project, {
         ...(documentMode ? { document_id: documentId } : { url: url.trim() || null }),
         scorecard_ids: scorecardIds,
-        tier,
+        ...selection,
         quote_id: quote,
       }),
     onError: () => void price.refetch(),
@@ -208,18 +214,23 @@ export function ScorePageForm({ project, scorecardIds, minimum, returnTo, websit
         )}
         <div className="form-actions">
           <Select
-            label="Grading tier"
-            options={[
-              { id: "standard", label: price.data ? `Standard · ${price.data.standard_scores} scores` : "Standard" },
-              { id: "premium", label: price.data ? `Premium · ${price.data.premium_scores} scores` : "Premium" },
-            ]}
-            value={tier}
+            label="Judge"
+            options={available.map((item) => ({
+              id: item.id,
+              label: `${item.name} · ${item.scores} ${item.scores === 1 ? "score" : "scores"} per card`,
+            }))}
+            value={judge}
             isDisabled={start.isPending}
             onChange={(value) => {
               start.reset();
-              setTier(value === "premium" ? "premium" : "standard");
+              setJudge(String(value));
             }}
           />
+          {terms && (
+            <Text>
+              {terms.maximum} {terms.maximum === 1 ? "score" : "scores"} maximum
+            </Text>
+          )}
           {terms?.shortfall ? (
             <>
               <Text role="status">

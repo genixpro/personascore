@@ -132,7 +132,8 @@ function RunView({ projectId, run }: { projectId: string; run: ScorecardRunDetai
           <StatusMark tone={state.tone}>{state.label}</StatusMark>
           <Text tone="muted" size="sm">
             Asked {formatDateTime(run.created_at)} · {capture?.native ? "Document" : VIEWPORTS[run.viewport]} ·{" "}
-            {plural(cards.length, "scorecard")} {run.tier === "premium" && "· Premium"}
+            {plural(cards.length, "scorecard")}{" "}
+            {run.judge_name ? `· ${run.judge_name}` : run.tier === "premium" && "· Premium"}
           </Text>
         </Inline>
       </ScreenHeader>

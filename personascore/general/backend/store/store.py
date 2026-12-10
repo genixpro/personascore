@@ -24,6 +24,7 @@ from personascore.general.backend.store.document_database import DocumentDatabas
 from personascore.general.backend.store.evaluations import EvaluationRepository
 from personascore.general.backend.store.formats import FormatRepository
 from personascore.general.backend.store.jobs import JobRepository
+from personascore.general.backend.store.judges import JudgeRepository
 from personascore.general.backend.store.llm_calls import LlmCallLog
 from personascore.general.backend.store.loops import LoopRepository
 from personascore.general.backend.store.memberships import MembershipRepository
@@ -141,6 +142,7 @@ class Store:
         self.candidates = CandidateRepository(self.db)
         self.jobs = JobRepository(self.db)
         self.purchases = PurchaseRepository(self.db)
+        self.judges = JudgeRepository(self.db)
         self.wallet = WalletRepository(self.db)
         self.quotes = QuoteRepository(self.db)
         # The per-project "this changed" log browsers follow (see personascore.general.backend.events.log).

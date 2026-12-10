@@ -31,12 +31,12 @@ class Activity(BaseModel):
     sequence: int = Field(description="Ledger position of the row's first entry; pass it as `before` for older rows.")
     kind: ActivityKind = Field(description="Granted scores, a pack purchase, or a job.")
     created_at: datetime = Field(description="When the scores were added or the job reserved them.")
-    scores: int = Field(
+    scores: float = Field(
         description="Net change to the balance: added scores, a finished job's cost, or a running job's hold."
     )
     settled: bool = Field(description="False while a job still holds its reservation; true for everything else.")
     starter: bool = Field(default=False, description="Whether this grant is the workspace's starter scores.")
-    returned: int = Field(default=0, ge=0, description="Scores a finished job returned because less was delivered.")
+    returned: float = Field(default=0, ge=0, description="Scores a finished job returned because less was delivered.")
     free: bool = Field(default=False, description="Whether the job used the workspace's free research.")
     job_id: str | None = Field(default=None, description="The job, for job rows.")
     action: Action | None = Field(default=None, description="What the job did, when its quote is known.")
@@ -64,7 +64,7 @@ async def activity(store: Store, scope: OrgScope, limit: int = 100, *, before: i
                     sequence=entry.sequence,
                     kind=_ADDED[entry.kind],
                     created_at=entry.created_at,
-                    scores=entry.delta,
+                    scores=float(entry.delta),
                     settled=True,
                     starter=entry.kind == "grant" and entry.key == "starter",
                 )
@@ -79,9 +79,9 @@ async def activity(store: Store, scope: OrgScope, limit: int = 100, *, before: i
                 sequence=entry.sequence,
                 kind="job",
                 created_at=entry.created_at,
-                scores=entry.delta + returned,
+                scores=float(entry.delta + returned),
                 settled=settlement is not None,
-                returned=returned,
+                returned=float(returned),
                 free=bool(quote and quote.free),
                 job_id=entry.key,
                 action=quote.action if quote else None,

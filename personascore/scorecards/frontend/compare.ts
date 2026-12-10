@@ -78,7 +78,9 @@ export function compareRuns(baseline: ScorecardRunDetailOut, revision: Scorecard
     baseline.viewport !== revision.viewport ||
     baseline.tier !== revision.tier ||
     (baseline.passing_score ?? 60) !== (revision.passing_score ?? 60) ||
-    before?.model !== after?.model ||
+    (baseline.judge && revision.judge
+      ? JSON.stringify(baseline.judge) !== JSON.stringify(revision.judge)
+      : before?.model !== after?.model) ||
     !before ||
     !after ||
     before.card_id !== after.card_id ||

@@ -433,6 +433,72 @@
         "title": "JobState",
         "type": "string"
       },
+      "JudgeConfiguration": {
+        "additionalProperties": false,
+        "description": "Execution parameters pinned together when a Judge is quoted.",
+        "properties": {
+          "criteria_per_call": {
+            "description": "Maximum rubric criteria in each grading request.",
+            "minimum": 1.0,
+            "title": "Criteria Per Call",
+            "type": "integer"
+          },
+          "models": {
+            "description": "Ordered grading model entries.",
+            "items": {
+              "$ref": "#/components/schemas/JudgeModel"
+            },
+            "minItems": 1,
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models",
+          "criteria_per_call"
+        ],
+        "title": "JudgeConfiguration",
+        "type": "object"
+      },
+      "JudgeModel": {
+        "additionalProperties": false,
+        "description": "One model's contribution to the final mean.",
+        "properties": {
+          "effort": {
+            "$ref": "#/components/schemas/ModelEffort",
+            "description": "Effective reasoning level for this model."
+          },
+          "model": {
+            "description": "Provider model identifier.",
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "repeats": {
+            "description": "Required complete samples from this model.",
+            "minimum": 1.0,
+            "title": "Repeats",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "effort",
+          "repeats"
+        ],
+        "title": "JudgeModel",
+        "type": "object"
+      },
+      "ModelEffort": {
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "type": "string"
+      },
       "NativeSource": {
         "description": "Immutable native version and its human-readable name.",
         "properties": {
@@ -1241,6 +1307,18 @@
             "description": "Prepared document version to score.",
             "title": "Document Id"
           },
+          "judge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved workspace Judge. Omit for the default.",
+            "title": "Judge Id"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -1295,7 +1373,7 @@
         "type": "object"
       },
       "QuoteOut": {
-        "description": "The maximum and shortfall to display before submission.",
+        "description": "Legacy whole-score limits and the exact fractional terms for this reservation.",
         "properties": {
           "id": {
             "description": "Single-use quote id.",
@@ -1303,9 +1381,21 @@
             "type": "string"
           },
           "maximum": {
-            "description": "Maximum charge in scores.",
+            "description": "Whole-score upper bound. Use maximum_milliscores for the exact charge.",
             "title": "Maximum",
             "type": "integer"
+          },
+          "maximum_milliscores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact maximum in thousandths of a score.",
+            "title": "Maximum Milliscores"
           },
           "org_id": {
             "description": "Workspace that owns the balance.",
@@ -1326,9 +1416,21 @@
             "title": "Premium Scores"
           },
           "shortfall": {
-            "description": "Additional scores needed.",
+            "description": "Additional whole scores sufficient to start.",
             "title": "Shortfall",
             "type": "integer"
+          },
+          "shortfall_milliscores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact shortfall in thousandths of a score.",
+            "title": "Shortfall Milliscores"
           },
           "standard_scores": {
             "anyOf": [
@@ -1365,6 +1467,18 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "judge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved workspace Judge. Omit for the default.",
+            "title": "Judge Id"
           },
           "scorecard_ids": {
             "description": "Scorecard revisions to quote.",
@@ -1679,6 +1793,29 @@
             "$ref": "#/components/schemas/JobOut",
             "description": "The run's progress."
           },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pinned Judge settings."
+          },
+          "judge_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quoted Judge name.",
+            "title": "Judge Name"
+          },
           "passing_score": {
             "default": 60,
             "description": "The pinned passing mark for this run.",
@@ -1799,6 +1936,29 @@
           "job": {
             "$ref": "#/components/schemas/JobOut",
             "description": "The run's progress."
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pinned Judge settings."
+          },
+          "judge_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quoted Judge name.",
+            "title": "Judge Name"
           },
           "passing_score": {
             "default": 60,

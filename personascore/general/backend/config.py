@@ -145,6 +145,9 @@ class Settings(BaseSettings):
         "hours. Kept low enough that an on-demand run finishes well inside the job time limit (work/jobs.py).",
     )
     grading_batch_region: str = Field(default="us-east5", description="Regional Vertex partner-model Batch endpoint.")
+    judge_models: list[str] | None = Field(
+        default=None, description="Models enabled for custom Judges. Defaults to every model with benchmark measurements."
+    )
     grading_criteria_per_call: int = Field(
         default=1, ge=1, description="Maximum number of scorecard criteria judged in one model request."
     )

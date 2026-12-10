@@ -23,6 +23,7 @@ from personascore.general.backend.api.mcp_catalog import ConnectionOut, Inputs, 
 from personascore.general.backend.api.mcp_catalog import operations as rest_operations
 from personascore.general.backend.api.public_contract import resolve_scorecard_ids
 from personascore.general.backend.api.public_references import schema_kind, schema_options
+from personascore.general.backend.billing.judge_routes import router as judge_router
 from personascore.general.backend.billing.routes import router as billing_router
 from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
@@ -140,6 +141,7 @@ class AgentTools:
             persona_router,
             team_router,
             billing_router,
+            judge_router,
             key_router,
             agent_router,
         ):
@@ -238,6 +240,12 @@ class AgentTools:
             return types.CallToolResult(content=[types.EmbeddedResource(type="resource", resource=content)])
         data: JsonValue = response.json() if response.content else {"success": True}
         answer = data if isinstance(data, dict) else {operation.response_list: data}
+        # The v1 REST endpoint retains whole-score ceilings for legacy clients; agent quotes show the exact price.
+        if operation.quote_action and isinstance(answer.get("maximum_milliscores"), int):
+            for field in ("maximum", "shortfall"):
+                amount = answer.get(field + "_milliscores")
+                if isinstance(amount, int):
+                    answer[field] = amount / 1000
         if not response.is_error and echoed:
             answer.update(echoed)
         # App routes use FastAPI errors; keep the same stable codes as public domain routes.

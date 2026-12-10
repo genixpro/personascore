@@ -40,6 +40,13 @@ function project(url: string | null = "https://acme.example"): ProjectOut {
 /** A server holding `proj_1` and its current card `card_1` with no runs yet, pricing a run at six affordable scores. */
 function fakeServer(routes: Record<string, (call: ApiCall) => Response> = {}) {
   return fakeApi({
+    "GET /api/projects/proj_1/judges": () =>
+      json({
+        judges: [
+          { id: "standard", name: "Standard", scores: 1 },
+          { id: "judge_quick", name: "Quick", scores: 0.375 },
+        ],
+      }),
     [PROJECT]: () => json(project()),
     [CARD]: () => json(cardDetail()),
     [HISTORY]: () => json([]),
@@ -101,18 +108,18 @@ describe("ScorecardScoreTab", () => {
     expect(api.sent("GET", `${RUNS}/run_9`), "drawn from the create response").toHaveLength(0);
   });
 
-  it("shows both server prices in the tier selector before starting a run", async () => {
+  it("shows saved Judges and their per-card prices before starting a run", async () => {
     const server = fakeServer();
     const { user } = await renderScreens(scorecardsScreens, path);
-    await user.click(await screen.findByRole("button", { name: /Standard · 6 scores/ }));
-    expect(await screen.findByRole("option", { name: /Premium · 18 scores/ })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: /Standard · 1 score per card/ }));
+    expect(await screen.findByRole("option", { name: /Quick · 0.375 scores per card/ })).toBeTruthy();
     expect(server.sent("POST", RUNS)).toHaveLength(0);
   });
 
-  it("starts a premium run with the quote issued for the selected tier", async () => {
+  it("starts a run with the quote issued for the selected Judge", async () => {
     const server = fakeServer({
       [QUOTE]: ({ body }) => {
-        const premium = (body as { tier: string }).tier === "premium";
+        const premium = (body as { judge_id: string }).judge_id === "judge_quick";
         return json({
           id: premium ? "quote_premium" : "quote_standard",
           maximum: premium ? 18 : 6,
@@ -125,10 +132,10 @@ describe("ScorecardScoreTab", () => {
       [START]: () => json(scoreRun()),
     });
     const { user } = await renderScreens(scorecardsScreens, path);
-    await user.click(await screen.findByRole("button", { name: /Standard · 6 scores/ }));
-    await user.click(await screen.findByRole("option", { name: /Premium · 18 scores/ }));
+    await user.click(await screen.findByRole("button", { name: /Standard · 1 score per card/ }));
+    await user.click(await screen.findByRole("option", { name: /Quick · 0.375 scores per card/ }));
     await scorePage(user);
-    expect(server.sent("POST", RUNS)[0]?.body).toMatchObject({ tier: "premium", quote_id: "quote_premium" });
+    expect(server.sent("POST", RUNS)[0]?.body).toMatchObject({ judge_id: "judge_quick", quote_id: "quote_premium" });
   });
 
   it("recovers pricing after a temporary failure without starting a run", async () => {
@@ -143,7 +150,7 @@ describe("ScorecardScoreTab", () => {
     const retry = await screen.findByRole("button", { name: "Retry pricing" });
     available = true;
     await user.click(retry);
-    expect(await screen.findByRole("button", { name: /Standard · 2 scores/ })).toBeTruthy();
+    expect(await screen.findByText(/2 scores maximum/)).toBeTruthy();
     expect(server.sent("POST", RUNS)).toHaveLength(0);
   });
 

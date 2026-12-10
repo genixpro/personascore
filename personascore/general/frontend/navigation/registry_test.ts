@@ -45,6 +45,7 @@ describe("SCREENS", () => {
       "/agent-consent",
       "/o/:org/settings/members",
       "/invite/:token",
+      "/o/:org/judges",
       "/o/:org/billing",
       "/p/:project",
       "/directory",

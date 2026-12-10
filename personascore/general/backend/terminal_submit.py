@@ -33,8 +33,11 @@ def submit(
     file: Annotated[Path, typer.Option(help="Native file to upload.")],
     project: Annotated[str, typer.Option(help="Hosted project slug.")],
     card: Annotated[list[str], typer.Option(help="Published scorecard revision, repeatable.")],
-    max_scores: Annotated[int | None, typer.Option(min=0, help="Maximum approved charge for unattended submission.")] = None,
+    max_scores: Annotated[
+        float | None, typer.Option(min=0, help="Maximum approved charge for unattended submission.")
+    ] = None,
     request_id: Annotated[UUID | None, typer.Option(help="Reuse this UUID when retrying the same submission.")] = None,
+    judge: str | None = None,
     tier: Literal["standard", "premium"] = "standard",
     output: OutputOption = Output.text,
 ) -> None:
@@ -52,7 +55,7 @@ def submit(
             headers={"Authorization": f"Bearer {key}"},
             timeout=60,
         ) as client:
-            result = _submit(client, file, card, tier, retry, maximum=max_scores)
+            result = _submit(client, file, card, tier, retry, maximum=max_scores, judge=judge)
     except (ValueError, OSError, httpx.HTTPError) as error:
         # Storage session URLs carry credentials; transport errors must never echo the request URL.
         typer.echo(
@@ -71,7 +74,14 @@ def submit(
 
 
 def _submit(
-    client: httpx.Client, file: Path, cards: list[str], tier: str, retry: UUID, *, maximum: int | None
+    client: httpx.Client,
+    file: Path,
+    cards: list[str],
+    tier: str,
+    retry: UUID,
+    *,
+    maximum: float | None,
+    judge: str | None = None,
 ) -> dict[str, Any]:
     size = file.stat().st_size
     if file.suffix.lower() not in FORMATS or not 0 < size <= MAX_BYTES:
@@ -105,10 +115,19 @@ def _submit(
     terms = _json(
         client.post(
             "quotes",
-            json={"action": "score", "subject": uid, "tier": tier, "scorecard_ids": cards},
+            json={
+                "action": "score",
+                "subject": uid,
+                "tier": tier,
+                **({"judge_id": judge} if judge else {}),
+                "scorecard_ids": cards,
+            },
             headers={"Idempotency-Key": str(uuid5(retry, "quote"))},
         )
     )
+    if terms.get("maximum_milliscores") is not None:
+        terms["maximum"] = terms["maximum_milliscores"] / 1000
+        terms["shortfall"] = terms["shortfall_milliscores"] / 1000
     typer.echo(f"Maximum charge {terms['maximum']} scores. Shortfall {terms['shortfall']}.", err=True)
     if terms["shortfall"] or (maximum is not None and terms["maximum"] > maximum):
         raise ValueError("The quote exceeds the available balance or approved maximum.")
@@ -117,7 +136,13 @@ def _submit(
     return _json(
         client.post(
             "score-runs",
-            json={"document_id": uid, "tier": tier, "scorecard_ids": cards, "quote_id": terms["id"]},
+            json={
+                "document_id": uid,
+                "tier": tier,
+                **({"judge_id": judge} if judge else {}),
+                "scorecard_ids": cards,
+                "quote_id": terms["id"],
+            },
             headers={"Idempotency-Key": str(retry)},
         )
     )

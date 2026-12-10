@@ -249,3 +249,19 @@ async def test_grading_usage_records_group_size_effort_and_delivery():
     llm.record_call = collect
     await grade(llm, SETTINGS, CARD, pdf=PDF, pages=3)
     assert [(row.criteria_count, row.effort, row.delivery) for row in recorded] == [(2, "medium", "online")] * 2
+
+
+@pytest.mark.unit
+async def test_historical_single_openai_grading_keeps_its_effective_medium_reasoning():
+    from personascore.general.backend.llm.calls import LlmCall
+
+    llm, _ = replying(_grade(60, 40), _grade(60, 40))
+    recorded: list[LlmCall] = []
+
+    async def collect(row: LlmCall) -> None:
+        recorded.append(row)
+
+    llm.record_call = collect
+    settings = SETTINGS.model_copy(update={"model_analysis": "gpt-6-luna", "effort_analysis": "high"})
+    await grade(llm, settings, CARD, pdf=PDF, pages=3)
+    assert [row.effort for row in recorded] == ["medium", "medium"]

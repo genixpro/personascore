@@ -33,6 +33,7 @@ export const workspaceScreens: readonly ScreenEntry[] = [
     path: "/invite/:token",
     component: lazyScreen(() => import("./InvitationScreen"), "InvitationScreen"),
   },
+  { id: "judges", path: "/o/:org/judges", component: lazyScreen(() => import("./JudgesScreen"), "JudgesScreen") },
   { id: "billing", path: "/o/:org/billing", component: lazyScreen(() => import("./BillingScreen"), "BillingScreen") },
   // Where a project opens: what it is about and what to do next.
   { id: "project-overview", path: "/p/:project", component: ProjectOverviewScreen },

@@ -202,3 +202,56 @@ async def test_standard_run_pins_grouping_from_its_quote(store, project):
     assert run.grading_criteria_per_call == 2
     assert run.judge == quote.judge
     assert run.judge is not None and sum(entry.repeats for entry in run.judge.models) == 9
+
+
+async def test_custom_quote_prices_and_settles_only_complete_cards(store, project):
+    from personascore.general.backend.llm.judges import JudgeConfiguration, JudgeModel
+
+    config = JudgeConfiguration(models=(JudgeModel(model="gpt-6-luna", repeats=1, effort="medium"),), criteria_per_call=2)
+    judge = await store.judges.create(SCOPE.org, "Quick", config)
+    card = await store.scorecards.insert(SCOPE, scorecard())
+    quoted = await offer(store, SETTINGS, SCOPE, "score", project.product.url, judge_id=judge.id, scorecard_ids=[card.id])
+    assert 0 < quoted.unit < 1
+    run, started = await start_run(
+        store, SETTINGS, project, "user", None, judge_id=judge.id, quote_id=quoted.id, scorecard_ids=[card.id]
+    )
+    assert run.judge == config
+    await store.evaluations.insert(SCOPE, evaluation("eval_paid", run_id=run.id, card_id=card.id, repeat_totals=[60]))
+    await store.jobs.update(SCOPE, started.id, JobPatch(state=JobState.done))
+    await settle(store, SCOPE, started.id)
+    assert (await store.wallet.open(SCOPE.org)).balance == 8 - quoted.unit
+
+
+async def test_archive_or_price_refresh_does_not_change_an_issued_quote(store, project):
+    from personascore.general.backend.billing.judge_prices import repository_book
+    from personascore.general.backend.llm.judges import JudgeConfiguration, JudgeModel
+    from personascore.ontology.backend.stored import now
+
+    profile = JudgeConfiguration(models=(JudgeModel(model="gpt-6-luna", effort="low", repeats=2),), criteria_per_call=2)
+    saved = await store.judges.create(SCOPE.org, "Review", profile)
+    card = await store.scorecards.insert(SCOPE, scorecard())
+    ids = [card.id]
+    quote = await offer(store, SETTINGS, SCOPE, "score", project.product.url, scorecard_ids=ids, judge_id=saved.id)
+    await store.judges.revise(SCOPE.org, saved.id, 1, "Retired", profile, archived=True)
+    await store.judges.publish(now(), repository_book())
+    with pytest.raises(BillingConflictError, match="available"):
+        await offer(store, SETTINGS, SCOPE, "score", project.product.url, scorecard_ids=ids, judge_id=saved.id)
+    with pytest.raises(BillingConflictError, match="Judge on the quote"):
+        await start_run(store, SETTINGS, project, "user", None, scorecard_ids=ids, quote_id=quote.id)
+    run, job = await start_run(
+        store, SETTINGS, project, "user", None, scorecard_ids=ids, quote_id=quote.id, judge_id=saved.id
+    )
+    assert run.judge_name == "Review" and run.judge_revision == 1 and run.judge == profile
+    await store.evaluations.insert(SCOPE, evaluation(run_id=run.id, card_id=card.id, repeat_totals=[60]))
+    await store.jobs.update(SCOPE, job.id, JobPatch(state=JobState.done))
+    await settle(store, SCOPE, job.id)
+    assert (await store.wallet.open(SCOPE.org)).balance == 8
+
+
+@pytest.mark.parametrize(("action", "tier"), [("score", "premium"), ("research", "standard")])
+async def test_standard_judge_cannot_be_substituted_for_other_quote_terms(store, action, tier):
+    with pytest.raises(BillingConflictError, match="Judge"):
+        await offer(store, SETTINGS, SCOPE, action, "subject", tier=tier, judge_id="standard")
+    terms = await offer(store, SETTINGS, SCOPE, action, "subject", tier=tier)
+    with pytest.raises(BillingConflictError, match="Judge"):
+        await reserve(store, SETTINGS, SCOPE, action, "subject", tier=tier, judge_id="standard", quote_id=terms.id)

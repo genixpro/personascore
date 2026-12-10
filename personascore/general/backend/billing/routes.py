@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api", tags=["billing"])
 class WalletOut(BaseModel):
     """Balance, price book and a cursor-addressable page of history."""
 
-    balance: int = Field(description="Currently available scores.")
+    balance: float = Field(description="Currently available scores.")
     free_research: bool = Field(description="Whether one free research run remains.")
     owner: bool = Field(description="Whether the current user can purchase scores.")
     packs: list[Pack] = Field(description="Available score packs.")
@@ -52,7 +52,7 @@ async def wallet(
     history = await activity(store, access.scope, before=before)
     payment = await store.wallet.get(access.scope, purchase) if purchase else None
     return WalletOut(
-        balance=latest.balance,
+        balance=float(latest.balance),
         free_research=latest.free_available,
         owner=access.membership.role == "owner",
         packs=PACKS,
@@ -67,6 +67,7 @@ class QuoteRequest(BaseModel):
 
     action: Literal["score", "research"] = Field(description="Operation being priced.")
     subject: str | None = Field(default=None, max_length=2000, description="URL or persona id.")
+    judge_id: str | None = Field(default=None, description="Saved workspace Judge. Omit for the default.")
     tier: Tier = Field(default="standard", description="Grading tier.")
     request_id: UUID | None = Field(
         default=None,
@@ -81,10 +82,10 @@ class QuoteOut(BaseModel):
     """The maximum and shortfall to display before submission."""
 
     id: str = Field(description="Single-use quote id.")
-    maximum: int = Field(description="Maximum charge in scores.")
+    maximum: float = Field(description="Maximum charge in scores.")
     standard_scores: int | None = Field(description="Standard total for these cards, or null for research.")
     premium_scores: int | None = Field(description="Premium total for these cards, or null for research.")
-    shortfall: int = Field(description="Additional scores needed.")
+    shortfall: float = Field(description="Additional scores needed.")
     org_id: OrgId = Field(description="Workspace that owns the balance.")
 
 
@@ -106,7 +107,7 @@ async def quote(
         elif not subject or not await store.personas.get(scope, subject):
             raise HTTPException(404, "That persona was not found.")
         # Research uses the same price regardless of which scoring tier the user last chose.
-        if body.tier != "standard":
+        if body.tier != "standard" or body.judge_id:
             raise HTTPException(422, "Research uses a fixed price.")
     else:
         subject = subject or project.product.url
@@ -117,14 +118,16 @@ async def quote(
         except ScoreSelectionError as e:
             raise HTTPException(409, str(e)) from e
     # Quote the same validated revision set the worker will bind when reserving credits.
-    result = await offer(store, settings, scope, body.action, subject, tier=body.tier, scorecard_ids=ids)
+    result = await offer(
+        store, settings, scope, body.action, subject, tier=body.tier, scorecard_ids=ids, judge_id=body.judge_id
+    )
     balance = await store.wallet.open(scope.org)
     return QuoteOut(
         standard_scores=len(ids) * STANDARD if body.action == "score" else None,
         premium_scores=len(ids) * settings.grade_repeats * PREMIUM if body.action == "score" else None,
         id=result.id,
-        maximum=result.maximum,
-        shortfall=max(0, result.maximum - balance.balance),
+        maximum=float(result.maximum),
+        shortfall=float(max(0, result.maximum - balance.balance)),
         org_id=scope.org_id,
     )
 

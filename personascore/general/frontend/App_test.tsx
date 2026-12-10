@@ -154,7 +154,7 @@ describe("the app", () => {
     expect(
       side.getAllByRole("link").map((l) => l.textContent),
       "the project's own pages followed by workspace team and billing",
-    ).toEqual(["Persona Score", "Overview", "Personas", "Scoring", "Improve", "Team", "Billing & usage"]);
+    ).toEqual(["Persona Score", "Overview", "Personas", "Scoring", "Improve", "Team", "Judges", "Billing & usage"]);
 
     await user.click(side.getByRole("link", { name: "Personas" }));
     expect(

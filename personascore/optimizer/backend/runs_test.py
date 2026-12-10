@@ -6,6 +6,7 @@ reaches a model. The format is the sample hero; the scorecard is the sample card
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -67,7 +68,7 @@ async def _ready(store: Store, scores: int = 100) -> None:
     await store.wallet.post(SCOPE.org, "purchase-test", "purchase", scores)
 
 
-async def _balance(store: Store) -> int:
+async def _balance(store: Store) -> Decimal:
     return (await store.wallet.open(SCOPE.org)).balance
 
 

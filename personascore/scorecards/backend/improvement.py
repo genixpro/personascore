@@ -27,6 +27,8 @@ class ReviewKey:
 
 def review_web_run(run: ScoreRun) -> ReviewKey:
     """Use the same comparison fields that existing web improvements expect."""
+    if judge := run.effective_judge:
+        return ReviewKey(run.url, tuple(run.scorecard_ids), run.viewport, None, (run.tier, judge.model_dump_json()))
     return ReviewKey(run.url, tuple(run.scorecard_ids), run.viewport, run.model, (run.tier,))
 
 

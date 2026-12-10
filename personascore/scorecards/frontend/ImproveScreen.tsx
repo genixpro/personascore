@@ -181,6 +181,7 @@ function revisionsFor(scores: ScorecardRunOut[], baselineId: string) {
       run.url === baseline.url &&
       run.scorecard_ids[0] === baseline.scorecard_ids[0] &&
       run.tier === baseline.tier &&
+      (!run.judge || !baseline.judge || JSON.stringify(run.judge) === JSON.stringify(baseline.judge)) &&
       run.viewport === baseline.viewport &&
       Date.parse(run.created_at) > Date.parse(baseline.created_at),
   );

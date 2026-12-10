@@ -138,8 +138,8 @@ async def quote_optimization(
     candidates = plan.rounds * plan.per_round
     return OptimizationQuoteOut(
         id=quote.id,
-        maximum=quote.maximum,
-        shortfall=max(0, quote.maximum - balance.balance),
+        maximum=int(quote.maximum),
+        shortfall=float(max(0, quote.maximum - balance.balance)),
         org_id=scope.org_id,
         gradings=quote.gradings,
         scorecards=len(quote.scorecard_ids),

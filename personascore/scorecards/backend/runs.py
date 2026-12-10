@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid5
 
 from personascore.general.backend.billing.usage import reserve
-from personascore.general.backend.config import STANDARD_PANEL, Settings, get_settings
+from personascore.general.backend.config import STANDARD_MODELS, STANDARD_PANEL, Settings, get_settings
 from personascore.general.backend.llm.errors import BatchPendingError, ModelUnavailable
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import FileStore, Store, get_files
@@ -79,6 +79,7 @@ async def start_run(
     *,
     document_id: str | None = None,
     tier: Tier = "standard",
+    judge_id: str | None = None,
     quote_id: str | None = None,
     scorecard_ids: list[str],
     capture: Capture | None = None,
@@ -86,7 +87,16 @@ async def start_run(
     """Keep preparation alive until the new run owns its immutable evidence."""
     if document_id is None:
         return await _start_run(
-            store, settings, project, uid, url, tier=tier, quote_id=quote_id, scorecard_ids=scorecard_ids, capture=capture
+            store,
+            settings,
+            project,
+            uid,
+            url,
+            tier=tier,
+            judge_id=judge_id,
+            quote_id=quote_id,
+            scorecard_ids=scorecard_ids,
+            capture=capture,
         )
     async with store.leases.hold(f"document:{document_id}") as held:
         if held is None:
@@ -105,6 +115,7 @@ async def start_run(
             url,
             capture=prepared,
             tier=tier,
+            judge_id=judge_id,
             quote_id=quote_id,
             scorecard_ids=scorecard_ids,
         )
@@ -118,6 +129,7 @@ async def _start_run(
     url: str | None,
     *,
     tier: Tier = "standard",
+    judge_id: str | None = None,
     quote_id: str | None = None,
     scorecard_ids: list[str],
     capture: Capture | None = None,
@@ -157,6 +169,7 @@ async def _start_run(
         "score",
         capture.id if capture and capture.original_path else page,
         tier=tier,
+        judge_id=judge_id,
         quote_id=quote_id,
         scorecard_ids=[card.id for card in cards],
     )
@@ -172,7 +185,12 @@ async def _start_run(
         total=1 + len(cards),
         # Only a large Standard run waits for the cheaper provider batches; a smaller one is graded on demand.
         batch_deadline=now() + timedelta(days=7)
-        if quote.model == STANDARD_PANEL and len(cards) >= settings.grading_batch_min_cards
+        if len(cards) >= settings.grading_batch_min_cards
+        and (
+            all(entry.model in STANDARD_MODELS for entry in quote.judge.models)
+            if quote.judge
+            else quote.model == STANDARD_PANEL
+        )
         else None,
         created_by=uid,
     )
@@ -191,6 +209,10 @@ async def _start_run(
         effort=quote.effort,
         repeats=quote.repeats,
         judge=quote.judge,
+        judge_id=quote.judge_id,
+        judge_name=quote.judge_name,
+        judge_revision=quote.judge_revision,
+        price_version=quote.price_version,
         grading_criteria_per_call=quote.judge.criteria_per_call if quote.judge else settings.grading_criteria_per_call,
         passing_score=50 if all(card.calibration is not None for card in cards) else 60,
         scorecard_ids=[card.id for card in cards],
@@ -313,7 +335,7 @@ async def _grade_cards(
         await store.score_runs.update(scope, run.id, RunPatch(cards=summaries))
         await progress.set(done=completed())
     if bench.batch and await bench.batch.submit():
-        await progress.set(stage="Waiting for nine batch grades per scorecard")
+        await progress.set(stage=f"Waiting for {run.repeats} batch grades per scorecard")
         return
     # Once no requests remain, the run succeeds if at least one panel member returned a score.
     if not any(result.score is not None for result in summaries):
@@ -398,7 +420,7 @@ async def score_run_task(org_id: str, project_id: str, run_id: str) -> None:
             if job and job.active and job.batch_deadline:
                 from personascore.general.backend.llm.grading_batches import GradingBatches  # noqa: PLC0415  # Worker only.
 
-                batch = GradingBatches(settings, scope, run.id)
+                batch = GradingBatches(settings, scope, run.id, run.judge)
             await execute_run(Workbench(store, get_files(), llm, capturer, settings, batch), scope, run_id)
         finally:
             if batch:

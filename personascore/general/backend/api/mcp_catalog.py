@@ -134,6 +134,7 @@ class QuoteWebsiteScore(NewJob):
     url: str | None = Field(
         None, max_length=2000, description="HTTP(S) page URL. Omit to use the project's configured website."
     )
+    judge_id: str | None = Field(default=None, description="Saved workspace Judge ID.")
     tier: Tier = Field("standard", description="Select standard or premium website grading.")
     scorecard_ids: list[ScorecardRevisionSid] = Field(
         min_length=1,
@@ -160,6 +161,7 @@ class DocumentScore(NewJob):
     scorecard_ids: list[ScorecardRevisionSid] = Field(
         min_length=1, max_length=MAX_RUN_CARDS, description="Current scorecard revisions."
     )
+    judge_id: str | None = Field(default=None, description="Saved workspace Judge ID.")
     tier: Tier = Field(default="standard", description="Grading tier.")
 
 
@@ -208,6 +210,7 @@ class ConnectionOut(BaseModel):
 class WebsiteQuoteOut(QuoteOut):
     """Website price and the parameters to carry to start_website_score."""
 
+    judge_id: str | None = Field(default=None, description="Selected workspace Judge, if any.")
     url: str | None = Field(description="Quoted page URL, or null to use the project's configured website.")
     tier: Tier = Field(description="Quoted grading tier.")
     scorecard_ids: list[ScorecardRevisionSid] = Field(description="Quoted scorecard revision IDs in order.")
@@ -491,7 +494,7 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/quotes",
             QuoteOut,
-            frozenset({"document_id", "tier", "scorecard_ids"}),
+            frozenset({"document_id", "tier", "judge_id", "scorecard_ids"}),
             quote_action="score",
         ),
         Operation(
@@ -502,7 +505,7 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/score-runs",
             ScorecardRunOut,
-            frozenset({"document_id", "tier", "scorecard_ids", "quote_id"}),
+            frozenset({"document_id", "tier", "judge_id", "scorecard_ids", "quote_id"}),
             destructive=True,
         ),
         Operation(
@@ -513,9 +516,9 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/quotes",
             WebsiteQuoteOut,
-            frozenset({"url", "tier", "scorecard_ids"}),
+            frozenset({"url", "tier", "judge_id", "scorecard_ids"}),
             quote_action="score",
-            echoed_fields=frozenset({"url", "tier", "scorecard_ids"}),
+            echoed_fields=frozenset({"url", "tier", "judge_id", "scorecard_ids"}),
         ),
         Operation(
             "start_website_score",
@@ -525,7 +528,7 @@ def operations() -> dict[str, Operation]:
             "POST",
             _PROJECT + "/score-runs",
             ScorecardRunOut,
-            frozenset({"url", "tier", "scorecard_ids", "quote_id"}),
+            frozenset({"url", "tier", "judge_id", "scorecard_ids", "quote_id"}),
             destructive=True,
             open_world=True,
         ),

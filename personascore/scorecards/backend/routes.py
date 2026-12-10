@@ -72,6 +72,8 @@ async def run_out(store: Store, scope: ProjectScope, run: ScoreRun, job: Job) ->
         has_cover=run.has_cover,
         viewport=run.viewport,
         tier=run.tier,
+        judge=run.effective_judge,
+        judge_name=run.judge_name,
         passing_score=run.passing_score,
         scorecard_ids=run.scorecard_ids,
         cards=[
@@ -139,6 +141,7 @@ async def start(
             body.url,
             document_id=body.document_id,
             tier=body.tier,
+            judge_id=body.judge_id,
             quote_id=body.quote_id,
             scorecard_ids=body.scorecard_ids,
         )

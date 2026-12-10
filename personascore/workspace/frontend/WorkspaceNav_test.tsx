@@ -38,9 +38,11 @@ describe("WorkspaceNav", () => {
     ).toEqual([
       ["Ada's workspace", "/o/org_1"],
       ["Ada's workspace team", "/o/org_1/settings/members"],
+      ["Ada's workspace Judges", "/o/org_1/judges"],
       ["Ada's workspace billing & usage", "/o/org_1/billing"],
       ["Acme", "/o/org_2"],
       ["Acme team", "/o/org_2/settings/members"],
+      ["Acme Judges", "/o/org_2/judges"],
       ["Acme billing & usage", "/o/org_2/billing"],
     ]);
   });
@@ -61,6 +63,7 @@ describe("WorkspaceNav", () => {
     ).toEqual([
       ["Projects", "/o/org_1"],
       ["Team", "/o/org_1/settings/members"],
+      ["Judges", "/o/org_1/judges"],
       ["Billing & usage", "/o/org_1/billing"],
       ["API keys", "/o/org_1/settings/api-keys"],
       ["Agent connections", "/o/org_1/settings/agent-connections"],
@@ -75,7 +78,7 @@ describe("WorkspaceNav", () => {
         .getAllByRole("link")
         .map((l) => l.textContent),
       "owner settings stay reachable, set apart from the project's pages",
-    ).toEqual(["Team", "Billing & usage", "API keys", "Agent connections"]);
+    ).toEqual(["Team", "Judges", "Billing & usage", "API keys", "Agent connections"]);
   });
 
   it("lets a member reach workspace billing directly from inside a project", () => {

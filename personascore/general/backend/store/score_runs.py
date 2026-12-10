@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from personascore.general.backend.config import ModelEffort
+from personascore.general.backend.config import STANDARD_PANEL, ModelEffort
 from personascore.general.backend.llm.judges import JudgeConfiguration
 from personascore.general.backend.store.evaluations import Score
 from personascore.general.backend.store.mongo import Db
@@ -71,6 +71,10 @@ class ScoreRun(ProjectDocument):
     )
     url: str = Field(description="The page being scored.")
     viewport: Viewport = Field(default=Viewport.desktop, description="The screen size it is captured and judged at.")
+    judge_id: str | None = Field(default=None, description="Workspace Judge selected for this quote or run.")
+    judge_name: str | None = Field(default=None, description="Judge display name when the work was quoted.")
+    judge_revision: int | None = Field(default=None, description="Workspace definition revision at quotation.")
+    price_version: str | None = Field(default=None, description="Published pricing snapshot at quotation.")
     judge: JudgeConfiguration | None = Field(default=None, description="Grading configuration pinned at quotation.")
     tier: Tier = Field(default="standard", description="Grading tier used for this run.")
     model: str | None = Field(default=None, description="Pinned grading model for billed runs.")
@@ -86,6 +90,15 @@ class ScoreRun(ProjectDocument):
     cards: list[RunCard] = Field(default_factory=list, description="Ordered card summaries for run and history views.")
     capture_id: CaptureId | None = Field(default=None, description="The capture that was graded, once taken.")
     created_by: str = Field(description="The uid of the user who asked for it.")
+
+    @property
+    def effective_judge(self) -> JudgeConfiguration | None:
+        """Recover Standard's known terms for comparisons across the configuration rollout."""
+        if self.judge:
+            return self.judge
+        if self.model == STANDARD_PANEL and self.effort and self.grading_criteria_per_call:
+            return JudgeConfiguration.standard_terms(self.effort, self.grading_criteria_per_call)
+        return None
 
 
 class RunPatch(BaseModel):

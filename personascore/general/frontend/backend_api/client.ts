@@ -4,6 +4,10 @@
  */
 import { errorDetail } from "./guards";
 import type {
+  JudgeLibrary,
+  JudgeEdit,
+  JudgeView,
+  JudgeConfiguration,
   UploadSpec,
   UploadSession,
   DocumentStatus,
@@ -248,6 +252,15 @@ export const api = {
   issueKey: (org: string, json: KeyCreate) => getJson<IssuedKey>(`/orgs/${org}/api-keys`, { method: "POST", json }),
   rotateKey: (org: string, id: string) => getJson<IssuedKey>(`/orgs/${org}/api-keys/${id}/rotate`, { method: "POST" }),
   revokeKey: (org: string, id: string) => noContent(`/orgs/${org}/api-keys/${id}`, { method: "DELETE" }),
+  judges: (org: string) => getJson<JudgeLibrary>(`/orgs/${enc(org)}/judges`),
+  projectJudges: (project: string) => getJson<JudgeLibrary>(`/projects/${enc(project)}/judges`),
+  previewJudge: (org: string, config: JudgeConfiguration) =>
+    getJson<number>(`/orgs/${enc(org)}/judges/preview`, { method: "POST", json: config }),
+  saveJudge: (org: string, body: JudgeEdit, id?: string) =>
+    getJson<JudgeView>(`/orgs/${enc(org)}/judges${id ? "/" + enc(id) : ""}`, {
+      method: id ? "PUT" : "POST",
+      json: body,
+    }),
   billing: (org: string, purchase: string | null, before?: number) =>
     getJson<WalletOut>(
       `/orgs/${enc(org)}/billing?purchase=${enc(purchase ?? "")}${before === undefined ? "" : `&before=${before}`}`,

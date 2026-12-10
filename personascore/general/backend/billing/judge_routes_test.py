@@ -1,0 +1,46 @@
+"""The owner builds a Judge and the project uses the price shown in its workspace."""
+
+import pytest
+
+from personascore.conftest import ORG_ID, PROJECT_ID
+from personascore.general.backend.api.client_testing import OTHER_USER, api_client
+from personascore.ontology.backend.enums import MemberRole
+
+pytestmark = [pytest.mark.component, pytest.mark.mongo]
+
+
+async def test_workspace_owner_creates_previews_revises_and_archives(store, project, monkeypatch):
+    path = f"/api/orgs/{ORG_ID}/judges"
+    async with api_client(store, monkeypatch) as client:
+        library = (await client.get(path)).json()
+        assert library["owner"] and library["judges"][0]["scores"] == 1
+        config = {"models": [{"model": "gpt-6-luna", "effort": "high", "repeats": 1}], "criteria_per_call": 3}
+        body = {"name": "Quick", "config": config}
+        price = (await client.post(path + "/preview", json=config)).json()
+        saved = (await client.post(path, json=body)).json()
+        assert saved["scores"] == price and price > 0
+        route = f"{path}/{saved['id']}"
+        assert (await client.put(route, json=body | {"name": "Quick review"})).json()["revision"] == 2
+        assert (await client.put(route, json=body)).status_code == 409
+        assert (
+            await client.post(path + "/preview", json=config | {"models": [{**config["models"][0], "model": "unknown"}]})
+        ).status_code == 422
+        assert (await client.put(route, json=body | {"revision": 2, "archived": True})).status_code == 200
+        assert len((await client.get(f"/api/projects/{PROJECT_ID}/judges")).json()["judges"]) == 1
+    await store.memberships.add(ORG_ID, OTHER_USER.uid, MemberRole.member)
+    async with api_client(store, monkeypatch, user=OTHER_USER) as client:
+        assert not (await client.get(path)).json()["owner"]
+        assert (await client.post(path, json=body)).status_code == 403
+        assert (await client.put(route, json=body)).status_code == 403
+
+
+async def test_deployment_model_selection_controls_edits_and_new_quotes(store, project, monkeypatch):
+    from personascore.general.backend.config import Settings
+
+    settings = Settings(judge_models=["gpt-6-luna"])
+    async with api_client(store, monkeypatch, settings=settings) as client:
+        path = f"/api/orgs/{ORG_ID}/judges"
+        catalog = (await client.get(path)).json()
+        assert set(catalog["models"]) == {"gpt-6-luna"}
+        config = {"models": [{"model": "claude-haiku-5-5", "repeats": 1, "effort": "medium"}], "criteria_per_call": 1}
+        assert (await client.post(path + "/preview", json=config)).status_code == 422

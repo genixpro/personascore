@@ -28,6 +28,7 @@ from personascore.general.backend import work
 from personascore.general.backend.api import developers, mcp_server
 from personascore.general.backend.api.events import router as events_router
 from personascore.general.backend.api.routes import router as general_router
+from personascore.general.backend.billing.judge_routes import router as judges_router
 from personascore.general.backend.billing.routes import router as billing_router
 from personascore.general.backend.config import get_settings
 from personascore.general.backend.events.hub import EventHub
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     developers.register(app)
     app.include_router(api_keys_router)
     app.include_router(billing_router)
+    app.include_router(judges_router)
     app.include_router(general_router)
     # Browser resources retain their Firebase identity boundary.
     app.include_router(events_router)

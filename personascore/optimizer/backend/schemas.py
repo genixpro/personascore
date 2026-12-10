@@ -69,7 +69,7 @@ class OptimizationQuoteOut(Out):
 
     id: str = Field(description="Single-use quote id, sent back when starting.")
     maximum: int = Field(description="The most it can cost, in scores.")
-    shortfall: int = Field(description="How many more scores the workspace needs to start it.")
+    shortfall: float = Field(description="How many more scores the workspace needs to start it.")
     org_id: OrgId = Field(description="The workspace that owns the balance.")
     gradings: int = Field(description="How many gradings that is: one per candidate, scorecard and check.")
     scorecards: int = Field(description="How many scorecards grade each candidate.")

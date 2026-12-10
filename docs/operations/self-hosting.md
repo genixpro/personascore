@@ -82,3 +82,13 @@ Back up the database and file store together. Restore to a separate installation
 ## Container review for the first source release
 
 The source preview includes the Dockerfile. Official container images are on hold pending base-image remediation. On December 9, 2026, scanning the built Linux amd64 API and worker images reported three critical package/advisory matches in each image, involving Debian libc and SQLite. The capture image had five critical matches. These are scanner matches across installed packages; reachability and available fixes depend on the exact image digest. Build and scan your deployment with current base layers and review outstanding findings before exposing it to users.
+
+## Judge pricing
+
+Workspace owners manage Judges under **Workspace → Judges**. Standard costs one score per completed card. Each custom Judge has one published price per card, rounded to 0.001 score. The scoring form shows the reservation for the full selection. Provider retries use the same slots and price.
+
+Run `./pscore judges benchmark` from the checkout to regenerate the repository price book using the configured OpenAI and Vertex accounts. The command sends synthetic PDFs and the example landing-page rubric through the grading adapters. It incurs provider charges. Repeat `--model` or `--effort` to select a subset, use `--repeats` to change the sample size, and use `--out` for a candidate book. A successful benchmark adds the selected model and effort combinations to the catalog. Review the token rates and measured profiles before committing them. Set `JUDGE_MODELS` to a JSON array of model IDs to limit the deployment’s custom Judge catalog. New models use on-demand grading until their Batch integration is verified.
+
+The weekly worker sweep publishes a single atomic price snapshot from the preceding 28 complete UTC days. The five-criterion reference uses on-demand token rates for both sides of the ratio. A model and effort need at least 30 metered requests across three runs to replace their benchmark measurements. Models that report reasoning separately use a shared visible-output average. Other models use their measured total output. Accepted quotes keep their issued price through settlement.
+
+Deploy the API and workers together before enabling fractional spending. New ledger entries store integer thousandths. Historical whole-score records retain their original meaning. The v1 quote response preserves whole-score ceilings for existing integrations and returns the exact amounts in `maximum_milliscores` and `shortfall_milliscores`.

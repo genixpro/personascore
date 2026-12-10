@@ -35,6 +35,10 @@ export function WorkspaceNav() {
         <UiGlyph name="team" />
         <span>{orgs.length === 1 ? "Team" : `${org.name} team`}</span>
       </NavItem>
+      <NavItem href={`/o/${org.url_segment ?? org.id}/judges`} className="side-link">
+        <UiGlyph name="chart" />
+        <span>{orgs.length === 1 ? "Judges" : `${org.name} Judges`}</span>
+      </NavItem>
       <NavItem href={`/o/${org.url_segment ?? org.id}/billing`} className="side-link">
         <UiGlyph name="chart" />
         <span>{orgs.length === 1 ? "Billing & usage" : `${org.name} billing & usage`}</span>
