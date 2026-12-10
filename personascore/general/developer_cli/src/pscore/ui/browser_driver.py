@@ -1174,6 +1174,7 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
 
     issues = []
     sidebar = navigation()
+    sidebar.get_by_role("button", name="Workspace", exact=True).click()
     sidebar.get_by_role("link", name=name, exact=True).wait_for()
     if not sidebar.evaluate("element => element.scrollWidth <= element.clientWidth"):
         issues.append("a long workspace name overflowed the sidebar")
@@ -1181,7 +1182,11 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
         page.get_by_role("button", name="Close menu").click()
     page.get_by_role("button", name="New project").click()
     page.get_by_label("Project name").fill("A draft for the first workspace")
-    navigation().get_by_role("link", name="Second workspace", exact=True).click()
+    sidebar = navigation()
+    if width <= 900:
+        # Reopening the drawer on the projects list starts with its workspace group closed.
+        sidebar.get_by_role("button", name="Workspace", exact=True).click()
+    sidebar.get_by_role("link", name="Second workspace", exact=True).click()
     page.wait_for_url("**/o/org_other")
     page.get_by_text(other_project["name"], exact=True).wait_for()
     if page.get_by_label("Project name").is_visible():
@@ -1193,6 +1198,13 @@ def check_workspace_navigation(page: Page, scene: Scene, width: int) -> list[str
     sidebar.get_by_role("button", name=f"{name}, switch project").wait_for()
     if not sidebar.evaluate("element => element.scrollWidth <= element.clientWidth"):
         issues.append("a long project name overflowed the switcher")
+    workspace = sidebar.get_by_role("button", name="Workspace", exact=True)
+    if workspace.get_attribute("aria-expanded") != "false":
+        issues.append("workspace links were expanded on entering a project")
+    workspace.press("Enter")
+    sidebar.get_by_role("link", name="Second workspace team", exact=True).wait_for()
+    if not sidebar.evaluate("element => element.scrollWidth <= element.clientWidth"):
+        issues.append("expanded workspace links overflowed the project sidebar")
     return issues
 
 

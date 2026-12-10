@@ -21,10 +21,11 @@
 .project-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ps-space-2xs); }
 /* The rule only separates: with no workspace link after the project (no API keys to manage), it is left out. */
 .project-nav:not(:last-child) { margin-bottom: var(--ps-space-sm); padding-bottom: var(--ps-space-md); border-bottom: 1px solid var(--ps-edge); }
-/* A quiet label over a group of sidebar links: the open project's, or the workspace's (WorkspaceNav.tsx). */
-.project-nav-label, .side-group-label { padding: 0 var(--ps-space-sm); color: var(--ps-text-faint); font-size: var(--ps-text-xs); font-weight: 600; }
-.side-group { display: grid; gap: 2px; }
-.side-group-label { margin-bottom: var(--ps-space-2xs); }
+/* The project label introduces the primary navigation. The secondary workspace row opens in place. */
+.project-nav-label { padding: 0 var(--ps-space-sm); color: var(--ps-text-faint); font-size: var(--ps-text-xs); font-weight: 600; }
+.side-nav .workspace-nav-toggle { align-items: center; min-height: 36px; padding: 0 var(--ps-space-sm); border-radius: var(--ps-radius-control); color: var(--ps-text-muted); font-size: var(--ps-text-sm); font-weight: 500; }
+.workspace-nav-toggle[data-hovered], .workspace-nav-toggle[data-pressed] { background: var(--ps-inset); color: var(--ps-ink); }
+.workspace-nav-links:not([hidden]) { display: grid; gap: 2px; margin: var(--ps-space-2xs) 0 0 var(--ps-space-md); padding-left: var(--ps-space-2xs); border-left: 1px solid var(--ps-edge); }
 /* The switcher is a field-like box, not a nav row: it is the context the pages below belong to, not a page. */
 .project-switcher { display: flex; align-items: center; justify-content: space-between; gap: var(--ps-space-xs); width: 100%; min-height: 36px; padding: 0 var(--ps-space-sm); border: 1px solid var(--ps-edge); border-radius: var(--ps-radius-control); background: var(--ps-raised); color: var(--ps-ink); font: inherit; font-size: var(--ps-text-sm); font-weight: 700; text-align: left; }
 .project-switcher[data-hovered], .project-switcher[data-pressed] { border-color: var(--ps-ink); }

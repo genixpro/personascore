@@ -22,15 +22,20 @@ function renderNav(orgs: OrgOut[], path = "/") {
 }
 
 describe("WorkspaceNav", () => {
-  it("labels a single organisation's link by what it opens, and marks it current on that page", () => {
-    renderNav([org({ id: "org_1" })], "/o/org_1");
+  it("labels a single organisation's link by what it opens, and marks it current on that page", async () => {
+    const { user } = renderNav([org({ id: "org_1" })], "/o/org_1");
+    await user.click(screen.getByRole("button", { name: "Workspace", expanded: false }));
     const link = screen.getByRole("link", { name: "Projects" });
     expect(link.getAttribute("href"), "the link opens the organisation's projects").toBe("/o/org_1");
     expect(link.getAttribute("aria-current"), "the open page's link is marked current").toBe("page");
   });
 
-  it("labels each link with its organisation's name when the user belongs to several", () => {
-    renderNav([org({ id: "org_1", name: "Ada's workspace" }), org({ id: "org_2", name: "Acme", personal: false })]);
+  it("labels each link with its organisation's name when the user belongs to several", async () => {
+    const { user } = renderNav([
+      org({ id: "org_1", name: "Ada's workspace" }),
+      org({ id: "org_2", name: "Acme", personal: false }),
+    ]);
+    await user.click(screen.getByRole("button", { name: "Workspace" }));
     const links = screen.getAllByRole("link");
     expect(
       links.map((l) => [l.textContent, l.getAttribute("href")]),
@@ -52,8 +57,9 @@ describe("WorkspaceNav", () => {
     expect(screen.queryByRole("link", { name: "Projects" }), "the switcher's menu holds All projects").toBeNull();
   });
 
-  it("gathers the workspace's links under a Workspace label, including owner connections", () => {
-    renderNav([org({ id: "org_1", manage_api_keys: true })], "/o/org_1");
+  it("gathers the workspace's links under a Workspace label, including owner connections", async () => {
+    const { user } = renderNav([org({ id: "org_1", manage_api_keys: true })], "/o/org_1");
+    await user.click(screen.getByRole("button", { name: "Workspace" }));
     const group = screen.getByRole("group", { name: "Workspace" });
     expect(
       within(group)
@@ -70,8 +76,13 @@ describe("WorkspaceNav", () => {
     ]);
   });
 
-  it("keeps owner settings under the Workspace label inside a project", () => {
-    renderNav([org({ id: "org_1", manage_api_keys: true })], "/p/proj_1");
+  it("opens and closes workspace links by keyboard inside a project", async () => {
+    const { user } = renderNav([org({ id: "org_1", manage_api_keys: true })], "/p/proj_1");
+    const toggle = screen.getByRole("button", { name: "Workspace", expanded: false });
+    expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
+    await user.tab();
+    expect(document.activeElement).toBe(toggle);
+    await user.keyboard("{Enter}");
     const group = screen.getByRole("group", { name: "Workspace" });
     expect(
       within(group)
@@ -79,10 +90,14 @@ describe("WorkspaceNav", () => {
         .map((l) => l.textContent),
       "owner settings stay reachable, set apart from the project's pages",
     ).toEqual(["Team", "Judges", "Billing & usage", "API keys", "Agent connections"]);
+    await user.keyboard(" ");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
   });
 
-  it("lets a member reach workspace billing directly from inside a project", () => {
-    renderNav([org({ id: "org_1" })], "/p/proj_1");
+  it("lets a member reach workspace billing from inside a project", async () => {
+    const { user } = renderNav([org({ id: "org_1" })], "/p/proj_1");
+    await user.click(screen.getByRole("button", { name: "Workspace" }));
     const group = screen.getByRole("group", { name: "Workspace" });
     expect(
       within(group).getByRole("link", { name: "Billing & usage" }).getAttribute("href"),
@@ -92,6 +107,7 @@ describe("WorkspaceNav", () => {
 
   it("marks only billing current on the billing page", () => {
     renderNav([org({ id: "org_1" })], "/o/org_1/billing");
+    expect(screen.getByRole("button", { name: "Workspace", expanded: true })).toBeTruthy();
     expect(
       screen.getAllByRole("link", { current: "page" }).map((link) => link.textContent),
       "the sidebar identifies the open page",

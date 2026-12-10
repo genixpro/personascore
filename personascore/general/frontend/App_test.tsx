@@ -72,7 +72,7 @@ describe("the app", () => {
 
   it("opens on the user's projects in local mode, inside the frame, without asking anyone to sign in", async () => {
     fakeServer();
-    const { address } = await openApp("/");
+    const { address, user } = await openApp("/");
     const table = await screen.findByRole("grid", { name: "Projects" });
     expect(within(table).getByText("Acme Analytics"), "the organisation's project is listed").toBeTruthy();
     expect(address(), "the root redirected to the user's first organisation").toBe("/o/org_1");
@@ -83,6 +83,7 @@ describe("the app", () => {
       "the frame carries the product's name",
     ).toBeTruthy();
     expect(side.getByText("dev@example.com"), "the sidebar names the local user").toBeTruthy();
+    await user.click(side.getByRole("button", { name: "Workspace", expanded: false }));
     expect(
       side.getByRole("link", { name: "Projects" }).getAttribute("aria-current"),
       "the sidebar's link to the open page is marked current",
@@ -153,8 +154,8 @@ describe("the app", () => {
     ).toBeTruthy();
     expect(
       side.getAllByRole("link").map((l) => l.textContent),
-      "the project's own pages followed by workspace team and billing",
-    ).toEqual(["Persona Score", "Overview", "Personas", "Scoring", "Improve", "Team", "Judges", "Billing & usage"]);
+      "only the project's own pages are visible under its switcher",
+    ).toEqual(["Persona Score", "Overview", "Personas", "Scoring", "Improve"]);
 
     await user.click(side.getByRole("link", { name: "Personas" }));
     expect(

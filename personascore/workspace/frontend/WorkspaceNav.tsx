@@ -8,6 +8,7 @@ import { Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMatch } from "react-router";
 import { api, keys } from "@/general/frontend/backend_api/client";
+import { Disclosure } from "@/general/frontend/ui/collections/Disclosure";
 import { NavItem } from "@/general/frontend/ui/controls/Link";
 import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { orgHref } from "./links";
@@ -21,6 +22,7 @@ export function WorkspaceNav() {
   // Inside a project the project switcher (general/frontend/ProjectNav.tsx) holds the way back to the projects, above
   // the project, where the level it leads to belongs; a second link below the project's pages would invert that.
   const inProject = useMatch("/p/:project/*") !== null;
+  const inWorkspaceSection = useMatch("/o/:org/:section/*") !== null;
   const links = orgs.map((org) => (
     <Fragment key={org.id}>
       {!inProject && (
@@ -58,14 +60,16 @@ export function WorkspaceNav() {
     </Fragment>
   ));
   if (orgs.length === 0) return null;
+  // Crossing into workspace pages reveals the active link. Returning to project work resets the disclosure.
   return (
-    <div className="side-group" role="group" aria-label="Workspace">
-      {/* The group's name is on the element itself; the visible label is hidden from screen readers so it is not
-          read twice. */}
-      <span className="side-group-label" aria-hidden="true">
-        Workspace
-      </span>
+    <Disclosure
+      key={inWorkspaceSection ? "workspace" : "projects"}
+      title="Workspace"
+      defaultExpanded={inWorkspaceSection}
+      triggerClassName="workspace-nav-toggle"
+      panelClassName="workspace-nav-links"
+    >
       {links}
-    </div>
+    </Disclosure>
   );
 }
