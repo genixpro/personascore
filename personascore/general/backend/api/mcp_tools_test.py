@@ -24,6 +24,7 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         ("get", "/api/config"),  # Browser bootstrap.
         ("get", "/api/orgs/{org_id}/address"),  # Browser address normalization.
         ("get", "/api/projects/{project_id}/address"),
+        ("patch", "/api/projects/{project_id}/personas/{persona_id}/favorite"),  # Browser roster action.
         ("get", "/api/invitations/{token}"),  # Requires the invitee's verified identity.
         ("post", "/api/invitations/{token}"),
         ("get", "/api/agent-consent/{ticket}"),  # OAuth consent is an interactive browser handoff.

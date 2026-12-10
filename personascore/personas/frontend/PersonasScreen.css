@@ -2,7 +2,7 @@
 
 /* Grid: cards of equal height, each headed by a full-width square portrait, so faces lead the screen. */
 .persona-grid { align-items: stretch; }
-.persona-card { display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere; }
+.persona-card { position: relative; display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere; }
 .persona-card-head { display: block; color: var(--ps-ink); text-decoration: none; }
 .persona-card-head:hover h2 { text-decoration: underline; }
 .persona-card-head:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: -2px; }
@@ -30,6 +30,19 @@
 /* List: thumbnail, what they are, then status and action at the end of the row. */
 .persona-row { display: flex; align-items: center; gap: var(--ps-space-md); overflow-wrap: anywhere; }
 .persona-row-text { flex: 1; min-width: 0; }
+.l-rows[data-view="list"] > .persona-row:has(> .persona-favorite) {
+  position: relative;
+  padding-inline-end: calc(var(--ps-space-6) + var(--ps-space-md));
+}
+.persona-favorite.btn {
+  position: absolute;
+  inset-block-start: var(--ps-space-xs);
+  inset-inline-end: var(--ps-space-xs);
+  inline-size: var(--ps-space-4);
+  block-size: var(--ps-space-4);
+  padding: 0;
+}
+.persona-favorite[aria-pressed="true"] .icon { fill: currentColor; }
 @container main (max-width: 640px) {
   /* A phone shows one card across: a full square would fill the screen, so crop to the head and shoulders. */
   .persona-face[data-size="cover"] { aspect-ratio: 4 / 3; object-position: top; }

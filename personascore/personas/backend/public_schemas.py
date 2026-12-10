@@ -97,13 +97,13 @@ _V1_KINDS = {str(kind) for kind in ClaimKind}
 
 
 def v1_persona(persona: schemas.PersonaOut) -> PersonaOut:
-    """A persona as v1 sends it: without the sections, which v1 does not describe."""
-    return PersonaOut.model_validate(persona.model_dump(exclude={"sections"}))
+    """Use the v1 persona fields, independently of the web client's fields."""
+    return PersonaOut.model_validate(persona.model_dump(exclude={"sections", "favorited"}))
 
 
 def v1_detail(detail: schemas.PersonaDetailOut) -> PersonaDetailOut:
     """A persona and its research as v1 sends them, keeping only the kinds of claim v1 publishes."""
-    body = detail.model_dump(exclude={"sections", "research"})
+    body = detail.model_dump(exclude={"sections", "favorited", "research"})
     if detail.research is not None:
         research = detail.research.model_dump(exclude={"sections"})
         research["claims"] = [c for c in research["claims"] if str(c["kind"]) in _V1_KINDS]

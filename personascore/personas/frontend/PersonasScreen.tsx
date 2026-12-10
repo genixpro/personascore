@@ -13,6 +13,7 @@ import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
 import { useStoredView, ViewSwitch, type CollectionView } from "@/general/frontend/ui/controls/ViewSwitch";
 import { StatusMark } from "@/general/frontend/ui/display/Chips";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { isActive } from "@/general/frontend/ui/display/JobProgress";
 import { Page } from "@/general/frontend/ui/layout/Page";
 import { Panel } from "@/general/frontend/ui/layout/Panel";
@@ -51,7 +52,7 @@ type Entry =
   | { type: "committee"; item: CommitteeOut }
   | { type: "shared"; item: DirectoryEntry };
 
-/** An alphabetical roster of the project panel, its committees and the available shared personas. */
+/** The project roster, its committees and shared personas, with project favorites first. */
 export function PersonasScreen() {
   // The route always has `:project`; the default only satisfies the type, and an empty id would be refused by the API.
   const { project: projectId = "" } = useAddressParams();
@@ -79,6 +80,7 @@ export function PersonasScreen() {
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [view, setView] = useStoredView(VIEW_KEY);
   const [removing, setRemoving] = useState<PersonaOut | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   // Load project personas even on the other filters, for committee roles and shared copies.
@@ -112,7 +114,12 @@ export function PersonasScreen() {
           .map((item) => ({ type: "shared" as const, item }))
       : []),
   ];
-  entries.sort((a, b) => a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" }));
+  const isFavorite = (entry: Entry) => entry.type === "project" && entry.item.favorited;
+  entries.sort(
+    (a, b) =>
+      Number(isFavorite(b)) - Number(isFavorite(a)) ||
+      a.item.name.localeCompare(b.item.name, undefined, { sensitivity: "base" }),
+  );
 
   // Keep successful results visible when another source is slow or unavailable.
   const sources = [
@@ -151,6 +158,12 @@ export function PersonasScreen() {
       />
 
       <LibraryToolbar filters={filters} onChange={setFilters} />
+
+      {favoriteError && (
+        <ErrorState compact title="Could not update favorite">
+          {favoriteError}
+        </ErrorState>
+      )}
 
       {entries.length > 0 && (
         <LibraryCollection view={view}>{entries.map((entry) => renderEntry(entry))}</LibraryCollection>
@@ -275,6 +288,7 @@ export function PersonasScreen() {
         href={personaHref(projectSegment, owned.url_segment ?? owned.id)}
         title={title}
         visual={<PersonaFace subject={owned} size={size} />}
+        action={<FavoriteButton projectId={projectId} persona={owned} reportError={setFavoriteError} />}
         foot={
           view === "list" && (
             <>
@@ -347,10 +361,11 @@ interface LibraryItemProps {
   visual: ReactNode;
   children: ReactNode;
   foot?: ReactNode;
+  action?: ReactNode;
 }
 
 /** The title link contains identity, while actions are reachable independently. */
-function LibraryItem({ view, label, href, title, visual, children, foot }: LibraryItemProps) {
+function LibraryItem({ view, label, href, title, visual, children, foot, action }: LibraryItemProps) {
   const type = (
     <Text size="sm" tone="muted">
       {label}
@@ -368,6 +383,7 @@ function LibraryItem({ view, label, href, title, visual, children, foot }: Libra
           {children}
         </Stack>
         {foot}
+        {action}
       </li>
     );
   }
@@ -383,7 +399,47 @@ function LibraryItem({ view, label, href, title, visual, children, foot }: Libra
         </span>
       </Link>
       {children}
+      {action}
     </Panel>
+  );
+}
+
+/** Save the desired state and move the entry once the project accepts it. */
+function FavoriteButton({
+  projectId,
+  persona,
+  reportError,
+}: {
+  projectId: string;
+  persona: PersonaOut;
+  reportError: (message: string | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  const queryKey = keys.personas(projectId);
+  const favorite = useMutation({
+    mutationFn: (favorited: boolean) => api.setPersonaFavorite(projectId, persona.id, favorited),
+    onSuccess: (_, favorited) => {
+      // Keep research progress from the latest roster read while moving this persona.
+      queryClient.setQueryData<PersonaOut[]>(queryKey, (roster) =>
+        roster?.map((item) => (item.id === persona.id ? { ...item, favorited } : item)),
+      );
+    },
+    onError: (error) => reportError(errorMessage(error)),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey }),
+  });
+  return (
+    <Button
+      className="persona-favorite"
+      aria-label={`Favorite ${characterLabel(persona.name, persona.character)}`}
+      aria-pressed={persona.favorited}
+      isPending={favorite.isPending}
+      onPress={() => {
+        reportError(null);
+        favorite.mutate(!persona.favorited);
+      }}
+    >
+      <UiGlyph name="heart" />
+    </Button>
   );
 }
 

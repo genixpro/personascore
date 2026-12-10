@@ -57,6 +57,7 @@ PERSONA = {
     "project_id": "proj_demo",
     "name": "Head of product",
     "persona_color": "coral",
+    "favorited": True,
     "segment": "B2B software teams",
     "description": "Owns the roadmap.",
     "buying_role": "evaluator",
@@ -882,8 +883,6 @@ def hold_loading_scene(page: Page, name: str) -> None:
             return fetch(input, init);
           }};
         }})()""")
-        view = "list" if name.endswith("-list") else "grid"
-        page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
 
 
 def capture(
@@ -945,6 +944,9 @@ def review(browser: Browser, build: Path, *, snapshots: bool, update: bool, revi
                 name = scene.name
                 page = context.new_page()
                 label = f"{name}-{theme}-{width}"
+                if name == "personas" or name.startswith("personas--"):
+                    view = "list" if name.endswith("-list") else "grid"
+                    page.add_init_script(f"localStorage.setItem('personascore-personas-view','{view}')")
                 hold_loading_scene(page, name)
                 stage(page, scene)
                 page.get_by_text(scene.ready, exact=True).first.wait_for()

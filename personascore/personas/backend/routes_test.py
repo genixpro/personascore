@@ -64,6 +64,26 @@ async def test_a_persona_can_be_added_listed_and_removed(store: Store, project: 
         assert (await client.delete(f"{URL}/{body['id']}")).status_code == 404
 
 
+async def test_favorites_are_saved_and_scoped_to_the_project(
+    store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
+):
+    sibling = Project(id="proj_sibling", org_id=project.org_id, name="Sibling", created_by=project.created_by)
+    await store.projects.insert(sibling.scope.org, sibling)
+    await store.personas.insert(SCOPE, persona("per_1"))
+    await store.personas.insert(sibling.scope, persona("per_2", project_id=sibling.id))
+    favorite = f"{URL}/per_1/favorite"
+    async with api_client(store, monkeypatch) as client:
+        assert (await client.get(URL)).json()[0]["favorited"] is False
+        assert (await client.patch(f"{URL}/per_2/favorite", json={"favorited": True})).status_code == 404
+        for _ in range(2):
+            assert (await client.patch(favorite, json={"favorited": True})).status_code == 204
+        assert (await client.get(URL)).json()[0]["favorited"] is True
+        assert (await client.patch(favorite, json={"favorited": False})).status_code == 204
+        assert (await client.get(URL)).json()[0]["favorited"] is False
+    async with api_client(store, monkeypatch, user=OTHER_USER) as client:
+        assert (await client.patch(favorite, json={"favorited": True})).status_code == 404
+
+
 async def test_existing_persona_can_request_its_first_portrait_once(
     store: Store, project: Project, monkeypatch: pytest.MonkeyPatch
 ):

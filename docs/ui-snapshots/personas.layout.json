@@ -16,6 +16,7 @@
     {"kind": "button", "name": "Shared", "x": 16, "y": 403, "width": 72, "height": 30},
     {"kind": "button", "name": "All roles", "x": 16, "y": 467, "width": 91, "height": 38},
     {"kind": "link", "name": "Head of product Tariq \u00b7 Project persona", "x": 17, "y": 530, "width": 356, "height": 351},
+    {"kind": "button", "name": "Favorite Tariq the Head of product", "x": 333, "y": 538, "width": 32, "height": 32},
     {"kind": "heading", "name": "Head of product", "x": 33, "y": 813, "width": 160, "height": 28},
     {"kind": "link", "name": "Procurement manager Tariq \u00b7 Shared persona", "x": 17, "y": 899, "width": 356, "height": 351}
   ],
@@ -41,6 +42,7 @@
     {"kind": "link", "name": "Procurement manager Tariq \u00b7 Shared persona", "x": 557, "y": 207, "width": 274, "height": 358},
     {"kind": "link", "name": "Product buying committee Committee \u00b7 1 member", "x": 849, "y": 207, "width": 274, "height": 386},
     {"kind": "link", "name": "Scoring", "x": 33, "y": 208, "width": 194, "height": 32},
+    {"kind": "button", "name": "Favorite Tariq the Head of product", "x": 499, "y": 215, "width": 32, "height": 32},
     {"kind": "link", "name": "Improve", "x": 33, "y": 242, "width": 194, "height": 32},
     {"kind": "link", "name": "Team", "x": 12, "y": 331, "width": 215, "height": 32},
     {"kind": "link", "name": "Billing & usage", "x": 12, "y": 365, "width": 215, "height": 32},

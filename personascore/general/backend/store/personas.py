@@ -55,6 +55,7 @@ class Persona(ProjectDocument):
     )
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
+    favorited: bool = Field(default=False, description="Whether the persona is a favorite in its project.")
     catalog_version: str | None = Field(default=None, description="The directory snapshot this persona came from.")
     listing_id: str | None = Field(
         default=None,
@@ -75,6 +76,7 @@ class PersonaPatch(BaseModel):
     weight: int = Field(default=DEFAULT_WEIGHT, ge=0, le=MAX_WEIGHT, description="Updated committee weight.")
     character: PersonaCharacter | None = Field(default=None, description="Updated fictional identity.")
     sections: Sections = Field(default_factory=default_sections, description="Updated research module selection.")
+    favorited: bool = Field(default=False, description="Updated project favorite status.")
 
 
 class PersonaRepository(ScopedRepository[Persona]):

@@ -17,6 +17,7 @@ const paths = {
   moon: "M13.5 10A5.5 5.5 0 0 1 6 2.5a6 6 0 1 0 7.5 7.5Z",
   close: "m4 4 8 8m0-8-8 8",
   check: "m3 8 3 3 7-7",
+  heart: "M8 13.5 2.6 8.2a3.4 3.4 0 0 1 4.8-4.8l.6.6.6-.6a3.4 3.4 0 0 1 4.8 4.8Z",
   attention: "M8 2v7m0 4v0",
   grid: "M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z",
   list: "M2 4h.01M5 4h9M2 8h.01M5 8h9M2 12h.01M5 12h9",
