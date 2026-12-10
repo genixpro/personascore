@@ -15,7 +15,7 @@ verify() {
 }
 
 install_cli() {
-  local revision=f078da154c194e0c637c56ca9e2da2e0138f6fbb
+  local revision=46415fa8c91105b65195f7a89f3b77a41243d1ca
   local root="$HOME/.local/share/personascore" bin="$HOME/.local/bin"
   local command="$bin/pscore" launcher="$root/launch" source="$root/source"
   if [[ -e "$command" || -L "$command" ]]; then
@@ -31,7 +31,7 @@ install_cli() {
       fail "$source already exists. Preserve or move it before installing."
   else
     curl -fsSL "https://codeload.github.com/genixpro/personascore/tar.gz/$revision" -o "$stage/source.tar.gz"
-    verify "$stage/source.tar.gz" 1b8837b936a4a46db2000c461e66a5d727a4256849a16eca01bff09c14b41913
+    verify "$stage/source.tar.gz" 0e12896020654425d92423782e9118ec3b211d9abf948457fb309400bf402f21
     mkdir "$stage/source"
     tar -xzf "$stage/source.tar.gz" --strip-components=1 -C "$stage/source"
     echo "$revision" > "$stage/source/.installed-revision"
@@ -57,7 +57,7 @@ LAUNCH
   if [[ $(command -v pscore || true) != "$command" ]]; then
     echo 'Add this to your shell profile and run it now: export PATH="$HOME/.local/bin:$PATH"'
   fi
-  echo "Try: pscore --help"
+  echo "Connect to your hosted account with: pscore login"
   echo "For local scoring and the web app, install Node 22.12+ with npm, then run: pscore install"
   echo "Then start the web app with: pscore dev"
 }
