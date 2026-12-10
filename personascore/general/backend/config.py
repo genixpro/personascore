@@ -87,6 +87,9 @@ class Settings(BaseSettings):
         default=None, description="Deployment defaults. Omit to retain an existing installation's behavior."
     )
     billing_mode: Literal["prepaid", "unmetered"] = Field(default="prepaid", description="Workspace credit policy.")
+    personal_starter_scores: int | None = Field(
+        default=None, ge=1, description="One-time starter scores for newly created personal prepaid workspaces."
+    )
     model_grade: str | None = Field(default=None, description="Single judge to pin on new Standard quotes.")
 
     def model_post_init(self, context: object) -> None:

@@ -153,10 +153,10 @@ class WalletRepository:
             found[entry.key.removeprefix("settle:")] = entry
         return found
 
-    async def open(self, scope: OrgScope) -> Entry:
+    async def open(self, scope: OrgScope, *, starter_scores: int = STARTER) -> Entry:
         """Grant starter usage once, including for workspaces created before billing."""
         rows = await self.history(scope, 1)
-        return rows[0] if rows else await self.post(scope, "starter", "grant", STARTER, free_change=1)
+        return rows[0] if rows else await self.post(scope, "starter", "grant", starter_scores, free_change=1)
 
     async def get(self, scope: OrgScope, key: str) -> Entry | None:
         """Find a previous operation without revealing another tenant's ledger."""

@@ -72,7 +72,9 @@ def project_out(project: Project) -> ProjectOut:
 
 
 @router.get("/me", response_model=MeOut)
-async def me(user: User = Depends(current_user), store: Store = Depends(get_store)) -> MeOut:
+async def me(
+    user: User = Depends(current_user), store: Store = Depends(get_store), settings: Settings = Depends(get_settings)
+) -> MeOut:
     """The signed-in user and their organizations. Creates the personal organization on a user's first call."""
     if user.connection:
         # A delegated session must never discover the approver's other workspaces or bootstrap a personal one.
@@ -93,7 +95,7 @@ async def me(user: User = Depends(current_user), store: Store = Depends(get_stor
             ),
         )
         return MeOut(uid=user.connection.id, name=user.name, orgs=[workspace])
-    personal = await ensure_personal_org(user, store)
+    personal = await ensure_personal_org(user, store, settings)
     memberships = await store.memberships.for_user(user.uid)
     orgs = {org.id: org for org in await store.orgs.get_many([m.org_id for m in memberships])}
     out = [

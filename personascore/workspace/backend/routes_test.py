@@ -6,6 +6,8 @@ as a second user to show that one tenant cannot see or change another's projects
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from personascore.conftest import ORG_ID, PROJECT_ID, USER_ID
@@ -39,6 +41,30 @@ async def test_me_creates_a_personal_organization_on_first_sign_in(store: Store,
     assert org["id"].startswith("org_")
     # Signing in again finds the same organization rather than making another.
     assert again == first
+
+
+async def test_new_personal_workspace_receives_configured_starter_scores_once(
+    store: Store, org: Org, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("PERSONAL_STARTER_SCORES", "100")
+    settings = Settings(billing_mode="prepaid")
+    await store.ensure_indexes()
+    existing = await store.orgs.ensure_personal(OTHER_USER.uid, "Existing personal workspace")
+
+    async with api_client(store, monkeypatch, settings=settings) as client:
+        first, repeated = await asyncio.gather(client.get("/api/me"), client.get("/api/me"))
+        org_id = first.json()["orgs"][0]["id"]
+        assert repeated.json()["orgs"][0]["id"] == org_id
+        wallet = (await client.get(f"/api/orgs/{org_id}/billing")).json()
+        assert wallet["balance"] == 100
+        assert wallet["free_research"] is True
+        assert [(row["scores"], row["starter"]) for row in wallet["history"]] == [(100, True)]
+        team_wallet = (await client.get(f"/api/orgs/{org.id}/billing")).json()
+        assert team_wallet["balance"] == 8
+
+    async with api_client(store, monkeypatch, user=OTHER_USER, settings=settings) as client:
+        assert (await client.get("/api/me")).json()["orgs"][0]["id"] == existing.id
+        assert (await client.get(f"/api/orgs/{existing.id}/billing")).json()["balance"] == 8
 
 
 async def test_me_lists_the_personal_organization_first(store: Store, org: Org, monkeypatch: pytest.MonkeyPatch):

@@ -98,7 +98,9 @@ For a temporary payment stop, disable new Checkout sessions and keep processing 
 
 ## Grant complimentary scores
 
-Ask the recipient for the workspace ID from their `/o/org_…/billing` URL. For a personal grant, use their personal workspace ID. Run the following in the deployment's operator environment with the application image, database settings and database access.
+To offer a one-time signup allowance on a prepaid deployment, set `PERSONAL_STARTER_SCORES` on the API service to the number of scores, for example `100`. The amount is recorded when a user's personal workspace is created. Existing personal workspaces and team workspaces keep the ordinary starter policy.
+
+For a manual grant, ask the recipient for the workspace ID from their `/o/org_…/billing` URL. For a personal grant, use their personal workspace ID. Run the following in the deployment's operator environment with the application image, database settings and database access.
 
 ```sh
 python -m personascore.general.backend.billing.grant_scores \

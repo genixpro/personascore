@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request
 
+from personascore.general.backend.config import Settings, get_settings
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.api_keys import KeyInfo
 from personascore.general.backend.store.memberships import Membership
@@ -56,15 +57,23 @@ class ProjectAccess:
         return self.project.scope
 
 
-async def ensure_personal_org(user: User, store: Store) -> Org:
+async def ensure_personal_org(user: User, store: Store, settings: Settings | None = None) -> Org:
     """The caller's personal organization and their ownership of it, created on first use.
 
     Called on `/api/me`, the first thing the web app asks for after sign-in, so every account has somewhere to
-    create a project. Both writes are idempotent upserts, so calling this on every sign-in is safe.
+    create a project. Store the offer on creation so a retry after a configuration change uses the same amount.
     """
+    settings = settings or get_settings()
+    starter_scores = settings.personal_starter_scores if settings.billing_mode == "prepaid" else None
     while True:
-        org = await store.orgs.ensure_personal(user.uid, personal_name(user.email, user.name))
-        if await store.memberships.get(org.id, user.uid) or await store.teams.bootstrap(OrgScope(org.id), user.uid):
+        org = await store.orgs.ensure_personal(user.uid, personal_name(user.email, user.name), starter_scores=starter_scores)
+        scope = OrgScope(org.id)
+        if await store.memberships.get(org.id, user.uid):
+            return org
+        # Fund before making the workspace reachable through its membership. The starter ledger key makes retries safe.
+        if org.personal_starter_scores is not None:
+            await store.wallet.open(scope, starter_scores=org.personal_starter_scores)
+        if await store.teams.bootstrap(scope, user.uid):
             return org
 
 

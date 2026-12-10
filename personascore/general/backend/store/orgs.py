@@ -32,6 +32,9 @@ class Org(StoredModel):
         description="The uid of the user this is the personal organization of; None for one a team made.",
     )
     created_by: str = Field(description="The uid of the user who made it.")
+    personal_starter_scores: int | None = Field(
+        default=None, description="The starter score offer when this personal workspace was created."
+    )
 
 
 class OrgRepository:
@@ -69,14 +72,14 @@ class OrgRepository:
         """Enumerate tenant ids for an operator-run maintenance task."""
         return [str(row["_id"]) async for row in self._coll.find({}, {"_id": 1}).sort("_id", ASCENDING)]
 
-    async def ensure_personal(self, uid: str, name: str) -> Org:
+    async def ensure_personal(self, uid: str, name: str, *, starter_scores: int | None = None) -> Org:
         """The user's personal organization, created on first use.
 
         One atomic upsert keyed by `personal_for`, so two first requests racing each other get the same
         organization rather than two: the loser of the race matches the winner's document, and if both miss, the
         unique index refuses the second insert and its retry matches.
         """
-        fresh = Org(id=new_id("org"), name=name, personal_for=uid, created_by=uid)
+        fresh = Org(id=new_id("org"), name=name, personal_for=uid, created_by=uid, personal_starter_scores=starter_scores)
         doc = await self._coll.find_one_and_update(
             {"personal_for": uid},
             # Everything on insert only: a later call must not rename the organization or move its creation time.
