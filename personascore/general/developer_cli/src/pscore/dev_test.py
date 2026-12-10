@@ -118,7 +118,8 @@ def test_stop_ends_the_recorded_processes_and_removes_the_state_file(tmp_path):
 _FOREGROUND = """
 import sys
 from pscore import dev
-server = [sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(60)"]
+# The two servers share stdout. Publish each PID and newline in one pipe write even with PYTHONUNBUFFERED set.
+server = [sys.executable, "-c", "import os, time; os.write(1, (str(os.getpid()) + chr(10)).encode()); time.sleep(60)"]
 dev.servers = lambda ports=None: [dev.Server(name, server, "http://127.0.0.1:9/") for name in ("a", "b")]
 sys.exit(dev.run_foreground())
 """
