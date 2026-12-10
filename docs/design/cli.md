@@ -12,6 +12,29 @@ repository and emit JSON to another tool. The existing `pscore dev` entry point 
 | Foreground work | Show progress on stderr and return a failing exit status if every scorecard fails. |
 | Provider and evidence boundaries | Use the caller's Vertex credentials, preserve public URL restrictions, and render static HTML with bundled assets only. |
 
+## Install from the website
+
+The homepage self-hosting section offers a Bash command for a developer or operator using macOS or
+Linux. The website redirects `/install.sh` to the [installer](../../personascore/general/developer_cli/src/pscore/install.sh)
+on this repository's main branch. Maintain the source revision and both SHA-256 pins here. A fresh
+install must make `~/.local/bin/pscore --help` usable as an ordinary user. A retry must keep the local
+configuration and respect any existing command at that path.
+
+```sh
+curl -fsSL https://personascore.app/install.sh | bash
+```
+
+Minimal Linux images need Bash, curl, CA certificates, tar, gzip and coreutils. On Debian and Ubuntu
+these are available through apt, on Fedora through dnf (curl-minimal also supports HTTPS), and on Arch
+through pacman. macOS provides BSD tar and shasum. The installer downloads a private copy of uv if
+needed. See [uv platform support](https://docs.astral.sh/uv/reference/platforms/).
+
+Local web setup and browser-based scoring have additional dependencies. Playwright lists Debian and
+Ubuntu among its supported Linux distributions. On Fedora and Arch, use the project's capture
+container when you need a supported browser environment.
+See [Playwright system requirements](https://playwright.dev/python/docs/intro#system-requirements)
+and the [self-hosting guide](../operations/self-hosting.md).
+
 ## Running the CLI
 
 Use the checkout's `pscore` executable. It resolves dependencies from the checkout and reads paths
