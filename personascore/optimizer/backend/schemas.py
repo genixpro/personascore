@@ -18,6 +18,7 @@ from personascore.general.backend.store.formats import FormatField
 from personascore.general.backend.store.optimizations import MAX_SCORECARDS, Grading
 from personascore.ontology.backend.enums import CandidateOrigin, OptimizationSize
 from personascore.ontology.backend.ids import CandidateId, ContentFormatId, OptimizationId, OrgId, ProjectId, ScorecardId
+from personascore.ontology.backend.measures import Agreement
 from personascore.optimizer.backend.templates import LimitSource
 
 Outcome = Literal["better", "within_noise", "not_better"]
@@ -98,6 +99,11 @@ class OptimizationOut(Out):
     checked: bool = Field(description="Whether the final check has run, so the best is confirmed.")
     scorecards: list[OptimizationCardOut] = Field(description="The scorecards it is judged with.")
     best_id: CandidateId | None = Field(description="The best candidate so far; final once `checked`.")
+    best_agreement: Agreement | None = Field(
+        description="Agreement across complete checks of the leading candidate.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     best_score: float | None = Field(description="That candidate's score, 0 to 100.")
     starting_id: CandidateId | None = Field(description="The founder's own version, if they gave one.")
     created_at: datetime = Field(description="When it was asked for.")
@@ -116,6 +122,11 @@ class CandidateOut(Out):
     score: float | None = Field(description="Its score, 0 to 100: the mean of its checks. None until judged.")
     low: float | None = Field(description="Its lowest check.")
     high: float | None = Field(description="Its highest check.")
+    agreement: Agreement | None = Field(
+        description="Agreement across successful gradings of this result.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     checks: int = Field(description="How many times it was judged: 2 for a finalist after the final check.")
     gradings: list[Grading] = Field(description="Every grading it was given.")
 

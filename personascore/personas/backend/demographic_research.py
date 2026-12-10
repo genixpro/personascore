@@ -20,6 +20,7 @@ from personascore.ontology.backend.demographics import (
     DemographicModel,
     DemographicObservation,
 )
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.personas.backend.grounding import CitedPage
 
 ReadEvidence = Callable[[str], Awaitable[str]]
@@ -44,6 +45,8 @@ optional end_year and denominator, and coverage ("target" when the source covers
   horizon_year, and optional series [{year, value}] of published percent changes relative to the same base.
 - A group, value, or series point may carry interval {lower, upper, kind, level} when the publisher provides one.
   Use kind "confidence" with its published percentage level or "published_range" without a level.
+For a broader reference distribution, optionally add proxy_confidence with level 1 to 5 and a short reason
+explaining how well that reference represents the requested audience for estimating missing shares.
 Keep source-defined categories, bands, precision, and suppressed cells. Quote the population, geography, years,
 units and sample size when present. Quote the group label and share together, and the year and value together
 for each series point. Use only one source per record. Omit unsupported metrics. Never calculate estimates yourself.
@@ -58,6 +61,9 @@ class Candidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     data: DemographicData = Field(description="Candidate demographic measurement.")
+    proxy_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of this reference population as a proxy for the target audience.", default=None
+    )
     quotes: list[str] = Field(min_length=1, max_length=140, description="Verbatim passages to check against the cited page.")
 
 
@@ -283,7 +289,9 @@ def modeled_from(target: DemographicObservation, proxy: DemographicObservation) 
     return DemographicObservation(
         data=data,
         source_ids=target.source_ids,
-        model=DemographicModel(reference=reference, reference_source_ids=proxy.source_ids),
+        model=DemographicModel(
+            confidence=proxy.proxy_confidence, reference=reference, reference_source_ids=proxy.source_ids
+        ),
     )
 
 

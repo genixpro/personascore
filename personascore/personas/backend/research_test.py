@@ -100,6 +100,17 @@ ROLE: A second role line."""
 
 
 @pytest.mark.unit
+async def test_assessed_finding_keeps_provider_citation_and_model_reason():
+    found = await write_up(
+        read_answer(f"PAIN: {BREAKS} | confidence 4 | Two accounts describe this."), [RESPONSE], locate=locate
+    )
+    claim = found.claims[0]
+    assert claim.statement == BREAKS and claim.source_ids
+    assert claim.confidence and claim.confidence.level == 4
+    assert claim.confidence.reason == "Two accounts describe this."
+
+
+@pytest.mark.unit
 async def test_each_claim_gets_the_pages_the_provider_tied_to_it_under_their_own_addresses():
     found = await write_up(ANSWER, [RESPONSE], locate=locate)
     assert [(c.id, c.kind, c.statement) for c in found.claims] == [

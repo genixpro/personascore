@@ -10,6 +10,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from personascore.ontology.backend.ids import SourceId
+from personascore.ontology.backend.measures import ResearchConfidence
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
 Number = Annotated[float, Field(allow_inf_nan=False)]
@@ -251,6 +252,11 @@ class DemographicModel(BaseModel):
     method: Literal["reference_proportional_v1"] = Field(
         default="reference_proportional_v1", description="Versioned estimation method."
     )
+    confidence: ResearchConfidence | None = Field(
+        description="Model assessment of how strongly the evidence supports this statement or estimate.",
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     reference: DemographicDistribution = Field(description="Broader published distribution used to model missing shares.")
     reference_source_ids: list[SourceId] = Field(
         min_length=1, description="Run-local sources for the reference distribution."
@@ -260,6 +266,11 @@ class DemographicModel(BaseModel):
 class DemographicObservation(BaseModel):
     """A verified measure, with run-local references to its sources."""
 
+    proxy_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of this reference population as a proxy for the target audience.",
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     data: DemographicData = Field(description="Published or modeled demographic measurement.")
     source_ids: list[SourceId] = Field(min_length=1, description="Run-local sources for the audience measurement.")
     model: DemographicModel | None = Field(default=None, description="Reference and method when values were modeled.")

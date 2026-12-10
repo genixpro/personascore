@@ -25,6 +25,7 @@ from personascore.ontology.backend.ids import (
     ScorecardLineageId,
     ScoreRunId,
 )
+from personascore.ontology.backend.measures import Agreement
 from personascore.ontology.backend.persona_reference import PersonaReference
 from personascore.sites.backend.schemas import CaptureOut
 
@@ -34,6 +35,11 @@ URL_MAX = 2000
 class CriterionResultOut(Out):
     """One criterion's result across an evaluation's repeats."""
 
+    agreement: Agreement | None = Field(
+        description="Agreement across successful gradings of this result.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     criterion_id: str = Field(description="The criterion's id on the scorecard.")
     question: str = Field(description="The criterion title, or the original question on an earlier revision.")
     weight: float = Field(description="How much the criterion counts in the total, relative to the others.")
@@ -50,6 +56,11 @@ class ScoredEvaluationOut(Out):
 
     id: EvaluationId = Field(description="The evaluation's id.")
     card_id: ScorecardId = Field(description="The exact scorecard revision used.")
+    agreement: Agreement | None = Field(
+        description="Agreement across successful gradings of this result.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     model: str = Field(description="The grading model used for comparison.")
     total: float | None = Field(
         default=None, description="The mean of the repeats' weighted totals; null if grading failed."
@@ -64,6 +75,11 @@ class ScoredEvaluationOut(Out):
 class RunCardOut(Out, RunCard):
     """The pinned card summary; pending results are explicit nulls."""
 
+    agreement: Agreement | None = Field(
+        description="Agreement across successful gradings of this result.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     url_segment: str | None = Field(default=None, description="The browser address of the pinned revision.")
 
 
@@ -163,6 +179,17 @@ class LastScoreOut(Out):
     score: float = Field(description="The mean score across valid repeats.")
     low: float | None = Field(default=None, description="The lowest valid repeat.")
     high: float | None = Field(default=None, description="The highest valid repeat.")
+    agreement: Agreement | None = Field(
+        description="Agreement across successful gradings of this result.",
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
+    source_label: str | None = Field(
+        description="Evaluated URL or document filename.", default=None, json_schema_extra={"x-response-optional": True}
+    )
+    version: int | None = Field(
+        description="The evaluated scorecard revision.", default=None, json_schema_extra={"x-response-optional": True}
+    )
     scored_at: datetime = Field(description="When that run was asked for (UTC).")
 
 

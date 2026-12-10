@@ -1,6 +1,42 @@
 {
   "components": {
     "schemas": {
+      "Agreement": {
+        "description": "Sample standard deviation in score points across successful gradings.",
+        "properties": {
+          "level": {
+            "description": "Five ordered levels from very low to very high.",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "title": "Level",
+            "type": "integer"
+          },
+          "samples": {
+            "description": "Number of successful gradings.",
+            "minimum": 2.0,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "sd": {
+            "description": "Sample standard deviation in score points.",
+            "minimum": 0.0,
+            "title": "Sd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "samples",
+          "sd",
+          "level"
+        ],
+        "title": "Agreement",
+        "type": "object"
+      },
       "AnalysisCreate": {
         "additionalProperties": false,
         "description": "The body of POST /api/projects/{project_id}/product/analysis.",
@@ -157,6 +193,17 @@
             "$ref": "#/components/schemas/Backing",
             "description": "How it is backed: first-hand sources, other sources, or none."
           },
+          "confidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchConfidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model assessment of how strongly the evidence supports this statement or estimate."
+          },
           "id": {
             "description": "The claim's id within its research.",
             "pattern": "^claim_[A-Za-z0-9_-]+$",
@@ -195,6 +242,17 @@
       "CriterionResultOut": {
         "description": "One criterion's result across an evaluation's repeats.",
         "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Agreement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agreement across successful gradings of this result."
+          },
           "criterion_id": {
             "description": "The criterion's id on the scorecard.",
             "title": "Criterion Id",
@@ -1538,6 +1596,36 @@
         "title": "QuoteRequest",
         "type": "object"
       },
+      "ResearchConfidence": {
+        "description": "How strongly the model thinks the cited evidence supports this statement.",
+        "properties": {
+          "level": {
+            "description": "Five ordered levels from very low to very high.",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "title": "Level",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Short evidence-based explanation for this assessment.",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "reason"
+        ],
+        "title": "ResearchConfidence",
+        "type": "object"
+      },
       "ResearchOut": {
         "description": "What one research run found about a persona.",
         "properties": {
@@ -1565,6 +1653,17 @@
             "description": "The model that searched, read and wrote it.",
             "title": "Model",
             "type": "string"
+          },
+          "role_confidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchConfidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model assessment of the evidence supporting the role summary."
           },
           "role_source_ids": {
             "description": "The sources the provider tied to the role summary.",
@@ -1613,6 +1712,17 @@
       "RunCardOut": {
         "description": "The pinned card summary; pending results are explicit nulls.",
         "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Agreement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agreement across successful gradings of this result."
+          },
           "card_id": {
             "description": "The immutable scorecard revision.",
             "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",
@@ -2067,6 +2177,17 @@
       "ScoredEvaluationOut": {
         "description": "The independent result of applying an immutable scorecard to one capture.",
         "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Agreement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agreement across successful gradings of this result."
+          },
           "card_id": {
             "description": "The exact scorecard revision used.",
             "pattern": "^scorecard:[a-z0-9]+(?:-[a-z0-9]+)*(?:@[1-9][0-9]*)?$",

@@ -24,6 +24,7 @@ from personascore.general.backend.tenancy.auth import User, current_user, get_st
 from personascore.general.backend.tenancy.scope import load_project
 from personascore.ontology.backend.enums import OptimizationSize
 from personascore.ontology.backend.ids import new_id
+from personascore.ontology.backend.measures import Agreement, grading_agreement
 from personascore.ontology.backend.stored import now
 from personascore.optimizer.backend.runs import (
     SIZES,
@@ -148,7 +149,7 @@ async def quote_optimization(
     )
 
 
-def optimization_out(optimization: Optimization, job: Job) -> OptimizationOut:
+def optimization_out(optimization: Optimization, job: Job, best_agreement: Agreement | None = None) -> OptimizationOut:
     """A stored optimization and its job as the list sends them."""
     return OptimizationOut(
         id=optimization.id,
@@ -162,6 +163,7 @@ def optimization_out(optimization: Optimization, job: Job) -> OptimizationOut:
         checked=optimization.checked,
         scorecards=[OptimizationCardOut(card_id=c.card_id, name=c.name) for c in optimization.cards],
         best_id=optimization.best_id,
+        best_agreement=best_agreement,
         best_score=optimization.best_score,
         starting_id=optimization.starting_id,
         created_at=optimization.created_at,
@@ -181,6 +183,7 @@ def candidate_out(candidate: Candidate) -> CandidateOut:
         score=candidate.score,
         low=candidate.low,
         high=candidate.high,
+        agreement=grading_agreement(candidate.check_scores),
         checks=len(candidate.check_scores),
         gradings=candidate.gradings,
     )
@@ -211,7 +214,10 @@ async def list_optimizations(
     jobs = {job.id: job for job in await store.jobs.list(scope)}
     found = await store.optimizations.list(scope, newest_first=True)
     # One whose job is missing cannot say how it stands, so it is left out rather than failing the list.
-    return [optimization_out(o, job) for o in found if (job := jobs.get(o.job_id)) is not None]
+    agreements = await store.candidates.agreements(scope, [o.best_id for o in found if o.best_id])
+    return [
+        optimization_out(o, job, agreements.get(o.best_id or "")) for o in found if (job := jobs.get(o.job_id)) is not None
+    ]
 
 
 @router.post("/optimizations", response_model=OptimizationOut, status_code=201)
@@ -252,8 +258,10 @@ async def get_optimization(
         raise HTTPException(404, NOT_FOUND_OPTIMIZATION)
     candidates = await store.candidates.for_optimization(scope, optimization_id)
     waiting = [c for c in candidates if c.score is None]
+    best = next((c for c in candidates if c.id == optimization.best_id), None)
+    agreement = grading_agreement(best.check_scores) if best else None
     return OptimizationDetailOut(
-        **optimization_out(optimization, job).model_dump(),
+        **optimization_out(optimization, job, agreement).model_dump(),
         fields=optimization.format.fields,
         candidates=[candidate_out(c) for c in [*ranked(candidates), *waiting]],
         outcome=outcome_of(optimization, candidates),

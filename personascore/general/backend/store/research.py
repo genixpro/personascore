@@ -20,6 +20,7 @@ from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import Backing, ClaimKind, ResearchSection
 from personascore.ontology.backend.evidence import Claim, Source, backing_of
 from personascore.ontology.backend.ids import JobId, PersonaId, SourceId, id_pattern
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import Sections, default_sections, kinds_in
 from personascore.ontology.backend.stored import StoredId
@@ -37,6 +38,11 @@ class PersonaResearch(ProjectDocument):
     foreground: bool = Field(default=False, description="Whether this research ran directly in a local terminal.")
     model: str = Field(description="The model that searched, read and wrote it.")
     role_summary: str = Field(default="", description="What this person is responsible for, in a few sentences.")
+    role_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of the evidence supporting the role summary.",
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     role_source_ids: list[SourceId] = Field(
         default_factory=list[SourceId], description="The sources the provider tied to the role summary, set by code."
     )

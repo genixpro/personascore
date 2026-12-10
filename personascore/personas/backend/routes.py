@@ -81,14 +81,12 @@ def research_out(research: PersonaResearch) -> ResearchOut:
         id=research.id,
         created_at=research.created_at,
         model=research.model,
+        role_confidence=research.role_confidence,
         role_summary=research.role_summary,
         role_source_ids=research.role_source_ids,
         sections=research.sections,
         demographics=research.demographics,
-        claims=[
-            ClaimOut(id=c.id, kind=c.kind, statement=c.statement, source_ids=c.source_ids, backing=research.backing(c))
-            for c in research.claims
-        ],
+        claims=[ClaimOut(**c.model_dump(), backing=research.backing(c)) for c in research.claims],
         # Excerpts stay on the server for now: no screen shows them, and they can be long.
         sources=[SourceOut(id=s.id, url=s.url, domain=s.domain, title=s.title, kind=s.kind) for s in research.sources],
         searches=research.searches,

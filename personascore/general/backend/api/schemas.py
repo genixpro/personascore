@@ -18,6 +18,19 @@ from personascore.ontology.backend.enums import JobState
 from personascore.ontology.backend.ids import JobId
 
 
+def additive_response_fields(schema: dict[str, Any]) -> None:
+    """Keep additive fields optional for clients that also consume older server responses."""
+    properties: dict[str, dict[str, Any]] = schema.get("properties", {})
+    optional = {name for name, prop in properties.items() if prop.pop("x-response-optional", False)}
+    schema["required"] = [field for field in schema.get("required", []) if field not in optional]
+
+
+def optional_response_fields(schema: dict[str, Any]) -> None:
+    """Addresses can be absent on older resources."""
+    additive_response_fields(schema)
+    schema["required"] = [field for field in schema["required"] if not field.endswith("url_segment")]
+
+
 class Out(BaseModel):
     """A response shape.
 
@@ -27,16 +40,7 @@ class Out(BaseModel):
 
     # Pydantic marks a field with a default as required in the *serialization* schema when this is set, which is
     # the truth for responses: the field is always in the JSON, even if only with its default.
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-
-def optional_response_fields(schema: dict[str, Any]) -> None:
-    """Keep additive fields optional for clients that also consume older server responses."""
-    properties: dict[str, dict[str, Any]] = schema.get("properties", {})
-    optional = {name for name, prop in properties.items() if prop.pop("x-response-optional", False)}
-    schema["required"] = [
-        field for field in schema.get("required", []) if not field.endswith("url_segment") and field not in optional
-    ]
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True, json_schema_extra=additive_response_fields)
 
 
 class AddressedOut(Out):

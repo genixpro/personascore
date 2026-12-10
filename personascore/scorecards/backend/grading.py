@@ -28,6 +28,7 @@ from personascore.general.backend.llm.ledger import CallInfo, batch_row_id
 from personascore.general.backend.llm.runtime import CallSettings, LlmRun
 from personascore.general.backend.store.evaluations import CriterionResult
 from personascore.general.backend.store.scorecards import CardContent, Scorecard
+from personascore.ontology.backend.measures import grading_agreement
 
 log = logging.getLogger(__name__)
 
@@ -142,6 +143,7 @@ def summarise(card: CardContent, grades: list[Grade]) -> tuple[list[CriterionRes
                 criterion_id=c.id,
                 question=c.question,
                 weight=c.weight,
+                agreement=grading_agreement(scores),
                 score=round(mean, 1),
                 # Rounded outward-safe: min and max of the same rounded values always bracket the rounded mean.
                 low=round(min(scores), 1),

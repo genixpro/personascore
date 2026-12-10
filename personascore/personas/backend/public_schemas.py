@@ -20,6 +20,7 @@ from personascore.general.backend.api.schemas import JobOut, Out
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.enums import Backing, BuyingRole, EvidenceKind, PersonaColor
 from personascore.ontology.backend.ids import ClaimId, PersonaId, ProjectId, ResearchId, SourceId
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.personas.backend import schemas
 
 
@@ -69,6 +70,12 @@ class ClaimOut(Out):
 
     id: ClaimId = Field(description="The claim's id within its research.")
     kind: ClaimKind = Field(description="A pain, a trigger or an objection.")
+    confidence: ResearchConfidence | None = Field(
+        description="Model assessment of how strongly the evidence supports this statement or estimate.",
+        exclude_if=lambda value: value is None,
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     statement: str = Field(description="The claim, in one sentence.")
     source_ids: list[SourceId] = Field(description="The sources the provider tied to it. Empty for a hypothesis.")
     backing: Backing = Field(description="How it is backed: first-hand sources, other sources, or none.")
@@ -81,6 +88,12 @@ class ResearchOut(Out):
     created_at: datetime = Field(description="When it was written (UTC).")
     model: str = Field(description="The model that searched, read and wrote it.")
     role_summary: str = Field(description="What this person is responsible for, in a few sentences.")
+    role_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of the evidence supporting the role summary.",
+        exclude_if=lambda value: value is None,
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     role_source_ids: list[SourceId] = Field(description="The sources the provider tied to the role summary.")
     claims: list[ClaimOut] = Field(description="The pains, triggers and objections, hypotheses included.")
     sources: list[SourceOut] = Field(description="Every page cited, each once.")

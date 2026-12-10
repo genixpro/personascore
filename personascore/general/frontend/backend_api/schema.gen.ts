@@ -67,6 +67,16 @@ export interface AgentInventory {
   connections: KeyInfo[];
 }
 
+/** Sample standard deviation in score points across successful gradings. */
+export interface Agreement {
+  /** Number of successful gradings. */
+  samples: number;
+  /** Sample standard deviation in score points. */
+  sd: number;
+  /** Five ordered levels from very low to very high. */
+  level: 1 | 2 | 3 | 4 | 5;
+}
+
 /** The body of POST /api/projects/{project_id}/product/analysis. */
 export interface AnalysisCreate {
   /** The website to read. Optional: the project's own website when left out. */
@@ -148,6 +158,8 @@ export interface CandidateOut {
   low: number | null;
   /** Its highest check. */
   high: number | null;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
   /** How many times it was judged: 2 for a finalist after the final check. */
   checks: number;
   /** Every grading it was given. */
@@ -333,6 +345,8 @@ export interface Claim {
   id: string;
   /** What the claim is about: a pain, a trigger or an objection. */
   kind: ClaimKind;
+  /** Model assessment of how strongly the evidence supports this statement or estimate. */
+  confidence?: ResearchConfidence | null;
   /** The claim, in one sentence. */
   statement: string;
   /** The sources the provider tied to the statement, set by code. Empty for a hypothesis. */
@@ -348,6 +362,8 @@ export interface ClaimOut {
   id: string;
   /** Which section it belongs to: a pain, a trigger, a tool and so on. */
   kind: ClaimKind;
+  /** Model assessment of how strongly the evidence supports this statement or estimate. */
+  confidence?: ResearchConfidence | null;
   /** The claim, in one sentence. */
   statement: string;
   /** The sources the provider tied to it. Empty for a hypothesis. */
@@ -472,6 +488,8 @@ export interface Criterion {
 
 /** One criterion's result across an evaluation's repeats. */
 export interface CriterionResultOut {
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
   /** The criterion's id on the scorecard. */
   criterion_id: string;
   /** The criterion title, or the original question on an earlier revision. */
@@ -587,6 +605,8 @@ export type DemographicMetric = "age" | "sex" | "gender" | "education" | "senior
 export interface DemographicModel {
   /** Versioned estimation method. */
   method?: "reference_proportional_v1";
+  /** Model assessment of how strongly the evidence supports this statement or estimate. */
+  confidence?: ResearchConfidence | null;
   /** Broader published distribution used to model missing shares. */
   reference: DemographicDistribution;
   /** Run-local sources for the reference distribution. */
@@ -595,6 +615,8 @@ export interface DemographicModel {
 
 /** A verified measure, with run-local references to its sources. */
 export interface DemographicObservation {
+  /** Model assessment of this reference population as a proxy for the target audience. */
+  proxy_confidence?: ResearchConfidence | null;
   /** Published or modeled demographic measurement. */
   data: DemographicDistribution | DemographicStatistic | DemographicForecast;
   /** Run-local sources for the audience measurement. */
@@ -1038,6 +1060,12 @@ export interface LastScoreOut {
   low: number | null;
   /** The highest valid repeat. */
   high: number | null;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
+  /** Evaluated URL or document filename. */
+  source_label?: string | null;
+  /** The evaluated scorecard revision. */
+  version?: number | null;
   /** When that run was asked for (UTC). */
   scored_at: string;
 }
@@ -1162,6 +1190,8 @@ export interface OptimizationDetailOut {
   scorecards: OptimizationCardOut[];
   /** The best candidate so far; final once `checked`. */
   best_id: string | null;
+  /** Agreement across complete checks of the leading candidate. */
+  best_agreement?: Agreement | null;
   /** That candidate's score, 0 to 100. */
   best_score: number | null;
   /** The founder's own version, if they gave one. */
@@ -1202,6 +1232,8 @@ export interface OptimizationOut {
   scorecards: OptimizationCardOut[];
   /** The best candidate so far; final once `checked`. */
   best_id: string | null;
+  /** Agreement across complete checks of the leading candidate. */
+  best_agreement?: Agreement | null;
   /** That candidate's score, 0 to 100. */
   best_score: number | null;
   /** The founder's own version, if they gave one. */
@@ -1480,6 +1512,8 @@ export interface PortableResearch {
   model: string;
   /** What this person is responsible for, in a few sentences. */
   role_summary?: string;
+  /** Model assessment of the evidence supporting the role summary. */
+  role_confidence?: ResearchConfidence | null;
   /** The sources the provider tied to the role summary, set by code. */
   role_source_ids?: string[];
   /** The claims found for the sections asked for, hypotheses included. */
@@ -1694,6 +1728,14 @@ export interface Repeat {
   at_most?: number;
 }
 
+/** How strongly the model thinks the cited evidence supports this statement. */
+export interface ResearchConfidence {
+  /** Five ordered levels from very low to very high. */
+  level: 1 | 2 | 3 | 4 | 5;
+  /** Short evidence-based explanation for this assessment. */
+  reason: string;
+}
+
 /** What one research run found about a persona. */
 export interface ResearchOut {
   /** The research's id. */
@@ -1704,6 +1746,8 @@ export interface ResearchOut {
   model: string;
   /** What this person is responsible for, in a few sentences. */
   role_summary: string;
+  /** Model assessment of the evidence supporting the role summary. */
+  role_confidence?: ResearchConfidence | null;
   /** The sources the provider tied to the role summary. */
   role_source_ids: string[];
   /** The sections the run was asked for. A section not listed was not researched, not found empty. */
@@ -1803,6 +1847,8 @@ export interface RunCardOut {
   high: number | null;
   /** Why the card failed to produce a score. */
   error: string | null;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
   /** The browser address of the pinned revision. */
   url_segment: string | null;
 }
@@ -1920,6 +1966,8 @@ export interface ScoredEvaluationOut {
   id: string;
   /** The exact scorecard revision used. */
   card_id: string;
+  /** Agreement across successful gradings of this result. */
+  agreement?: Agreement | null;
   /** The grading model used for comparison. */
   model: string;
   /** The mean of the repeats' weighted totals; null if grading failed. */

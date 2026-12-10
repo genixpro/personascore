@@ -139,25 +139,37 @@ class ScoreRunRepository(ScopedRepository[ScoreRun]):
         """Page through standalone-card runs, leaving historical persona runs out of pagination."""
         return await read_page(scope, self._coll, ScoreRun, cursor, limit, where={"scorecard_ids.0": {"$exists": True}})
 
-    async def latest_card_results(self, scope: ProjectScope) -> dict[str, tuple[str, datetime, RunCard]]:
+    async def latest_card_results(
+        self, scope: ProjectScope, lineage: str | None = None
+    ) -> dict[str, tuple[str, datetime, RunCard, str]]:
         """Fetch one usable score per card, across its revisions and any panels."""
         rows = await self._coll.aggregate(
             [
                 {"$match": {**scope.filter(), "scorecard_ids.0": {"$exists": True}}},
                 {"$unwind": "$cards"},
-                {"$match": {"cards.score": {"$type": "number"}}},
+                {"$match": {"cards.score": {"$type": "number"}, **({"cards.lineage": lineage} if lineage else {})}},
                 {"$sort": {"created_at": -1, "_id": -1}},
                 {
                     "$group": {
                         "_id": "$cards.lineage",
                         "run_id": {"$first": "$_id"},
                         "created_at": {"$first": "$created_at"},
+                        "url": {"$first": "$url"},
+                        "document": {"$first": "$document"},
                         "card": {"$first": "$cards"},
                     }
                 },
             ]
         )
-        return {row["_id"]: (row["run_id"], row["created_at"], RunCard.model_validate(row["card"])) async for row in rows}
+        return {
+            row["_id"]: (
+                row["run_id"],
+                row["created_at"],
+                RunCard.model_validate(row["card"]),
+                row["document"]["filename"] if row.get("document") else row["url"],
+            )
+            async for row in rows
+        }
 
     async def count_since(self, scope: OrgScope, since: datetime) -> int:
         """How many runs the whole organization has started since `since`, for the daily cap.

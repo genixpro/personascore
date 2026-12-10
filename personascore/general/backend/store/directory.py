@@ -18,6 +18,7 @@ from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import BuyingRole
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import SourceId, new_id
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import Sections, default_sections
 from personascore.ontology.backend.stored import StoredModel
@@ -37,6 +38,11 @@ class SharedProfile(BaseModel):
     researched_at: datetime | None = Field(description="Original evidence date.")
     model: str = Field(description="Research method or model.")
     role_summary: str = Field(description="Cited role summary.")
+    role_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of the evidence supporting the role summary.",
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     role_source_ids: list[SourceId] = Field(description="Sources supporting the summary.")
     claims: list[Claim] = Field(description="Only findings with citations.")
     demographics: list[DemographicObservation] | None = Field(

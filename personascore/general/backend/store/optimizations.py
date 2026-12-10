@@ -27,6 +27,7 @@ from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import CandidateOrigin, OptimizationSize
 from personascore.ontology.backend.ids import CandidateId, JobId, OptimizationId, ScorecardId, id_pattern
+from personascore.ontology.backend.measures import Agreement, grading_agreement
 from personascore.ontology.backend.scope import OrgScope, ProjectScope
 from personascore.ontology.backend.stored import StoredId
 
@@ -200,6 +201,13 @@ class CandidateRepository(ScopedRepository[Candidate]):
         """One optimization's candidates are always read together."""
         await super().ensure_indexes()
         await self._coll.create_index([("org_id", 1), ("project_id", 1), ("optimization_id", 1)])
+
+    async def agreements(self, scope: ProjectScope, ids: list[str]) -> dict[str, Agreement | None]:
+        """Read only the winning candidates' checks for the list."""
+        if not ids:
+            return {}
+        rows = self._coll.find({**scope.filter(), "_id": {"$in": ids}}, {"check_scores": 1})
+        return {row["_id"]: grading_agreement(row["check_scores"]) async for row in rows}
 
     async def for_optimization(self, scope: ProjectScope, optimization_id: str) -> list[Candidate]:
         """An optimization's candidates in the order they were written."""

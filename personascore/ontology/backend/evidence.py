@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind
 from personascore.ontology.backend.ids import ClaimId, SourceId
+from personascore.ontology.backend.measures import ResearchConfidence
 
 
 class Source(BaseModel):
@@ -43,6 +44,11 @@ class Claim(BaseModel):
 
     id: ClaimId = Field(description="The claim's id within its research.")
     kind: ClaimKind = Field(description="What the claim is about: a pain, a trigger or an objection.")
+    confidence: ResearchConfidence | None = Field(
+        description="Model assessment of how strongly the evidence supports this statement or estimate.",
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     statement: str = Field(min_length=1, description="The claim, in one sentence.")
     source_ids: list[SourceId] = Field(
         default_factory=list[SourceId],

@@ -18,6 +18,7 @@ from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchSection
 from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.persona_reference import PersonaReference
 from personascore.ontology.backend.sections import Sections
 
@@ -87,6 +88,12 @@ class ClaimOut(Out):
 
     id: ClaimId = Field(description="The claim's id within its research.")
     kind: ClaimKind = Field(description="Which section it belongs to: a pain, a trigger, a tool and so on.")
+    confidence: ResearchConfidence | None = Field(
+        description="Model assessment of how strongly the evidence supports this statement or estimate.",
+        exclude_if=lambda value: value is None,
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     statement: str = Field(description="The claim, in one sentence.")
     source_ids: list[SourceId] = Field(description="The sources the provider tied to it. Empty for a hypothesis.")
     backing: Backing = Field(description="How it is backed: first-hand sources, other sources, or none.")
@@ -101,6 +108,12 @@ class ResearchOut(Out):
     created_at: datetime = Field(description="When it was written (UTC).")
     model: str = Field(description="The model that searched, read and wrote it.")
     role_summary: str = Field(description="What this person is responsible for, in a few sentences.")
+    role_confidence: ResearchConfidence | None = Field(
+        description="Model assessment of the evidence supporting the role summary.",
+        exclude_if=lambda value: value is None,
+        default=None,
+        json_schema_extra={"x-response-optional": True},
+    )
     role_source_ids: list[SourceId] = Field(description="The sources the provider tied to the role summary.")
     sections: list[ResearchSection] = Field(
         description="The sections the run was asked for. A section not listed was not researched, not found empty."

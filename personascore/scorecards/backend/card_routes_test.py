@@ -25,6 +25,7 @@ from personascore.general.backend.store.store_testing import (
     SCOPE,
     TINY_WEBP,
     committee,
+    evaluation,
     persona,
     run_card,
     score_run,
@@ -374,7 +375,8 @@ async def test_the_library_shows_each_card_s_latest_score_across_its_revisions(
     await store.scorecards.insert(SCOPE, scorecard("card_1", lineage="scl_a", version=1, created_at=at(1)))
     await store.scorecards.insert(SCOPE, scorecard("card_2", lineage="scl_a", version=2, created_at=at(4)))
     await store.scorecards.insert(SCOPE, scorecard("card_9", lineage="scl_b", name="Pricing", created_at=at(2)))
-    scored = run_card("card_1", lineage="scl_a", score=71.6, low=66, high=75)
+    await store.evaluations.insert(SCOPE, evaluation(run_id="run_new", repeat_totals=[70, 72, 74]))
+    scored = run_card("card_1", evaluation_id="eval_1", lineage="scl_a", score=71.6, low=66, high=75)
     older = run_card("card_1", lineage="scl_a", score=40, low=35, high=45)
     await store.score_runs.insert(SCOPE, score_run("run_old", cards=[older], created_at=at(2)))
     await store.score_runs.insert(
@@ -394,6 +396,9 @@ async def test_the_library_shows_each_card_s_latest_score_across_its_revisions(
         detail = (await client.get(f"{CARDS}/card_2")).json()
     assert listed == {
         "scl_a": {
+            "agreement": {"samples": 3, "sd": 2.0, "level": 5},
+            "source_label": "https://acme.example",
+            "version": 1,
             "run_id": "run_new",
             "score": 71.6,
             "low": 66.0,
@@ -402,7 +407,7 @@ async def test_the_library_shows_each_card_s_latest_score_across_its_revisions(
         },
         "scl_b": None,
     }
-    assert detail["last_score"] is None, "one card's page reads its history from the runs instead"
+    assert detail["last_score"] == listed["scl_a"]
 
 
 async def test_another_organization_s_runs_never_score_a_card(

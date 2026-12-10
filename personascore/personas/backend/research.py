@@ -47,6 +47,7 @@ from personascore.ontology.backend.demographics import DemographicObservation
 from personascore.ontology.backend.enums import ClaimKind, EvidenceKind, JobKind, ResearchSection
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import new_id
+from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.scope import OrgScope, ProjectScope
 from personascore.ontology.backend.sections import ALL_SECTIONS, DEFAULT_SECTIONS, KIND_OF_SECTION
 from personascore.ontology.backend.sids import SidKind
@@ -126,6 +127,8 @@ every other section's label. Describe people in the role as a group, never one i
 
 Answer with these lines and nothing else, each on a line of its own, starting with its label and a colon, in plain
 words with no formatting:
+For each qualitative line append " | confidence N | reason". Rate evidence supporting that exact statement
+from 1 (very weak) to 5 (very strong). Explain in one short sentence using the evidence.
 ROLE: two or three sentences on what this person is responsible for. Always written.
 PAIN: one sentence on a pain they have with tools of this kind. Three to five of these lines, the best evidenced
 first. Section "pains".
@@ -160,6 +163,8 @@ class QuickResearch:
     tools: list[str] = field(default_factory=list[str])
     buying_steps: list[str] = field(default_factory=list[str])
 
+    assessments: dict[str, ResearchConfidence] = field(default_factory=dict[str, ResearchConfidence])
+
     def statements(self, kind: ClaimKind) -> list[str]:
         """The statements of one kind, in the order the model wrote them."""
         return {
@@ -175,12 +180,19 @@ class QuickResearch:
 def read_answer(text: str) -> QuickResearch:
     """The statements in the model's answer. A line without one of the labels is not a statement and is left out."""
     found: dict[str, list[str]] = {"ROLE": [], "DEMOGRAPHIC_DATA": [], **{label: [] for label in LABELS}}
+    assessments: dict[str, ResearchConfidence] = {}
     for line in text.splitlines():
         if match := _LINE.match(line):
-            found[(match[1] or match[2]).upper()].append(match[3])
+            label, statement = (match[1] or match[2]).upper(), match[3]
+            if label != "DEMOGRAPHIC_DATA":
+                statement, marker, assessment = statement.partition(" | confidence ")
+                if marker and (parts := re.fullmatch(r"([1-5]) \| (.{1,300})", assessment)):
+                    assessments[statement] = ResearchConfidence.model_validate({"level": int(parts[1]), "reason": parts[2]})
+            found[label].append(statement)
     # The role is one line; a second one would be the model repeating itself.
     return QuickResearch(
         "".join(found["ROLE"][:1]),
+        assessments=assessments,
         pains=found["PAIN"],
         triggers=found["TRIGGER"],
         objections=found["OBJECTION"],
@@ -248,6 +260,7 @@ class WriteUp:
     sources: list[Source]
     searches: list[str]
     demographics: list[DemographicObservation] | None
+    role_confidence: ResearchConfidence | None = None
 
 
 async def write_up(
@@ -304,7 +317,13 @@ async def write_up(
 
     role_source_ids = ids_for(cited[0])
     claims = [
-        Claim(id=f"claim_{n}", kind=kind, statement=statement, source_ids=ids_for(pages))
+        Claim(
+            id=f"claim_{n}",
+            kind=kind,
+            statement=statement,
+            source_ids=ids_for(pages),
+            confidence=output.assessments.get(statement) if pages else None,
+        )
         for n, ((kind, statement), pages) in enumerate(zip(wanted, cited[1 : len(wanted) + 1], strict=True), start=1)
         if not structured or kind != ClaimKind.demographic
     ]
@@ -320,12 +339,24 @@ async def write_up(
             source = sources[key]
             excerpts = list(dict.fromkeys([*source.excerpts, *candidate.quotes]))
             sources[key] = source.model_copy(update={"excerpts": excerpts})
-            observations.append(DemographicObservation(data=candidate.data, source_ids=source_ids))
+            observations.append(
+                DemographicObservation(
+                    data=candidate.data, source_ids=source_ids, proxy_confidence=candidate.proxy_confidence
+                )
+            )
         demographics = select_observations(observations)
         # Keep sources for the winning observations and their model inputs, plus qualitative citations.
         referenced = set(role_source_ids).union(*(c.source_ids for c in claims), *(d.citations() for d in demographics))
         sources = {key: source for key, source in sources.items() if source.id in referenced}
-    return WriteUp(summary, role_source_ids, claims, list(sources.values()), searches_of(messages), demographics)
+    return WriteUp(
+        summary,
+        role_source_ids,
+        claims,
+        list(sources.values()),
+        searches_of(messages),
+        demographics,
+        output.assessments.get(summary) if role_source_ids else None,
+    )
 
 
 # ---------------------------------------------------------------------------- the run
@@ -527,6 +558,7 @@ async def research_persona(
         job_id=job.id if job else None,
         foreground=job is None,
         model=settings.model_analysis,
+        role_confidence=found.role_confidence,
         role_summary=found.role_summary,
         role_source_ids=found.role_source_ids,
         claims=found.claims,

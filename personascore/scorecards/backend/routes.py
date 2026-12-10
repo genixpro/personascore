@@ -23,6 +23,7 @@ from personascore.general.backend.tenancy.auth import User, current_user, get_st
 from personascore.general.backend.tenancy.references import addressed
 from personascore.general.backend.tenancy.scope import load_project
 from personascore.ontology.backend.ids import ScorecardId
+from personascore.ontology.backend.measures import Agreement, grading_agreement
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sids import SidKind
 from personascore.scorecards.backend.card_routes import router as cards_router
@@ -56,14 +57,19 @@ def evaluation_out(evaluation: Evaluation) -> ScoredEvaluationOut:
         total=evaluation.total,
         low=evaluation.low,
         high=evaluation.high,
+        agreement=grading_agreement(evaluation.repeat_totals),
         repeats=len(evaluation.repeat_totals),
         criteria=[CriterionResultOut(**c.model_dump()) for c in evaluation.criteria],
         error=evaluation.error,
     )
 
 
-async def run_out(store: Store, scope: ProjectScope, run: ScoreRun, job: Job) -> ScorecardRunOut:
+async def run_out(
+    store: Store, scope: ProjectScope, run: ScoreRun, job: Job, agreements: dict[str, Agreement | None] | None = None
+) -> ScorecardRunOut:
     """A stored run and its job as the list sends them."""
+    if agreements is None:
+        agreements = await store.evaluations.agreements(scope, [c.evaluation_id for c in run.cards if c.evaluation_id])
     out = ScorecardRunOut(
         id=run.id,
         project_id=run.project_id,
@@ -78,7 +84,9 @@ async def run_out(store: Store, scope: ProjectScope, run: ScoreRun, job: Job) ->
         scorecard_ids=run.scorecard_ids,
         cards=[
             RunCardOut(
-                **card.model_dump(), url_segment=await reference(store, scope, SidKind.scorecard, card.card_id, segment=True)
+                **card.model_dump(),
+                agreement=agreements.get(card.evaluation_id or ""),
+                url_segment=await reference(store, scope, SidKind.scorecard, card.card_id, segment=True),
             )
             for card in run.cards
         ],
@@ -108,7 +116,10 @@ async def list_runs(
         runs = await store.score_runs.for_scorecards(scope, await store.scorecards.revision_ids(scope, card.lineage))
     jobs = await store.jobs.for_ids(scope, [run.job_id for run in runs])
     # A run whose job is missing cannot say how it stands, so it is left out rather than failing the list.
-    return [await run_out(store, scope, run, job) for run in runs if (job := jobs.get(run.job_id)) is not None]
+    agreements = await store.evaluations.agreements(
+        scope, [c.evaluation_id for run in runs for c in run.cards if c.evaluation_id]
+    )
+    return [await run_out(store, scope, run, job, agreements) for run in runs if (job := jobs.get(run.job_id)) is not None]
 
 
 @router.post(_RUNS, response_model=ScorecardRunOut, status_code=201)
@@ -165,7 +176,9 @@ async def get_run(
     capture = await store.captures.get(scope, run.capture_id) if run.capture_id else None
     evaluations = {item.card_id: item for item in await store.evaluations.for_run(scope, run_id)}
     return ScorecardRunDetailOut(
-        **(await run_out(store, scope, run, job)).model_dump(),
+        **(
+            await run_out(store, scope, run, job, {e.id: grading_agreement(e.repeat_totals) for e in evaluations.values()})
+        ).model_dump(),
         capture=capture_out(capture) if capture else None,
         evaluations=[evaluation_out(evaluations[card_id]) for card_id in run.scorecard_ids if card_id in evaluations],
     )

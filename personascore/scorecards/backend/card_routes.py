@@ -135,7 +135,8 @@ async def _detail(store: Store, scope: ProjectScope, card: Scorecard) -> CardDet
     avatar = await store.scorecard_avatars.for_lineage(scope, card.lineage)
     drawing = await store.jobs.latest_for(scope, JobKind.scorecard_avatar, card.lineage)
     out = CardDetail(
-        **_listing(card, roster, avatar, drawing).model_dump(),
+        **_listing(card, roster, avatar, drawing).model_dump(exclude={"last_score"}),
+        last_score=(await _latest_scores(store, scope, card.lineage)).get(card.lineage),
         current_id=current.id if current else card.id,
         persona_name=source_personas[0].name if source_personas else None,
         character=source_personas[0].character if source_personas else None,
@@ -195,11 +196,24 @@ async def list_cards(
     ]
 
 
-async def _latest_scores(store: Store, scope: ProjectScope) -> dict[str, LastScoreOut]:
+async def _latest_scores(store: Store, scope: ProjectScope, lineage: str | None = None) -> dict[str, LastScoreOut]:
     """Index the newest usable independent result under each card's lineage."""
+    latest = await store.score_runs.latest_card_results(scope, lineage)
+    agreements = await store.evaluations.agreements(
+        scope, [card.evaluation_id for _, _, card, _ in latest.values() if card.evaluation_id]
+    )
     return {
-        lineage: LastScoreOut(run_id=run_id, score=card.score, low=card.low, high=card.high, scored_at=at)
-        for lineage, (run_id, at, card) in (await store.score_runs.latest_card_results(scope)).items()
+        lineage: LastScoreOut(
+            run_id=run_id,
+            score=card.score,
+            low=card.low,
+            high=card.high,
+            scored_at=at,
+            source_label=source,
+            version=card.version,
+            agreement=agreements.get(card.evaluation_id or ""),
+        )
+        for lineage, (run_id, at, card, source) in latest.items()
         if card.score is not None
     }
 

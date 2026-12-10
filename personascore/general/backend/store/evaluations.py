@@ -16,6 +16,7 @@ from personascore.general.backend.store.mongo import Db
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.enums import Viewport
 from personascore.ontology.backend.ids import CaptureId, ScorecardId, ScoreRunId, id_pattern
+from personascore.ontology.backend.measures import Agreement, grading_agreement
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.stored import StoredId
 
@@ -30,6 +31,7 @@ class CriterionResult(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
+    agreement: Agreement | None = Field(description="Agreement across successful gradings of this result.", default=None)
     criterion_id: str = Field(description="The criterion's id on the scorecard.")
     question: str = Field(description="The criterion's question, copied so the result reads on its own.")
     weight: float = Field(gt=0, description="The criterion's weight on the card when it was graded.")
@@ -98,6 +100,13 @@ class EvaluationRepository(ScopedRepository[Evaluation]):
         """Index evaluations by the run that shares their capture."""
         await super().ensure_indexes()
         await self._coll.create_index([("org_id", 1), ("project_id", 1), ("run_id", 1)])
+
+    async def agreements(self, scope: ProjectScope, ids: list[str]) -> dict[str, Agreement | None]:
+        """Read just the repeat totals of the evaluations referenced by these summaries."""
+        if not ids:
+            return {}
+        rows = self._coll.find({**scope.filter(), "_id": {"$in": ids}}, {"repeat_totals": 1})
+        return {row["_id"]: grading_agreement(row["repeat_totals"]) async for row in rows}
 
     async def for_run(self, scope: ProjectScope, run_id: str) -> list[Evaluation]:
         """The run's evaluations in creation order."""
