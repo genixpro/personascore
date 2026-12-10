@@ -1,0 +1,20 @@
+name: Feature proposal
+description: Suggest a change to Persona Score.
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: Who it is for and what they are trying to do
+      description: The persona or user, and the task the change serves.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposed behavior
+      description: What should happen, and where it appears in the app, CLI or API.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How we would know it works
+      description: Acceptance criteria that could become tests.

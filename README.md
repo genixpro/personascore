@@ -1,23 +1,108 @@
+<p align="center">
+  <a href="https://personascore.app"><img src="docs/images/social-preview.png" alt="Persona Score: know how it lands before you hit send" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://personascore.app"><b>Website</b></a> ·
+  <a href="https://app.personascore.app"><b>Open the app</b></a> ·
+  <a href="examples/landing-page/README.md">Worked example</a> ·
+  <a href="docs/design/cli.md">CLI guide</a> ·
+  <a href="docs/operations/self-hosting.md">Self-hosting</a> ·
+  <a href="https://bradleyarsenault.me/">Author</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-046653"></a>
+  <a href="https://github.com/genixpro/personascore/actions/workflows/check.yml"><img alt="Checks" src="https://github.com/genixpro/personascore/actions/workflows/check.yml/badge.svg"></a>
+  <img alt="Python 3.13" src="https://img.shields.io/badge/python-3.13-046653">
+  <img alt="React" src="https://img.shields.io/badge/web-React%2019-046653">
+  <img alt="MCP server" src="https://img.shields.io/badge/agents-MCP-046653">
+  <a href="https://github.com/genixpro/personascore/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/genixpro/personascore?style=social"></a>
+</p>
+
 # Persona Score
 
-Review a landing page through the eyes of a buyer persona. A scorecard defines what matters, the grader records evidence, and repeated grades show the spread. Use the web app with teammates or run the CLI locally on an unpublished HTML page or PDF.
+**See how your buyers will react to a landing page, email or pitch before you send it.**
 
-**[View the worked example](examples/landing-page/README.md)** · [CLI guide](docs/design/cli.md) · [Self-hosting](docs/operations/self-hosting.md)
+Persona Score researches the people who buy from you, turns them into buyer personas, and has each persona grade your work against an explicit scorecard. Every grade comes with the evidence behind it, a concrete fix, and the range across repeated judgments, so you can tell a real improvement from noise. The optimizer then rewrites your draft and re-scores it until it lands.
 
-## Try it without a cloud account
+Use the hosted app at **[personascore.app](https://personascore.app)**, connect your AI agent over MCP, or run everything locally from this repository.
 
-Read the example files directly, or install uv and Node 22 or later and run:
+## Why Persona Score
+
+Writing a page now takes minutes. Knowing how customers will react still takes weeks, or a leap of faith.
+
+|                                   | Guessing | Asking a chatbot | Customer interviews | **Persona Score** |
+| --------------------------------- | :------: | :--------------: | :-----------------: | :---------------: |
+| Fast                              |    ✓     |        ✓         |                     |       **✓**       |
+| Based on real research            |          |                  |          ✓          |       **✓**       |
+| Shows the range between grades    |          |                  |                     |       **✓**       |
+| Makes your draft better           |          |    Sometimes     |                     |       **✓**       |
+
+## How it works
+
+1. **Research your customers.** Give it your website. Persona Score researches your market and builds a persona for each kind of buyer. Every need and worry links to its source. Add your own interview and sales notes.
+2. **Predict the reaction.** Each persona grades your page, email or idea out of 100 against a scorecard you control. Three judge models sample each criterion several times, and the report shows the evidence, the fix and the spread.
+3. **Make it land.** The optimizer generates alternatives, scores each against the same criteria, and tells you when a difference is larger than the noise. You decide what ships.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/scorecard.png" alt="A scorecard with evidence, a suggested fix and the range for each criterion"></td>
+    <td width="50%"><img src="docs/images/optimizer.png" alt="The optimizer's best candidate, scored 30 points above the original"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Scorecards</b>: evidence, fixes and ranges per criterion</td>
+    <td align="center"><b>Optimizer</b>: rewrite and re-score until it lands</td>
+  </tr>
+</table>
+
+### What you can score
+
+- **Homepages and pricing pages**: find out what turns visitors away.
+- **Ads, emails and posts**: pick the version that lands before you spend.
+- **Feature ideas**: rank what to build next by what your customers need most.
+- **Competitors**: see where you win and where they do.
+- **Anything your AI writes**: check drafts before they reach a customer.
+
+### For AI agents and developers
+
+Let your coding agent or chat assistant score and improve its own drafts with your personas. Persona Score exposes a remote **MCP server** and a versioned **REST API**, with scoped permissions and spending approval.
 
 ```sh
-./pscore install
-./pscore scorecard template --out /tmp/first-impression.yaml
+# Claude Code
+claude mcp add --transport http personascore https://app.personascore.app/api/mcp
+
+# Codex
+codex mcp add personascore --url https://app.personascore.app/api/mcp
 ```
 
-Installation downloads Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both support the CLI. Model-backed research, persona generation and scoring use your own Vertex project, model access and application default credentials. Set GCP_PROJECT in .env before using those commands. Standard scorecard jobs also require OPENAI_API_KEY on the worker and send the captured PDF and rubric to the three judge providers: on demand for a run of a few cards, and through the providers' Batch APIs for a run of GRADING_BATCH_MIN_CARDS (default 6) or more. The example guide describes the data sent and includes a saved report.
+ChatGPT and Claude connect to the same endpoint. See [agent connections](docs/design/agent-connections.md), the [public API](docs/design/public-api.md) and the [OpenAPI schema](docs/api/v1/openapi.json).
 
-## Local web app
+## Quick start
 
-Use MongoDB with replica-set support for transactions. For a local Docker setup:
+### Hosted
+
+Sign up at **[app.personascore.app](https://app.personascore.app)**, paste a link, and get a score. No setup, prompts or code.
+
+### Local CLI
+
+Grade an unpublished HTML page, PDF or public URL from your terminal. You need [uv](https://docs.astral.sh/uv/) and Node 22 or later.
+
+```sh
+git clone https://github.com/genixpro/personascore.git
+cd personascore
+./pscore install
+./pscore scorecard template --out card.yaml
+./pscore score run --html dist/index.html --scorecard card.yaml --out report.json
+```
+
+`./pscore install` creates `.env` and installs the Python dependencies, the web toolchain and the Playwright browser. A Git clone and an extracted source archive both work. Read the [worked example](examples/landing-page/README.md) for a complete walkthrough with a saved report, and the [CLI guide](docs/design/cli.md) for personas, research, workspaces and the optimizer.
+
+**Model access.** Research, persona generation and scoring use your own Vertex AI project, model access and application default credentials. Set `GCP_PROJECT` in `.env`. Standard scorecard jobs also need `OPENAI_API_KEY` on the worker, and send the captured PDF and rubric to the three judge providers: on demand for a run of a few cards, and through the providers' Batch APIs for a run of `GRADING_BATCH_MIN_CARDS` (default 6) or more. The example guide describes the data sent.
+
+### Local web app
+
+The web app needs MongoDB with replica-set support for transactions. For a local Docker setup:
 
 ```sh
 docker run -d --name personascore-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
@@ -25,10 +110,43 @@ docker exec personascore-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{
 ./pscore dev
 ```
 
-Open the local URL printed by the command. The default is http://localhost:5470. Local development signs in as the configured development identity. Follow the operator guide for authenticated hosting. Use `./pscore dev --port 5600` to choose the web port for one foreground session. The included Claude preview configuration chooses a free port for each checkout.
+Open the URL the command prints (default http://localhost:5470). Local development signs in as the configured development identity. Use `./pscore dev --port 5600` to choose the web port for one session. The included Claude preview configuration chooses a free port for each checkout.
+
+### Self-hosting
+
+The Dockerfile builds `runtime`, `worker` and `capture` targets. The [operator guide](docs/operations/self-hosting.md) covers authentication, storage, queues, the isolated capture service, spend controls and release checks.
+
+## Architecture
+
+| Area | Stack |
+| --- | --- |
+| API and worker | Python 3.13, FastAPI, Pydantic AI, MongoDB |
+| Web app | React 19, React Aria, TanStack Query, Vite |
+| Models | Vertex AI (Gemini, Claude) and OpenAI judges, with Batch APIs for large runs |
+| Page capture | Playwright Chromium in an isolated service behind a public-network proxy |
+| Integrations | Remote MCP server with OAuth, versioned REST API, API keys |
+
+Source is organized by domain and then layer under [`personascore/`](personascore): `personas` (research, sharing, directory), `sites` (capture), `scorecards` and `optimizer` (grading and drafts), `workspace` (projects and access) and `general` (auth, storage, models, jobs, the API and the web shell). Read the [product and architecture overview](docs/design/v1.md) for details.
 
 ## Develop
 
-Run `./pscore check` before committing. See [contributing](CONTRIBUTING.md) for patch submission and testing, [security reporting](SECURITY.md) for private reports and [the product overview](docs/design/v1.md) for architecture.
+```sh
+./pscore test --profile edit     # fast feedback while editing
+./pscore format                  # house format and safe lint fixes
+./pscore check                   # lint and all tests, before every commit
+./pscore check --snapshots       # plus the visual gate for UI changes
+```
 
-Original core software is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) and [brand usage](TRADEMARKS.md).
+Tests live beside the code they exercise and run without live model calls. Read [contributing](CONTRIBUTING.md) and the [engineering practices](docs/engineering/practices.md) before changing the app. Report vulnerabilities privately as described in [security](SECURITY.md).
+
+## Contributing
+
+Ideas, bug reports and patches are welcome. Open an [issue](https://github.com/genixpro/personascore/issues) with the command or screen, the version and a small synthetic input. The project uses trunk-based development with pull requests disabled; [CONTRIBUTING.md](CONTRIBUTING.md) explains how to submit a patch or request write access.
+
+If Persona Score is useful to you, a ⭐ helps other people find it.
+
+## License and brand
+
+The original core software is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md). The Persona Score name, dial logo and social avatars are covered by the [brand policy](TRADEMARKS.md).
+
+Persona Score is built and maintained by [Bradley Arsenault](https://bradleyarsenault.me/). The official hosted service is at [personascore.app](https://personascore.app).
