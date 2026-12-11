@@ -21,6 +21,11 @@ type DelegatedKind = Literal["rest", "handoff", "browser"]
 
 _CONTRACT_VERSION = 2
 
+# How long a refresh token keeps working after it is exchanged. A client whose exchange was answered too late to
+# receive (a cold start took 42 seconds) retries with the token it still holds; without this, that retry ends the
+# connection. The deadline is set by the first exchange and never extended, so a retried token still dies soon.
+REFRESH_GRACE = timedelta(minutes=2)
+
 _DELEGATED: dict[DelegatedKind, tuple[str, int]] = {"rest": ("psr", 900), "handoff": ("psh", 120), "browser": ("psb", 1800)}
 
 
@@ -139,7 +144,7 @@ class AgentConnections:
         return bool(result.modified_count)
 
     @staticmethod
-    def query(kind: Credential, token: str) -> Doc:
+    def query(kind: Credential | Literal["replaced_refresh"], token: str) -> Doc:
         """Derive tenant reach from the token envelope, proving it with the secret digest."""
         parts = token.split(".") if len(token) < 512 else []
         if len(parts) != 3:
@@ -157,17 +162,22 @@ class AgentConnections:
     async def credential(self, kind: Credential, token: str) -> VerifiedCredential | None:
         """Validate one credential and record use of an access token."""
         query = self.query(kind, token)
+        field = kind
         if kind == "access":
             doc = await self.connections.find_one_and_update(query, {"$max": {"last_used_at": now()}})
         else:
             doc = await self.connections.find_one(query)
+        # A refresh token exchanged moments ago still counts during its grace, with that grace as its expiry.
+        if not doc and kind == "refresh":
+            field = "replaced_refresh"
+            doc = await self.connections.find_one(self.query(field, token))
         if not doc:
             return None
         return VerifiedCredential(
             grant=KeyInfo.model_validate(doc),
             client_id=doc["client_id"],
             params=AuthorizationParams.model_validate(doc["params"]),
-            until=doc[f"{kind}_until"],
+            until=doc[f"{field}_until"],
         )
 
     async def issue_delegated(self, scope: WorkspaceScope, parent: KeyInfo, kind: DelegatedKind) -> tuple[str, int]:
@@ -270,7 +280,17 @@ class AgentConnections:
             "refresh_until": now() + timedelta(days=30),
             "code": None,
         }
-        result = await self.connections.update_one(query, {"$set": update})
-        if result.modified_count:
-            return OAuthToken(access_token=access, refresh_token=refresh, expires_in=900, scope="connect")
+        issued = OAuthToken(access_token=access, refresh_token=refresh, expires_in=900, scope="connect")
+        # The exchanged refresh token starts its grace; a code is single use and gets none.
+        replaced = (
+            {"replaced_refresh": digest(token), "replaced_refresh_until": now() + REFRESH_GRACE} if kind == "refresh" else {}
+        )
+        if (await self.connections.update_one(query, {"$set": {**update, **replaced}})).modified_count:
+            return issued
+        # A retry with the token exchanged last: a new pair replaces the one the client never received, and the
+        # grace keeps its first deadline.
+        if kind == "refresh":
+            retry = {**self.query("replaced_refresh", token), "client_id": client_id}
+            if (await self.connections.update_one(retry, {"$set": update})).modified_count:
+                return issued
         return None

@@ -57,6 +57,9 @@ REST access or start an isolated browser session. Starting that browser needs no
 See the [credential chooser](../README.md#integrate) and [developer guide](https://app.personascore.app/developers#agents) for setup and API examples.
 The UI identifies the agent session and shows only its workspace and permitted projects. The
 connection remains the source of authorization for every request.
+Each token refresh issues a new pair. The refresh token it replaced keeps working for two minutes,
+so a client that missed a slow answer (an API cold start) can retry instead of losing the
+connection. The newest pair always supersedes the others, and that grace is never extended.
 
 Release acceptance covers correct tool selection for estimate-only, submit, and retrieval requests,
 scope and grant enforcement through the three surfaces, one job and charge across retries, and

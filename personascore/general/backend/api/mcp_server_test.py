@@ -123,9 +123,12 @@ async def connected_agent(
         assert issued.status_code == 200, issued.text
         assert (await client.post("/token", data=exchange)).status_code == 400
         refresh = {"grant_type": "refresh_token", "refresh_token": issued.json()["refresh_token"], "client_id": client_id}
+        lost = await client.post("/token", data=refresh)
+        assert lost.status_code == 200, lost.text
+        # A client that never received that answer retries with the token it holds, and gets a newer pair.
         rotated = await client.post("/token", data=refresh)
         assert rotated.status_code == 200, rotated.text
-        assert (await client.post("/token", data=refresh)).status_code == 400
+        assert rotated.json()["access_token"] != lost.json()["access_token"]
         auth = {"Authorization": "Bearer " + rotated.json()["access_token"]}
         async with (
             app.state.agent_manager.run(),
