@@ -92,6 +92,18 @@ OUTAGE = "The model could not be reached. Try the research again in a few minute
 UNEXPECTED = "Something went wrong while researching. Try again."
 PERSONA_GONE = "The persona was removed before its research finished."
 NOTHING_FOUND = "The research came back with nothing to report. Try again, or add more detail to the persona."
+CUT_OFF = "The research ran out of room before it covered every module. Try again, or choose fewer modules."
+# Room to reason and then write every module. Gemini Flash spent about 9,000 tokens reasoning on an eight-module CFO
+# before writing a line, so the former 8,000 limit cut the answer off after two findings.
+OUTPUT_LIMIT = 32_000
+
+
+class ResearchCutOffError(ValueError):
+    """The model reached its output limit mid-answer, so the modules after the cut were never written."""
+
+    def __init__(self) -> None:
+        super().__init__(CUT_OFF)
+
 
 # Sites where people speak for themselves: forums, question sites and review sites. A fixed list, because a guess
 # from a page's wording would be the model's opinion again; everything else is left as "other".
@@ -546,6 +558,10 @@ async def execute_research(bench: Workbench, scope: ProjectScope, job_id: str) -
     except ModelUnavailable:
         log.warning("research %s stopped: the model is unavailable", job_id)
         await progress.fail(OUTAGE)
+    # Its own message, so the person knows a retry or fewer modules can help, unlike an unexpected failure.
+    except ResearchCutOffError:
+        log.warning("research %s stopped: the answer reached the output limit", job_id)
+        await progress.fail(CUT_OFF)
     except Exception:
         log.exception("research %s failed", job_id)
         await progress.fail(UNEXPECTED)
@@ -599,9 +615,12 @@ async def research_persona(
         prompt_for(persona, project, persona_sid=persona_sid),
         purpose=f"research {persona_sid or persona.id}",
         model=settings.model_analysis,
-        call=CallSettings(max_tokens=8000, effort="medium"),
+        call=CallSettings(max_tokens=OUTPUT_LIMIT, effort="medium"),
         limits=UsageLimits(request_limit=REQUEST_LIMIT),
     )
+    # A cut-off answer reads as a short but complete one, so it is refused here rather than saved as research.
+    if answer.response.finish_reason == "length":
+        raise ResearchCutOffError
     if progress is not None:
         await progress.set(done=1, stage="Checking the sources")
     # Use the guarded reader only to verify quantitative citations missing provider excerpts.

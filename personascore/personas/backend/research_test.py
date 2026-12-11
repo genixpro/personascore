@@ -10,7 +10,8 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from pydantic_ai.messages import ModelRequest, UserPromptPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, UserPromptPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
 from personascore.general.backend import work
@@ -18,7 +19,7 @@ from personascore.general.backend.billing.billing_testing import fund
 from personascore.general.backend.billing.catalog import RESEARCH
 from personascore.general.backend.billing.usage import offer
 from personascore.general.backend.config import Settings
-from personascore.general.backend.llm.llm_testing import unreachable
+from personascore.general.backend.llm.llm_testing import fast_retry, unreachable
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.jobs import Job
@@ -30,6 +31,7 @@ from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind
 from personascore.ontology.backend.stored import now
 from personascore.personas.backend import research
 from personascore.personas.backend.research import (
+    CUT_OFF,
     INSTRUCTIONS,
     LABELS,
     NOTHING_FOUND,
@@ -483,6 +485,34 @@ async def test_an_answer_with_nothing_in_it_fails_the_run_and_stores_nothing(sto
     failed = await store.jobs.get(SCOPE, started.id)
     assert failed is not None and (failed.state, failed.error) == (JobState.failed, NOTHING_FOUND)
     assert await store.research.count(SCOPE) == 0
+
+
+@pytest.mark.record_store
+@pytest.mark.component
+async def test_an_answer_cut_off_at_the_output_limit_fails_the_run_and_stores_nothing(store: Store, project: Project):
+    """A model that runs out of output mid-answer has skipped modules, so its partial answer is not research."""
+    started = await _started(store)
+    llm, _ = researching(replace(RESPONSE, finish_reason="length"), store)
+    await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, started.id)
+    failed = await store.jobs.get(SCOPE, started.id)
+    assert failed is not None and (failed.state, failed.error) == (JobState.failed, CUT_OFF)
+    assert await store.research.count(SCOPE) == 0
+
+
+@pytest.mark.record_store
+@pytest.mark.component
+async def test_the_research_call_leaves_room_to_reason_and_write_every_module(store: Store, project: Project):
+    """Gemini spent about 9,000 tokens reasoning before writing eight modules, past the old 8,000 limit."""
+    started = await _started(store)
+    limits: list[int | None] = []
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        limits.append((info.model_settings or {}).get("max_tokens"))
+        return RESPONSE
+
+    llm = LlmRun(store, model=FunctionModel(respond), retry=fast_retry())
+    await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, started.id)
+    assert limits and all(limit is not None and limit >= 32_000 for limit in limits)
 
 
 @pytest.mark.record_store
