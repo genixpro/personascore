@@ -252,6 +252,31 @@ async def test_the_prompt_names_the_sections_the_persona_chose(project: Project)
     assert '"research_modules": [\n  "role",\n  "demographics"\n ]' in prompt_for(chosen, project)
 
 
+@pytest.mark.record_store
+@pytest.mark.component
+async def test_consumer_research_uses_household_context(store: Store, project: Project):
+    from personascore.personas.backend.personas import add_persona
+    from personascore.personas.backend.schemas import PersonaCreate
+
+    shopper = await add_persona(
+        store,
+        SETTINGS,
+        SCOPE,
+        USER_ID,
+        PersonaCreate.model_validate(
+            {
+                "name": "First-time stroller shopper",
+                "segment": "Parents shopping for their first stroller",
+                "purchase_context": "consumer",
+            }
+        ),
+    )
+    stored = await store.personas.get(SCOPE, shopper.id)
+    assert stored is not None
+    assert '"purchase_context": "consumer"' in prompt_for(stored, project)
+    assert '"audience_segment": "Parents shopping for their first stroller"' in prompt_for(stored, project)
+
+
 # ---------------------------------------------------------------------------- starting a run
 
 

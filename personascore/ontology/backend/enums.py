@@ -92,6 +92,13 @@ class EvidenceKind(StrEnum):
     """Anything else, such as news or a blog with no first-hand account."""
 
 
+class PurchaseContext(StrEnum):
+    """Whether the buyer acts for an organization or for personal or household needs."""
+
+    professional = "professional"
+    consumer = "consumer"
+
+
 class BuyingRole(StrEnum):
     """The part a persona plays when the product is bought."""
 

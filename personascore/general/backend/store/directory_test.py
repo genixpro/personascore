@@ -1,7 +1,5 @@
 """A snapshot cannot carry hidden evidence or citations that fail to resolve."""
 
-from hashlib import sha256
-
 import pytest
 from pydantic import ValidationError
 
@@ -58,7 +56,8 @@ def test_a_listing_with_the_default_sections_keeps_the_version_it_had_before_sec
         "sources": [],
     }
     plain = SharedPersonaSnapshot.model_validate(fields)
-    content = plain.model_dump_json(exclude={"snapshot_version", "researched_modules", "demographics", "psychographics"})
-    assert plain.versioned().snapshot_version == sha256(content.encode()).hexdigest()
+    assert plain.versioned().snapshot_version == "9db8ff1b057c1995ae4eb99027081ea8032bdfaa69b4b2b4859151bc70341624"
+    consumer = SharedPersonaSnapshot.model_validate(fields | {"purchase_context": "consumer"})
+    assert consumer.versioned().snapshot_version != plain.versioned().snapshot_version
     chosen = SharedPersonaSnapshot.model_validate(fields | {"researched_modules": ["role", "tools"]})
     assert chosen.versioned().snapshot_version != plain.versioned().snapshot_version

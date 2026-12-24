@@ -758,6 +758,7 @@ export interface DirectoryDetail {
   segment: string;
   /** Role in a purchase. */
   buying_role: BuyingRole;
+  purchase_context?: PurchaseContext;
   /** Publisher-confirmed description. */
   description: string;
   /** Date of original research. */
@@ -784,6 +785,7 @@ export interface DirectoryEntry {
   segment: string;
   /** Role in a purchase. */
   buying_role: BuyingRole;
+  purchase_context?: PurchaseContext;
   /** Publisher-confirmed description. */
   description: string;
   /** Date of original research. */
@@ -1251,6 +1253,7 @@ export interface NewPersona {
   segment?: string;
   /** Who they are, what they are trying to do and what worries them. Optional. */
   description?: string;
+  purchase_context?: PurchaseContext;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
   /** Default authoring weight when added to a committee, from 0 to 4. */
@@ -1294,6 +1297,7 @@ export interface PersonaCreate {
   segment?: string;
   /** Who they are, what they are trying to do and what worries them. Optional. */
   description?: string;
+  purchase_context?: PurchaseContext;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
   /** Default authoring weight when added to a committee, from 0 to 4. */
@@ -1320,6 +1324,7 @@ export interface PersonaDetailOut {
   persona_color: PersonaColor;
   /** Whether the persona is a favorite in its project. */
   favorited: boolean;
+  purchase_context?: PurchaseContext;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
   /** Default authoring weight when added to a committee, from 0 to 4. */
@@ -1366,6 +1371,7 @@ export interface PersonaOut {
   persona_color: PersonaColor;
   /** Whether the persona is a favorite in its project. */
   favorited: boolean;
+  purchase_context?: PurchaseContext;
   /** The part they play when the product is bought. */
   buying_role: BuyingRole;
   /** Default authoring weight when added to a committee, from 0 to 4. */
@@ -1442,6 +1448,7 @@ export interface PortablePersona {
   segment?: string;
   /** Who they are and what they care about, in the user's words. Put in front of the grader. */
   description?: string;
+  purchase_context?: PurchaseContext;
   /** The part they play when the product is bought. */
   buying_role?: BuyingRole;
   /** Default authoring weight when added to a committee, from 0 to 4. */
@@ -1679,6 +1686,9 @@ export interface PsychographicScale {
   high: number;
 }
 
+/** Whether the buyer acts for an organization or for personal or household needs. */
+export type PurchaseContext = "professional" | "consumer";
+
 /** The maximum and shortfall to display before submission. */
 export interface QuoteOut {
   /** Single-use quote id. */
@@ -1788,6 +1798,7 @@ export interface ReviewItem {
   segment: string;
   /** Role in a purchase. */
   buying_role: BuyingRole;
+  purchase_context?: PurchaseContext;
   /** Publisher-confirmed description. */
   description: string;
   /** Date of original research. */

@@ -21,7 +21,7 @@ from personascore.general.backend.store.research import PersonaResearchReport
 from personascore.general.backend.tenancy.auth import User, current_user, get_store
 from personascore.general.backend.tenancy.scope import ProjectAccess, load_project, load_project_access
 from personascore.ontology.backend.character import PersonaCharacter
-from personascore.ontology.backend.enums import BuyingRole, MemberRole
+from personascore.ontology.backend.enums import BuyingRole, MemberRole, PurchaseContext
 from personascore.ontology.backend.evidence import backing_of
 from personascore.personas.backend.characters import on_creation
 from personascore.personas.backend.routes import persona_out
@@ -46,6 +46,12 @@ class DirectoryEntry(Out):
     name: str = Field(description="Persona title.")
     segment: str = Field(description="Audience segment.")
     buying_role: BuyingRole = Field(description="Role in a purchase.")
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
+        exclude_if=lambda value: value == PurchaseContext.professional,
+        json_schema_extra={"x-response-optional": True},
+    )
     description: str = Field(description="Publisher-confirmed description.")
     researched_at: datetime | None = Field(description="Date of original research.")
 
@@ -112,6 +118,7 @@ def snapshot(persona: Persona, packet: PersonaResearchReport | None) -> SharedPe
         character=persona.character,
         segment=persona.segment,
         buying_role=persona.buying_role,
+        purchase_context=persona.purchase_context,
         description=persona.description,
         publisher="",
         origin="community",
@@ -335,6 +342,7 @@ async def copy_persona(
             description=p.description,
             segment=p.segment,
             buying_role=p.buying_role,
+            purchase_context=p.purchase_context,
             source_snapshot_version=p.snapshot_version,
             # Only an approved listing's id is kept: it lets the Personas screen mark that listing "In project".
             # An unlisted link's key is a revocable capability and must not spread to every project member.

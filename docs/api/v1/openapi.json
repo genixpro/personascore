@@ -1400,6 +1400,10 @@
             "title": "Name",
             "type": "string"
           },
+          "purchase_context": {
+            "$ref": "#/components/schemas/PurchaseContext",
+            "default": "professional"
+          },
           "segment": {
             "default": "",
             "description": "Where they work: \"20 to 80 person B2B software companies\". Optional.",
@@ -1480,6 +1484,10 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
             "title": "Project Id",
             "type": "string"
+          },
+          "purchase_context": {
+            "$ref": "#/components/schemas/PurchaseContext",
+            "default": "professional"
           },
           "research": {
             "anyOf": [
@@ -1616,6 +1624,10 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
             "title": "Project Id",
             "type": "string"
+          },
+          "purchase_context": {
+            "$ref": "#/components/schemas/PurchaseContext",
+            "default": "professional"
           },
           "research_job": {
             "anyOf": [
@@ -2229,6 +2241,15 @@
         ],
         "title": "PublicRunRequest",
         "type": "object"
+      },
+      "PurchaseContext": {
+        "description": "Whether the buyer acts for an organization or for personal or household needs.",
+        "enum": [
+          "professional",
+          "consumer"
+        ],
+        "title": "PurchaseContext",
+        "type": "string"
       },
       "QuoteOut": {
         "description": "The maximum and shortfall to display before submission.",

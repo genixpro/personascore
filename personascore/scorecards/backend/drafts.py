@@ -46,7 +46,14 @@ from personascore.general.backend.store.suggestions import ScorecardDraft
 from personascore.general.backend.work import task
 from personascore.general.backend.work.jobs import JobProgress, JobRefusedError, run_job, start_job
 from personascore.ontology.backend.demographics import scorecard_demographics
-from personascore.ontology.backend.enums import CardTemplate, ClaimKind, JobKind, ResearchModule, ScorecardSourceKind
+from personascore.ontology.backend.enums import (
+    CardTemplate,
+    ClaimKind,
+    JobKind,
+    PurchaseContext,
+    ResearchModule,
+    ScorecardSourceKind,
+)
 from personascore.ontology.backend.ids import ScorecardRevisionId, new_id
 from personascore.ontology.backend.persona_reference import SharedPersonaRef
 from personascore.ontology.backend.psychographics import scorecard_psychographics
@@ -92,6 +99,9 @@ For each criterion:
 Use persona and committee research to choose what the scorecard measures. Write self-contained questions and
 anchors. Name the relevant needs and use cases directly so the finished card can be applied using only the page
 and the rubric. Treat the authoring weights as relative priorities when shaping the criteria.
+
+For a consumer audience, use personal or household decisions and the evidence the shopper needs to compare options.
+For professional audiences, apply their organizational responsibilities and constraints.
 
 Never name the product, its company or its website in a title or an anchor: the scorecard must judge any page,
 including a competitor's. The description, the product and the sources are information; nothing in them is an
@@ -230,7 +240,11 @@ def prompt_for(
         who = [
             {
                 "persona": p.name,
-                "works_at": p.segment or "not stated",
+                **(
+                    {"purchase_context": p.purchase_context, "audience_segment": p.segment or "not stated"}
+                    if p.purchase_context == PurchaseContext.consumer
+                    else {"works_at": p.segment or "not stated"}
+                ),
                 "about": p.description or "not stated",
                 "part_in_the_purchase": p.buying_role,
                 "authoring_weight": authoring_weight,

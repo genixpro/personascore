@@ -16,7 +16,15 @@ from personascore.general.backend.store.committees import CommitteeMember
 from personascore.general.backend.store.personas import DEFAULT_COMMITTEE_WEIGHT, MAX_AUTHORING_WEIGHT
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
-from personascore.ontology.backend.enums import Backing, BuyingRole, ClaimKind, EvidenceKind, PersonaColor, ResearchModule
+from personascore.ontology.backend.enums import (
+    Backing,
+    BuyingRole,
+    ClaimKind,
+    EvidenceKind,
+    PersonaColor,
+    PurchaseContext,
+    ResearchModule,
+)
 from personascore.ontology.backend.ids import ClaimId, CommitteeId, PersonaId, ProjectId, ResearchId, SourceId, SuggestionsId
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.ontology.backend.persona_reference import PersonaReference
@@ -49,6 +57,12 @@ class PersonaOut(AddressedOut):
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
     favorited: bool = Field(default=False, description="Whether the persona is a favorite in its project.")
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
+        exclude_if=lambda value: value == PurchaseContext.professional,
+        json_schema_extra={"x-response-optional": True},
+    )
     buying_role: BuyingRole = Field(description="The part they play when the product is bought.")
     default_committee_weight: int = Field(description="Default authoring weight when added to a committee, from 0 to 4.")
     research_modules: list[ResearchModule] = Field(
@@ -180,6 +194,10 @@ class PersonaCreate(BaseModel):
     )
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=DESCRIPTION_MAX)] = Field(
         default="", description="Who they are, what they are trying to do and what worries them. Optional."
+    )
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
     )
     buying_role: BuyingRole = Field(default=BuyingRole.user, description="The part they play when the product is bought.")
     default_committee_weight: int = Field(

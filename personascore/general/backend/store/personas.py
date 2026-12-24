@@ -18,7 +18,7 @@ from personascore.general.backend.store.database_types import Db
 from personascore.general.backend.store.persona_colors import PersonaColors
 from personascore.general.backend.store.scoped import ProjectDocument, ScopedRepository
 from personascore.ontology.backend.character import PersonaCharacter
-from personascore.ontology.backend.enums import BuyingRole, PersonaColor
+from personascore.ontology.backend.enums import BuyingRole, PersonaColor, PurchaseContext
 from personascore.ontology.backend.ids import id_pattern
 from personascore.ontology.backend.scope import ProjectScope
 from personascore.ontology.backend.sections import ResearchModuleSelection, default_sections
@@ -48,6 +48,10 @@ class Persona(ProjectDocument):
     segment: str = Field(default="", description='Where they work: "20 to 80 person B2B software companies".')
     description: str = Field(
         default="", description="Who they are and what they care about, in the user's words. Put in front of the grader."
+    )
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
     )
     buying_role: BuyingRole = Field(default=BuyingRole.user, description="The part they play when the product is bought.")
     default_committee_weight: int = Field(

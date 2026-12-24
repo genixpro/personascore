@@ -66,6 +66,7 @@ def persona_out(
         segment=persona.segment,
         description=persona.description,
         buying_role=persona.buying_role,
+        purchase_context=persona.purchase_context,
         default_committee_weight=persona.default_committee_weight,
         research_modules=persona.research_modules,
         created_at=persona.created_at,

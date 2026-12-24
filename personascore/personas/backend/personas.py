@@ -44,6 +44,7 @@ async def add_persona(
         segment=body.segment,
         description=body.description,
         buying_role=body.buying_role,
+        purchase_context=body.purchase_context,
         default_committee_weight=body.default_committee_weight,
         research_modules=research_modules if research_modules is not None else default_sections(),
         created_by=user_id,

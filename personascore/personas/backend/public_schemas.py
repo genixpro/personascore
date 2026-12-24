@@ -17,7 +17,7 @@ from personascore.general.backend.api.schemas import JobOut, Out
 from personascore.ontology.backend import enums
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
-from personascore.ontology.backend.enums import Backing, BuyingRole, EvidenceKind, PersonaColor
+from personascore.ontology.backend.enums import Backing, BuyingRole, EvidenceKind, PersonaColor, PurchaseContext
 from personascore.ontology.backend.ids import ClaimId, PersonaId, ProjectId, ResearchId, SourceId
 from personascore.ontology.backend.measures import ResearchConfidence
 from personascore.personas.backend import schemas
@@ -60,6 +60,12 @@ class PersonaOut(Out):
     description: str = Field(description="Who they are and what they care about. Empty when not given.")
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     persona_color: PersonaColor = Field(default=PersonaColor.coral, description="Permanent project color of this persona.")
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
+        exclude_if=lambda value: value == PurchaseContext.professional,
+        json_schema_extra={"x-response-optional": True},
+    )
     buying_role: BuyingRole = Field(description="The part they play when the product is bought.")
     default_committee_weight: int = Field(description="Default authoring weight when added to a committee, from 0 to 4.")
     research_modules: list[ResearchModule] = Field(description="Research modules selected for this persona.")

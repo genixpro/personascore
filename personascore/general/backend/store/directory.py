@@ -15,7 +15,7 @@ from pymongo import ReturnDocument
 from personascore.general.backend.store.database_types import Db, Doc
 from personascore.ontology.backend.character import PersonaCharacter
 from personascore.ontology.backend.demographics import DemographicObservation
-from personascore.ontology.backend.enums import BuyingRole
+from personascore.ontology.backend.enums import BuyingRole, PurchaseContext
 from personascore.ontology.backend.evidence import Claim, Source
 from personascore.ontology.backend.ids import SourceId, new_id
 from personascore.ontology.backend.measures import ResearchConfidence
@@ -31,6 +31,10 @@ class SharedPersonaSnapshot(BaseModel):
     character: PersonaCharacter | None = Field(default=None, description="Generated fictional identity, once ready.")
     name: str = Field(description="Persona title.")
     segment: str = Field(description="Audience segment.")
+    purchase_context: PurchaseContext = Field(
+        default=PurchaseContext.professional,
+        description="Whether the buyer acts for an organization or for personal or household needs.",
+    )
     buying_role: BuyingRole = Field(description="Role in the purchase.")
     description: str = Field(description="Confirmed public description.")
     snapshot_version: str = Field(description="Immutable snapshot snapshot_version.")
@@ -78,6 +82,8 @@ class SharedPersonaSnapshot(BaseModel):
         exclude = {"snapshot_version"} | (
             {"researched_modules"} if self.researched_modules == default_sections() else set[str]()
         )
+        if self.purchase_context == PurchaseContext.professional:
+            exclude.add("purchase_context")
         if self.demographics is None:
             exclude.add("demographics")
         if self.psychographics is None:

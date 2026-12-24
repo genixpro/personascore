@@ -16,11 +16,21 @@ from personascore.general.backend.llm.llm_testing import decimal_fields, replyin
 from personascore.general.backend.llm.runtime import LlmRun
 from personascore.general.backend.store import Store
 from personascore.general.backend.store.projects import Project
-from personascore.general.backend.store.scorecards import CALIBRATED_SCORES, CalibrationAttempt, ScorecardAuthoringSource
+from personascore.general.backend.store.scorecards import (
+    CALIBRATED_SCORES,
+    CalibrationAttempt,
+    CardContent,
+    ScorecardAuthoringSource,
+)
 from personascore.general.backend.store.store_testing import SCOPE, claim, committee, persona, research
 from personascore.general.backend.work.jobs import JobRefusedError
 from personascore.ontology.backend.enums import ClaimKind, JobKind, JobState, ResearchModule, ScorecardSourceKind
 from personascore.ontology.backend.psychographics import PsychographicObservation
+from personascore.ontology.backend.scope import WorkspaceScope
+from personascore.personas.backend.personas import add_persona
+from personascore.personas.backend.research import Workbench, execute_research, start_research
+from personascore.personas.backend.research_testing import LINK, answer, locate, provider_response, researching
+from personascore.personas.backend.schemas import PersonaCreate
 from personascore.scorecards.backend import drafts
 from personascore.scorecards.backend.drafts import (
     MOST,
@@ -36,6 +46,8 @@ from personascore.scorecards.backend.drafts import (
     prompt_for,
     start_draft,
 )
+from personascore.scorecards.backend.grading import Finding, Grade, grade
+from personascore.sites.backend.capture_testing import FAKE_PDF
 
 SETTINGS = Settings()
 REQUEST = DraftRequest(
@@ -217,6 +229,76 @@ async def test_a_draft_stores_the_checked_questions_for_its_job(
     assert draft.calibration is not None and draft.calibration.outcome == "passed"
     assert len(draft.calibration.attempts) == 1
     assert "Head of Product" in str(seen[0])
+
+
+@pytest.mark.record_store
+@pytest.mark.integration
+async def test_first_time_stroller_shopper_drives_research_and_scoring(
+    store: Store, project: Project, queue: work.MemoryQueue, assessments
+):
+    updated = await store.projects.set_product(
+        WorkspaceScope(workspace_id=project.workspace_id),
+        project.id,
+        project.product.model_copy(update={"description": "Baby strollers"}),
+    )
+    assert updated is not None
+    project = updated
+    shopper = await add_persona(
+        store,
+        SETTINGS,
+        SCOPE,
+        USER_ID,
+        PersonaCreate.model_validate(
+            {
+                "name": "First-time stroller shopper",
+                "purchase_context": "consumer",
+                "segment": "Parents shopping for their first stroller",
+                "description": "Needs a folded stroller to fit in a small car boot.",
+            }
+        ),
+    )
+    concern = "Shoppers hesitate when they cannot compare folded dimensions with the room in their car."
+    reply = provider_response(answer(pains=[concern]), {concern: [f"{LINK}thread"]}, titles={f"{LINK}thread": "reddit.com"})
+    research_llm, searches = researching(reply, store)
+    research_job = await start_research(store, SETTINGS, shopper, USER_ID)
+    await execute_research(Workbench(store, research_llm, SETTINGS, locate), SCOPE, research_job.id)
+    assert "personal or household purchase" in str(searches[0])
+    assert "Parents shopping for their first stroller" in str(searches[0])
+    report = await store.research.latest_for(SCOPE, shopper.id)
+    assert report is not None and concern in [finding.statement for finding in report.findings]
+
+    request = REQUEST.model_copy(
+        update={
+            "name": "Stroller product page",
+            "description": "Help a first-time shopper decide whether the stroller fits.",
+            "authoring_source": ScorecardAuthoringSource(kind=ScorecardSourceKind.personas, persona_ids=[shopper.id]),
+        }
+    )
+    rubric = ProposedCard(criteria=[_criterion("Folded stroller dimensions", id="folded_dimensions")])
+    draft_llm, authored = replying(rubric, store=store)
+    draft_job = await start_draft(store, SETTINGS, project, USER_ID, request)
+    await execute_draft(store, draft_llm, SETTINGS, SCOPE, draft_job.id, request=request)
+    assert '"purchase_context": "consumer"' in str(authored[0])
+    assert concern in str(authored[0])
+    draft = await store.scorecard_drafts.for_job(SCOPE, draft_job.id)
+    assert draft is not None
+    card = CardContent(name=request.name, criteria=draft.criteria)
+
+    response = Grade(
+        findings=[
+            Finding(
+                criterion="folded_dimensions",
+                score=60,
+                page=1,
+                evidence="Folded dimensions are listed.",
+                improvement="Show how the folded stroller fits in a compact car.",
+            )
+        ]
+    )
+    judge_llm, judged = replying(response, store=store)
+    _, totals = await grade(judge_llm, SETTINGS.model_copy(update={"grade_repeats": 1}), card, pdf=FAKE_PDF, pages=1)
+    assert totals == [60]
+    assert "Folded stroller dimensions" in str(judged[0])
 
 
 @pytest.mark.record_store

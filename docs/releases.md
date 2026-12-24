@@ -6,6 +6,8 @@ Use these notes to identify changes that affect setup, workflows, or integration
 
 - The web app waits for a backend that is still starting and says so, in place of an error after a gateway timeout. A static host can publish the public sign-in settings in the page so sign-in is available during that wait. The API still serves the web app for local and self-hosted installations, and no setup changes. See [starting while the backend is asleep](design/visual-system.md#starting-while-the-backend-is-asleep).
 
+- The persona API and portable definitions accept an optional purchase context for the internal consumer pilot. Consumer research and described scorecards use personal or household buying decisions. See [the pilot](design/v1.md#internal-consumer-pilot).
+
 ## December 10, 2026
 
 - The website installer and fresh-clone guide support the unified installation configuration. Start with the [CLI guide](design/cli.md#install-from-the-website) or [configuration guide](operations/configuration.md).
