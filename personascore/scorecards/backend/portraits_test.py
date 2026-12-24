@@ -15,7 +15,7 @@ from personascore.personas.backend.characters import CANDIDATES, PASSING, Portra
 from personascore.personas.backend.characters_testing import studio
 from personascore.scorecards.backend import portraits
 from personascore.scorecards.backend.calibration import WORD_FLOOR, word_distance
-from personascore.scorecards.backend.grading import Finding
+from personascore.scorecards.backend.grading import Finding, GradingFailedError
 from personascore.scorecards.backend.grading_testing import replying_with_findings
 from personascore.scorecards.backend.portraits import DEFECTS_CARD, judge_portrait, portrait_card
 from personascore.scorecards.backend.rubrics import PORTRAIT, PORTRAIT_DEFECTS
@@ -79,6 +79,17 @@ async def test_a_candidate_with_a_defect_is_rejected_without_grading_its_appeal(
 @pytest.mark.unit
 async def test_an_answer_that_is_not_an_image_is_left_unjudged():
     assert await judge_portrait(replying_with_findings(findings()), Settings(), "HR Director", b"not an image") is None
+
+
+@pytest.mark.unit
+async def test_a_candidate_the_grader_could_not_score_is_left_unjudged(monkeypatch: pytest.MonkeyPatch):
+    """Too few usable grades is not a verdict on the drawing, so the candidate stays eligible as ungraded."""
+
+    async def failing(*_args: object, **_options: object) -> object:
+        raise GradingFailedError("Too few usable grades came back.")
+
+    monkeypatch.setattr(portraits, "grade", failing)
+    assert await judge_portrait(replying_with_findings(findings()), Settings(), "HR Director", drawing()) is None
 
 
 @pytest.mark.component
