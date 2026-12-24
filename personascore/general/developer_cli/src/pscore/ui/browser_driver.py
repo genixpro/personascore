@@ -38,7 +38,8 @@ JUDGE_MODELS = ("gpt-6-luna", "claude-haiku-5-5", "gemini-3.1-flash-lite")
 JUDGE_LIBRARY = {
     "owner": True,
     "version": "2026-12-07",
-    "models": {model: ["low", "medium", "high"] for model in JUDGE_MODELS},
+    # In the order the price book holds them, which is not least to most.
+    "models": {model: ["medium", "low", "high"] for model in JUDGE_MODELS},
     "judges": [
         {
             "id": "standard",

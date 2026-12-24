@@ -98,6 +98,17 @@ it("walks an owner from Standard's panel to a named Judge, priced at every step"
   });
 });
 
+it("lists thinking levels from least to most, whatever order the server sends", async () => {
+  await open("judge_a/thinking", {}, { models: { ...models, "gpt-6-luna": ["medium", "max", "low", "high"] } });
+  const choices = within(await screen.findByRole("radiogroup", { name: "Thinking for GPT-6 Luna" }));
+  expect(choices.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual([
+    "Low",
+    "Medium",
+    "High",
+    "Maximum",
+  ]);
+});
+
 it("saves a saved Judge from any step, against the revision that was opened", async () => {
   const { user, api } = await open("judge_a/scores", { ["PUT " + path + "/judge_a"]: () => json({ id: "judge_a" }) });
   await user.click(await screen.findByRole("button", { name: "Decrease Scores from GPT-6 Luna" }));

@@ -23,6 +23,7 @@ import {
   ModelFace,
   modelName,
   ScoreBlocks,
+  sortEfforts,
   WeightBar,
 } from "@/general/frontend/ui/display/ModelFace";
 import { plural } from "@/general/frontend/ui/display/format";
@@ -379,7 +380,7 @@ function PanelTable({ step, rows, setRows, criteria, setCriteria, levels, costs,
                   value={row.effort}
                   onChange={(effort) => change(row.key, { effort: effort as Effort })}
                 >
-                  {levels[row.model].map((level) => (
+                  {sortEfforts(levels[row.model]).map((level) => (
                     <ToggleButton key={level} id={level} aria-label={effortWord(level)}>
                       <EffortMeter effort={level} stacked />
                     </ToggleButton>

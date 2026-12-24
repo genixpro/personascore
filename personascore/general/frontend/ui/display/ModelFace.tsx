@@ -57,6 +57,13 @@ export function effortWord(effort: string): string {
   return EFFORTS[effort]?.word ?? effort;
 }
 
+/** Thinking levels from least to most. A level we do not know goes last. */
+export function sortEfforts(efforts: readonly string[]): string[] {
+  const rank = (effort: string) => EFFORTS[effort]?.bars ?? Infinity;
+  // Two unknown levels compare as equal, so they keep the order they came in.
+  return efforts.toSorted((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
+}
+
 export interface ModelFaceProps {
   /** The model's id. */
   model: string;
