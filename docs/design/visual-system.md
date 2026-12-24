@@ -101,11 +101,12 @@ header or at the foot of its form. Then assemble the screen from the frame above
 | --- | --- | --- |
 | A form that is the section's purpose | `FormCard`: fields at the form measure, actions in its footer | Fields in a `Stack` on the page; a full-width submit button |
 | A form too long for one card | One `Panel` per group, then `FormActions` under the last | Buttons in a loose `Inline` |
-| Things the founder manages and acts on (keys, members, invitations, connections) | `ItemList` of `Item`s: title, `StatusMark`, a line of details, the row's actions | A `Panel` per item holding lines of `Text` |
+| Things the founder manages and acts on (keys, members, invitations, connections) | `ItemList` of `Item`s: an `Avatar` for a person, title, `StatusMark`, a line of details, the row's actions | A `Panel` per item holding lines of `Text` |
 | Records to compare across columns | `Table` on a flush card (`Section card="flush"` or `Panel padding="none"`) | A table on the page with no frame |
 | Choosing from more things than fit on a screen (a committee's members, a scorecard's source) | `Finder`: the chosen at the top, a search, the screen's filters, matches a page at a time | A `ChoiceList` or `Select` of every one |
 | Things to open (personas, scorecards) | A `Grid` of `Panel lift` cards or tile links | Rows of links |
-| The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid or the rows; the `Empty` state's action when there is nothing listed | A "New …" button in the header |
+| The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid, the rows or the `ItemList`, opening a wizard (`href`) or a dialog (`onPress`); the `Empty` state's action when there is nothing listed | A "New …" button in the header |
+| A short form opened from a row or a button (inviting a teammate, renaming) | `FormDialog`: a field or two, Cancel, then the action | A form that is always open above the list it adds to |
 | The one figure the screen is about | `Stat`, as the view's one `featured` surface | A heading with a number in it |
 | A score, or how far to trust one | `ScoreMark`, `ConfidenceMark` (see [Measures](#measures-score-and-confidence)) | A bare number, a coloured dot, a one-off meter |
 | Labels and their values | `Facts` in a card | "Label: value" sentences |
@@ -115,7 +116,7 @@ header or at the foot of its form. Then assemble the screen from the frame above
 **And for what goes in them:**
 
 - **Statuses** are a `StatusMark` (Active, Revoked, Owner), never words run into the details.
-- **Row actions** are small buttons, at most two (secondary first, then quiet); more go in a `Menu`.
+- **Row actions** are small buttons, at most two (secondary first, then quiet); more go in a `Menu`, the `RowMenu` given to an `Item`'s `menu`, which stays at the row's end on a phone.
 - **Irreversible actions** (revoke, remove, delete) open a `ConfirmDialog` whose confirm button names the action.
   They never fire on one click or confirm inline.
 - **Links carry no underline at rest** (decided 2026-12-10: fewer words, more pictures). A link is marked by what

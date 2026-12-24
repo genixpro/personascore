@@ -1,0 +1,3 @@
+/* A person's initial (Avatar.tsx), the size of an AddTile's plus so the two line up in a list. */
+.avatar { display: grid; flex: none; place-items: center; box-sizing: border-box; inline-size: var(--ps-space-4); block-size: var(--ps-space-4); border-radius: var(--ps-radius-dot); background: var(--ps-selected); color: var(--ps-ink); font-size: var(--ps-text-sm); font-weight: 600; }
+.avatar-pending { border: 1px dashed var(--ps-control-border); background: none; color: var(--ps-text-muted); }

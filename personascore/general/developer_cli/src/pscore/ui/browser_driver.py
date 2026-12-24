@@ -320,8 +320,14 @@ API = {
         "name": "Demo",
         "user_id": "demo",
         "owner": True,
-        "members": [{"label": "Ada", "email": "ada@example.com", "user_id": "demo", "role": "owner"}],
-        "invitations": [{"email": "sam@example.com", "delivery": "sent", "token": "demo"}],
+        "members": [
+            {"label": "Ada", "email": "ada@example.com", "user_id": "demo", "role": "owner"},
+            {"label": "Sam Okafor", "email": "sam@example.com", "user_id": "sam", "role": "member"},
+        ],
+        "invitations": [
+            {"email": "priya@example.com", "delivery": "sent", "token": "demo"},
+            {"email": "leo@example.com", "delivery": "failed", "token": "demo_failed"},
+        ],
     },
     "/api/invitations/demo": {"name": "Demo", "workspace_id": "workspace_demo"},
     "/api/workspaces/workspace_demo/judges": JUDGE_LIBRARY,

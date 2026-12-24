@@ -1,6 +1,6 @@
 import type { ExampleSet } from "@/general/frontend/ui/gallery/examples";
 import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
-import { Menu, MenuItem, MenuSection, MenuSeparator } from "./Menu";
+import { Menu, RowMenu, MenuItem, MenuSection, MenuSeparator } from "./Menu";
 
 export default {
   component: "Menu",
@@ -32,6 +32,16 @@ export default {
           </MenuItem>
           <MenuItem onAction={() => {}}>Sign out</MenuItem>
         </Menu>
+      ),
+    },
+    {
+      name: "Row actions",
+      note: "RowMenu, at the end of a list row.",
+      render: () => (
+        <RowMenu label="Actions for Ada">
+          <MenuItem onAction={() => {}}>Make owner</MenuItem>
+          <MenuItem onAction={() => {}}>Remove member</MenuItem>
+        </RowMenu>
       ),
     },
   ],

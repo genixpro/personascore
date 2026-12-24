@@ -3,9 +3,18 @@
 .l-items { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .l-item { display: grid; gap: var(--ps-space-sm); padding: var(--ps-space-sm) var(--ps-space-md); border-bottom: var(--ps-hairline); min-width: 0; }
 .l-item:last-child { border-bottom: 0; }
-.l-item-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-sm) var(--ps-space-md); min-width: 0; }
+.l-item-line { display: flex; align-items: center; gap: var(--ps-space-xs); min-width: 0; }
+.l-item-menu { flex: none; }
+.l-item-row { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-sm) var(--ps-space-md); min-width: 0; }
 .l-item-lead { flex: none; }
 .l-item-body { flex: 1 1 16rem; display: grid; gap: var(--ps-space-2xs); min-width: 0; }
+/* Beside a lead the text may be narrower before it wraps, so on a phone it stays beside the lead. */
+.l-item-lead + .l-item-body { flex-basis: 9rem; }
 .l-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); font-weight: 600; overflow-wrap: anywhere; }
 .l-item-meta { font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); color: var(--ps-text-muted); overflow-wrap: anywhere; }
 .l-item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-xs); }
+/* An AddTile leading the list keeps the rows' inset. Its plus stands where a row's avatar does. */
+.l-items > .add-tile { padding: var(--ps-space-sm) var(--ps-space-md); border-bottom: var(--ps-hairline); }
+/* The label starts where the names beneath it do. */
+.l-items > .add-tile .add-tile-mark { margin-inline: 0; }
+.l-items > .add-tile:last-child { border-bottom: 0; }

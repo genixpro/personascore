@@ -1,4 +1,6 @@
 import type { ExampleSet } from "@/general/frontend/ui/gallery/examples";
+import { Item, ItemList } from "@/general/frontend/ui/collections/ItemList";
+import { Avatar } from "@/general/frontend/ui/display/Avatar";
 import { Grid, Stack } from "@/general/frontend/ui/layout/Layout";
 import { Panel, Rows } from "@/general/frontend/ui/layout/Panel";
 import { Heading, Text } from "@/general/frontend/ui/layout/Text";
@@ -50,6 +52,18 @@ export default {
             ))}
           </Rows>
         </Panel>
+      ),
+    },
+    {
+      name: "In an ItemList",
+      note: "A button rather than a link, for adding in a dialog.",
+      render: () => (
+        <ItemList aria-label="Team">
+          <AddTile view="list" onPress={() => {}}>
+            Invite a teammate
+          </AddTile>
+          <Item lead={<Avatar name="Ada" />} title="Ada" meta="ada@example.com" />
+        </ItemList>
       ),
     },
   ],

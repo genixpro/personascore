@@ -5,6 +5,7 @@ import { useSession } from "@/general/frontend/auth/AuthProvider";
 import { PRODUCT_NAME } from "@/general/frontend/product";
 import { Button } from "@/general/frontend/ui/controls/Button";
 import { Link } from "@/general/frontend/ui/controls/Link";
+import { initial } from "@/general/frontend/ui/display/format";
 import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
 import { Menu, MenuItem } from "@/general/frontend/ui/overlays/Menu";
 import type { Theme } from "./theme";
@@ -98,10 +99,4 @@ export function SideNav({ theme, onToggleTheme, onClose, children }: SideNavProp
       </div>
     </div>
   );
-}
-
-/** The account's monogram: the first letter or digit of the email, upper-cased; "?" when there is none. */
-function initial(email: string): string {
-  const match = /[\p{L}\p{N}]/u.exec(email);
-  return match ? match[0].toUpperCase() : "?";
 }

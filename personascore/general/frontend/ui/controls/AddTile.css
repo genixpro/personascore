@@ -1,7 +1,7 @@
 /* The dashed "add" item that leads a collection (AddTile.tsx): an outline without a card's fill or shadow, so it
    reads as a place still to be filled rather than as one more item. */
 .add-tile { display: flex; min-width: 0; list-style: none; }
-.add-tile-link { display: flex; flex: 1; align-items: center; gap: var(--ps-space-sm); min-width: 0; border: 2px dashed var(--ps-control-border); border-radius: var(--ps-radius-card); color: var(--ps-text-muted); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; transition: border-color var(--ps-duration-quick) var(--ps-ease-out), color var(--ps-duration-quick) var(--ps-ease-out), background-color var(--ps-duration-quick) var(--ps-ease-out); }
+.add-tile-link { display: flex; flex: 1; align-items: center; gap: var(--ps-space-sm); min-width: 0; background: none; font: inherit; cursor: pointer; border: 2px dashed var(--ps-control-border); border-radius: var(--ps-radius-card); color: var(--ps-text-muted); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; transition: border-color var(--ps-duration-quick) var(--ps-ease-out), color var(--ps-duration-quick) var(--ps-ease-out), background-color var(--ps-duration-quick) var(--ps-ease-out); }
 @media (prefers-reduced-motion: reduce) { .add-tile-link { transition: none; } }
 .add-tile-link[data-hovered], .add-tile-link[data-pressed] { border-color: var(--ps-ink); background: var(--ps-inset); color: var(--ps-ink); }
 .add-tile-link[data-focus-visible] { outline: 2px solid var(--ps-focus); outline-offset: 2px; }

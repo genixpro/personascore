@@ -60,3 +60,9 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** A person's monogram: the first letter or digit of their name or email, upper-cased; "?" when there is none. */
+export function initial(name: string): string {
+  const match = /[\p{L}\p{N}]/u.exec(name);
+  return match ? match[0].toUpperCase() : "?";
+}

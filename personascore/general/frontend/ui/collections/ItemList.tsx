@@ -39,24 +39,29 @@ export interface ItemProps {
   lead?: ReactNode;
   /** The item's own actions, at the end of the row: quiet or small buttons, or a Menu for more than two. */
   actions?: ReactNode;
+  /** The row's RowMenu. It stays at the end of the row on a phone, where `actions` wrap under the text. */
+  menu?: ReactNode;
   /** Anything that opens under the row, such as an inline confirmation or a new secret to copy. */
   children?: ReactNode;
 }
 
 /** One row of an ItemList. */
-export function Item({ title, status, meta, lead, actions, children }: ItemProps) {
+export function Item({ title, status, meta, lead, actions, menu, children }: ItemProps) {
   return (
     <li className="l-item">
-      <div className="l-item-row">
-        {lead && <div className="l-item-lead">{lead}</div>}
-        <div className="l-item-body">
-          <div className="l-item-title">
-            <span>{title}</span>
-            {status}
+      <div className="l-item-line">
+        <div className="l-item-row">
+          {lead && <div className="l-item-lead">{lead}</div>}
+          <div className="l-item-body">
+            <div className="l-item-title">
+              <span>{title}</span>
+              {status}
+            </div>
+            {meta && <div className="l-item-meta">{meta}</div>}
           </div>
-          {meta && <div className="l-item-meta">{meta}</div>}
+          {actions && <div className="l-item-actions">{actions}</div>}
         </div>
-        {actions && <div className="l-item-actions">{actions}</div>}
+        {menu && <div className="l-item-menu">{menu}</div>}
       </div>
       {children}
     </li>

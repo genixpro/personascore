@@ -38,7 +38,23 @@
   [
     "team",
     "/w/workspace_demo/settings/members",
-    "Teammate email"
+    "Invite a teammate"
+  ],
+  [
+    "team--invite",
+    "/w/workspace_demo/settings/members",
+    "Teammate email",
+    {
+      "steps": [["press", "Invite a teammate"]]
+    }
+  ],
+  [
+    "team--actions",
+    "/w/workspace_demo/settings/members",
+    "Remove member",
+    {
+      "steps": [["press", "Actions for Sam Okafor"]]
+    }
   ],
   [
     "team--error",

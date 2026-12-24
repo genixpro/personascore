@@ -16,6 +16,8 @@ import {
   Separator,
 } from "react-aria-components";
 import { withClass } from "@/general/frontend/ui/classes";
+import { UiGlyph } from "@/general/frontend/ui/display/UiGlyph";
+import "@/general/frontend/ui/controls/IconButton.css";
 import "@/general/frontend/ui/forms/fields.css";
 import "./Menu.css";
 
@@ -46,6 +48,15 @@ export function Menu({ label, trigger, triggerClassName, placement = "bottom sta
         <AriaMenu className="menu">{children}</AriaMenu>
       </Popover>
     </MenuTrigger>
+  );
+}
+
+/** The three dots at the end of a list row, opening that row's actions. The label names the row's subject. */
+export function RowMenu({ label, children }: Pick<MenuProps, "label" | "children">) {
+  return (
+    <Menu label={label} trigger={<UiGlyph name="more" />} triggerClassName="icon-btn" placement="bottom end">
+      {children}
+    </Menu>
   );
 }
 
