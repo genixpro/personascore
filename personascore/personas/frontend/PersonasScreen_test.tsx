@@ -341,7 +341,11 @@ describe("PersonasScreen views", () => {
           snapshot_version: "v1",
           publisher: "Persona Score",
           origin: "editorial",
-          character: { first_name: "Rosa", portrait: "data:image/webp;base64,Uk9TQQ==" },
+          character: {
+            first_name: "Rosa",
+            portrait: "data:image/webp;base64,Uk9TQQ==",
+            face: "data:image/webp;base64,RkFDRQ==",
+          },
           name: "Purchasing agent",
           segment: "US organizational procurement",
           buying_role: "gatekeeper",
@@ -363,6 +367,14 @@ describe("PersonasScreen views", () => {
       "data:image/webp;base64,Uk9TQQ==",
     );
     expect(within(card).queryByRole("button", { name: /^Add/ })).toBeNull();
+  });
+
+  it("shows the head crop in a row, where the whole figure would be too small to read", async () => {
+    localStorage.setItem("personascore-personas-view", "list");
+    fakeApi({ [LIST]: () => json([persona()]), "GET /api/persona-directory": directory });
+    await renderPersonas();
+    const row = (await screen.findByText(/Purchasing agent/)).closest("li")!;
+    expect(within(row).getByRole("presentation").getAttribute("src")).toBe("data:image/webp;base64,RkFDRQ==");
   });
 
   it("keeps the rows a founder chose before the switch moved into the kit", async () => {

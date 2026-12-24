@@ -173,6 +173,24 @@ class DirectoryRepository:
                 },
             )
 
+    async def replace_character(self, listing: str, snapshot_version: str, character: PersonaCharacter) -> bool:
+        """Swap a published listing's artwork, only if the version that was read is still the published one.
+
+        The character is part of the content a version hashes, so the listing gets a new snapshot_version. Nothing
+        else about it changes. False when the listing changed or was withdrawn meanwhile: nothing is written.
+        """
+        current = {"_id": listing, "published.snapshot_version": snapshot_version}
+        found = await self._coll.find_one(current, {"published": 1})
+        if not found:
+            return False
+        redrawn = SharedPersonaSnapshot.model_validate(found["published"]).model_copy(update={"character": character})
+        changes = {
+            "published.character": character.model_dump(),
+            "published.snapshot_version": redrawn.versioned().snapshot_version,
+        }
+        result = await self._coll.update_one(current, {"$set": changes})
+        return result.matched_count == 1
+
     async def create_link(
         self, scope: ProjectScope, persona_id: str, profile: SharedPersonaSnapshot, user_id: str
     ) -> Publication:

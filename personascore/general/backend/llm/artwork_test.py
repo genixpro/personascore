@@ -8,7 +8,14 @@ import pytest
 from PIL import Image, UnidentifiedImageError
 
 from personascore.general.backend.llm import artwork
-from personascore.general.backend.llm.artwork import THUMBNAIL_MAX_LENGTH, THUMBNAIL_PATTERN, THUMBNAIL_SIDE, thumbnail_data
+from personascore.general.backend.llm.artwork import (
+    FACE_SIDE,
+    THUMBNAIL_MAX_LENGTH,
+    THUMBNAIL_PATTERN,
+    THUMBNAIL_SIDE,
+    face_data,
+    thumbnail_data,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -43,3 +50,24 @@ def test_an_answer_too_large_to_decode_safely_is_refused_before_decoding(monkeyp
         thumbnail_data(png(200, 200))
     with pytest.raises(ValueError, match="download limit"):
         thumbnail_data(b"\0" * 10_001)
+
+
+def test_a_judge_can_ask_for_a_larger_bounded_copy():
+    """The grader reads a sharper copy than the stored thumbnail, still square and re-encoded here."""
+    data = thumbnail_data(png(900, 900), 512)
+    with Image.open(BytesIO(base64.b64decode(data.split(",")[1]))) as copy:
+        assert (copy.format, copy.size) == ("WEBP", (512, 512))
+
+
+def test_the_face_is_cut_from_the_top_centre_of_a_waist_up_portrait():
+    """Small chips show the head, which a waist-up portrait places in the top centre, not the whole figure."""
+    figure = Image.new("RGB", (640, 640), "white")
+    figure.paste("red", (128, 13, 512, 397))  # the head box: 20% to 80% across, 2% to 62% down
+    out = BytesIO()
+    figure.save(out, "PNG")
+    face = face_data(thumbnail_data(out.getvalue()))
+    assert re.fullmatch(THUMBNAIL_PATTERN, face)
+    with Image.open(BytesIO(base64.b64decode(face.split(",")[1]))) as crop:
+        assert (crop.format, crop.size) == ("WEBP", (FACE_SIDE, FACE_SIDE))
+        red, green, blue = crop.convert("RGB").resize((1, 1)).getpixel((0, 0))  # pyright: ignore[reportGeneralTypeIssues]
+        assert red > 200 and green < 60 and blue < 60, "the crop holds the head box and none of the white around it"

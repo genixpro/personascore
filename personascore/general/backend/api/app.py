@@ -46,6 +46,7 @@ from personascore.personas.backend.committee_routes import router as committees_
 from personascore.personas.backend.directory import router as directory_router
 from personascore.personas.backend.editorial import seed_directory
 from personascore.personas.backend.routes import router as personas_router
+from personascore.scorecards.backend import portraits as persona_portraits
 from personascore.scorecards.backend.routes import router as scorecards_router
 from personascore.sites.backend.document_routes import document_router
 from personascore.sites.backend.routes import router as sites_router
@@ -53,6 +54,9 @@ from personascore.workspace.backend.routes import router as workspace_router
 from personascore.workspace.backend.team import router as team_router
 
 log = logging.getLogger(__name__)
+
+# The local queue runs tasks in this process, so the API installs the portrait judge too (scorecards/backend/portraits.py).
+TASK_MODULES = (persona_portraits,)
 
 # How often the local queue's stand-in for Cloud Scheduler runs the registered sweepers.
 LOCAL_SWEEP_SECONDS = 300

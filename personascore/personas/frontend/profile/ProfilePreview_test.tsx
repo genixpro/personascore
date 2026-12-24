@@ -57,6 +57,16 @@ describe("ProfilePreview", () => {
     expect(screen.getByRole("region", { name: "Their role" }), "then the research").toBeTruthy();
   });
 
+  it("heads the preview with the head crop of a waist-up portrait", () => {
+    const character = {
+      first_name: "Rosa",
+      portrait: "data:image/webp;base64,V0hPTEU=",
+      face: "data:image/webp;base64,RkFDRQ==",
+    };
+    renderWithProviders(<ProfilePreview profile={listing({ character })} />);
+    expect(screen.getByRole("img", { name: /^Portrait of Rosa/ }).getAttribute("src")).toBe(character.face);
+  });
+
   it("says when there is no research yet", () => {
     renderWithProviders(<ProfilePreview profile={listing({ research: null })} />);
     expect(screen.getByText("No research yet.")).toBeTruthy();

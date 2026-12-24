@@ -1322,6 +1322,20 @@
       "PersonaCharacter": {
         "description": "A fictional visual identity generated from a persona's professional context.",
         "properties": {
+          "face": {
+            "anyOf": [
+              {
+                "maxLength": 200000,
+                "pattern": "^data:image/webp;base64,[A-Za-z0-9+/]+=*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A close crop of the head for small chips. Absent on a portrait that frames only the head.",
+            "title": "Face"
+          },
           "first_name": {
             "description": "The character's invented first name.",
             "maxLength": 40,

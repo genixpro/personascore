@@ -26,6 +26,7 @@ from personascore.improvements.backend import writing as improvements
 from personascore.personas.backend import characters, research, suggestions
 from personascore.scorecards.backend import avatars as scorecard_avatars
 from personascore.scorecards.backend import drafts as scorecard_drafts
+from personascore.scorecards.backend import portraits as persona_portraits
 from personascore.scorecards.backend import runs as scoring_runs
 from personascore.sites.backend import document_intake, document_maintenance
 from personascore.workspace.backend import analysis
@@ -39,6 +40,7 @@ TASK_MODULES = (
     document_intake,
     document_maintenance,
     characters,
+    persona_portraits,
     research,
     suggestions,
     analysis,

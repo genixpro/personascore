@@ -8,7 +8,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "@/general/frontend/ui/testing";
-import { ChangeTag, OutOfDateTag, SeverityChip, StatusMark, Value } from "./Chips";
+import { ChangeTag, OutOfDateTag, PersonaChip, SeverityChip, StatusMark, Value } from "./Chips";
 
 describe("chips", () => {
   it("never rely on colour: severity and status carry words, and statuses a glyph", () => {
@@ -53,5 +53,18 @@ describe("chips", () => {
     );
     expect(screen.getByText("$212,000").className, "a value with a digit is a figure").toBe("fig");
     expect(screen.getByText("Present").className, "a value of words stays in the text face").toBe("value-text");
+  });
+
+  it("show a persona's head crop, and the whole portrait only when it has none", () => {
+    const portrait = "data:image/webp;base64,V0hPTEU=";
+    const { container } = renderWithProviders(
+      <>
+        <PersonaChip name="CFO" character={{ first_name: "Ada", portrait, face: "data:image/webp;base64,RkFDRQ==" }} />
+        <PersonaChip name="Buyer" character={{ first_name: "Lee", portrait }} />
+      </>,
+    );
+    const [waistUp, headOnly] = [...container.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+    expect(waistUp, "a waist-up portrait is too much figure for a chip").toBe("data:image/webp;base64,RkFDRQ==");
+    expect(headOnly, "an older portrait already frames the head").toBe(portrait);
   });
 });

@@ -1279,6 +1279,8 @@ export interface PersonaCharacter {
   first_name: string;
   /** A resized WebP portrait embedded in the snapshot so shared profiles survive deletion. */
   portrait: string;
+  /** A close crop of the head for small chips. Absent on a portrait that frames only the head. */
+  face?: string | null;
 }
 
 /** Persona identity in permanent project assignment order. */

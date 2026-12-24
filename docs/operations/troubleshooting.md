@@ -58,3 +58,44 @@ At `http://localhost:8081`, sign in to the rehearsal and open a known project an
 ## Deploy and roll back
 
 Test the intended API and worker versions together on a restored copy. Check sign-in, an existing result and its artifacts, and a small authorized job before promoting. Keep the previous image digests and coordinated backup. Confirm that the previous version can read the new record format before switching binaries back. A full data restore also rolls back new writes, so reconcile them before reopening an installation. Changing the records backend selects a different dataset. Use an explicit data migration if records must move between engines.
+
+## Redraw the shared directory's portraits
+
+Portraits in the shared directory drawn before the [current recipe](../design/persona-portraits.md) show only a
+head and look alike. One command redraws them. Run it once per installation, after the API and worker run a version
+that contains it. It needs the application image, the database settings, and credentials for the analysis and image
+models. Each portrait makes three image requests and up to six grading requests from this installation's account,
+about $0.30 and 100 seconds on the default models.
+
+List what would be redrawn. This changes nothing and makes no model request.
+
+```sh
+python -m personascore.scorecards.backend.portrait_backfill
+```
+
+Redraw a first small batch and look at the result in the directory before continuing.
+
+```sh
+python -m personascore.scorecards.backend.portrait_backfill --apply --limit 3
+```
+
+Repeat with a larger `--limit` until the listing run reports `Pending at start: 0`. A listing is pending until its
+portrait carries a head crop, so a re-run continues where the last one stopped and a failed drawing is retried. To
+redo one portrait that came out badly, name it; the id is in the listing run and in the directory URL.
+
+```sh
+python -m personascore.scorecards.backend.portrait_backfill --apply --listing listing_abc123
+```
+
+Listings are drawn one at a time, so size `--limit` to the execution's timeout: five fit in ten minutes.
+On Cloud Run, run it as a job with the worker's image, service account, model settings, database secret and VPC
+settings, with `python` as its command.
+
+```sh
+gcloud run jobs execute YOUR_WORKER_JOB --project=YOUR_PROJECT --region=YOUR_REGION --wait \
+  --args="-m,personascore.scorecards.backend.portrait_backfill,--apply,--limit,10"
+```
+
+The earlier pictures are not kept by the command. Take the usual database backup first if you may want them back.
+Each redrawn listing gets a new version: a scorecard that pinned the earlier version shows that source's initials
+instead of its picture, and personas already copied into projects keep the portrait they were copied with.

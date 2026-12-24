@@ -110,6 +110,15 @@ export function Value({ children, className }: { children: string; className?: s
   return <span className={[isFigure ? "fig" : "value-text", className].filter(Boolean).join(" ")}>{children}</span>;
 }
 
+/**
+ * The picture for a small slot. A portrait shows its subject from the waist up, with the tools of the job, which is
+ * too much figure for a chip or a row: those show the head crop stored beside it. A portrait drawn before the crop
+ * existed already frames only the head.
+ */
+export function faceOf(character: PersonaCharacter): string {
+  return character.face ?? character.portrait;
+}
+
 /** A project member's persistent identity. A directory preview has no project color yet. */
 export function PersonaChip({
   name,
@@ -128,7 +137,7 @@ export function PersonaChip({
       data-color={color}
       data-portrait={character ? (profile ? "profile" : "small") : undefined}
     >
-      {character && <img src={character.portrait} alt="" />}
+      {character && <img src={faceOf(character)} alt="" />}
       <span>{characterLabel(name, character)}</span>
     </span>
   );

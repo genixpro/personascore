@@ -4,6 +4,7 @@
  * (general/frontend/ui/controls/ViewSwitch.tsx).
  */
 import type { PersonaCharacter, PersonaColor } from "@/general/frontend/backend_api/types";
+import { faceOf } from "@/general/frontend/ui/display/Chips";
 import { initialsOf } from "@/general/frontend/ui/display/format";
 import "./PersonasScreen.css";
 
@@ -16,7 +17,8 @@ export interface FaceSubject {
 
 /**
  * A persona's face: the generated portrait, or the role's initials on the persona's colour while it is being drawn,
- * so a grid keeps its rhythm. `cover` fills a card's width as a square; `thumb` is a row's small square. The image
+ * so a grid keeps its rhythm. `cover` fills a card's width as a square with the whole portrait; `thumb` is a row's
+ * small square and shows the head alone. The image
  * is decorative (`alt=""`): the name beside it, inside the same link, says who it is.
  */
 export function PersonaFace({ subject, size }: { subject: FaceSubject; size: "cover" | "thumb" }) {
@@ -26,7 +28,7 @@ export function PersonaFace({ subject, size }: { subject: FaceSubject; size: "co
         className="persona-face"
         data-size={size}
         data-color={subject.persona_color}
-        src={subject.character.portrait}
+        src={size === "thumb" ? faceOf(subject.character) : subject.character.portrait}
         alt=""
         loading="lazy"
       />
