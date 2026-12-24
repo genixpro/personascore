@@ -53,6 +53,8 @@ def test_api_cli_and_worker_reopen_shared_data(installation_environment, monkeyp
     """A stopped API's project is readable by the CLI, the worker, and a restarted API."""
     for name, value in installation_environment.items():
         monkeypatch.setenv(name, value)
+    # The CLI prefers a saved login. Without this, a signed-in developer's test run would reach the hosted app.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("AUTH_DEV_USER", "shared@example.com")
     monkeypatch.setenv("RUNTIME_ENVIRONMENT", "local")
     monkeypatch.setenv("ARTIFACT_STORE_BACKEND", "local")
