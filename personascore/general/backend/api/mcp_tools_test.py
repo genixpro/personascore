@@ -50,6 +50,7 @@ def test_every_app_api_action_has_a_tool_or_documented_handoff():
         # Workspace Judge management opens in the owner's Judges screen. Agents read the project library.
         ("get", "/api/workspaces/{workspace_id}/judges"),
         ("post", "/api/workspaces/{workspace_id}/judges/preview"),
+        ("post", "/api/workspaces/{workspace_id}/judges/estimate"),
         ("post", "/api/workspaces/{workspace_id}/judges"),
         ("put", "/api/workspaces/{workspace_id}/judges/{judge_id}"),
         ("post", "/api/auth/login"),  # Human login and logout always belong to the browser.

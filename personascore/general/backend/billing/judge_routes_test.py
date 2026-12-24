@@ -37,6 +37,23 @@ async def test_workspace_owner_creates_previews_revises_and_archives(store, proj
         assert (await client.put(route, json=body)).status_code == 403
 
 
+async def test_estimate_prices_the_judge_and_each_model_on_its_own(store, project, monkeypatch):
+    path = f"/api/workspaces/{WORKSPACE_ID}/judges"
+    luna = {"model": "gpt-6-luna", "effort": "medium", "repeats": 1}
+    haiku = {"model": "claude-haiku-5-5", "effort": "medium", "repeats": 3}
+    async with api_client(store, monkeypatch) as client:
+        config = {"models": [luna, haiku], "criteria_per_call": 2}
+        estimate = (await client.post(path + "/estimate", json=config)).json()
+        assert estimate["credits_per_scorecard"] == (await client.post(path + "/preview", json=config)).json()
+        # Each entry costs what a Judge made of that entry alone would, in the order given.
+        alone = [(await client.post(path + "/preview", json=config | {"models": [m]})).json() for m in (luna, haiku)]
+        assert estimate["models"] == alone and alone[0] != alone[1]
+        unknown = config | {"models": [luna, {**haiku, "model": "unknown"}]}
+        assert (await client.post(path + "/estimate", json=unknown)).status_code == 422
+        many = config | {"models": [luna] * 11}
+        assert (await client.post(path + "/estimate", json=many)).status_code == 422
+
+
 async def test_deployment_model_selection_controls_edits_and_new_quotes(store, project, monkeypatch):
     from personascore.general.backend.config import Settings
 
@@ -65,5 +82,7 @@ async def test_self_hosted_judge_library_offers_the_configured_model_at_zero_cre
         assert catalog["judges"][0]["credits_per_scorecard"] == "0"
         config = catalog["judges"][0]["config"]
         assert (await client.post(path + "/preview", json=config)).json() == "0"
+        free = (await client.post(path + "/estimate", json=config)).json()
+        assert free == {"credits_per_scorecard": "0", "models": ["0"]}
         config["models"][0]["model"] = "openai:unconfigured"
         assert (await client.post(path + "/preview", json=config)).status_code == 422

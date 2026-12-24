@@ -1105,6 +1105,14 @@ export interface JudgeEdit {
   archived?: boolean;
 }
 
+/** What an unsaved configuration would cost, whole and by model entry. */
+export interface JudgeEstimate {
+  /** Price per completed card for the whole Judge. */
+  credits_per_scorecard: string;
+  /** Price of each model entry on its own, in the configuration's order. Rounding can differ from the whole. */
+  models: string[];
+}
+
 /** The selectable Judges and measured model capabilities in this workspace. */
 export interface JudgeLibrary {
   /** Selectable configurations in the workspace. */

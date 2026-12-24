@@ -48,6 +48,15 @@ class JudgeLibrary(BaseModel):
     owner: bool = Field(description="Whether this member can manage Judges.")
 
 
+class JudgeEstimate(BaseModel):
+    """What an unsaved configuration would cost, whole and by model entry."""
+
+    credits_per_scorecard: CreditText = Field(description="Price per completed card for the whole Judge.")
+    models: list[CreditText] = Field(
+        description="Price of each model entry on its own, in the configuration's order. Rounding can differ from the whole."
+    )
+
+
 async def _library(store: Store, scope: WorkspaceScope, settings: Settings, owner: bool) -> JudgeLibrary:
     version, book = await published_prices(store)
     standard = JudgeConfiguration.standard(settings)
@@ -120,6 +129,23 @@ async def preview(
         return Decimal(custom_price(book, body, settings)) / 1000
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+
+
+@router.post("/workspaces/{workspace_id}/judges/estimate")
+async def estimate(
+    body: JudgeConfiguration,
+    access: WorkspaceAccess = Depends(load_workspace),
+    store: Store = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+) -> JudgeEstimate:
+    """Estimate the charge per completed card with each model entry's share, without saving a Judge."""
+    whole = await preview(body, access, store, settings)
+    _, book = await published_prices(store)
+    # The whole configuration was priced above, so every entry in it can be priced too.
+    alone = [body.model_copy(update={"models": (entry,)}) for entry in body.models]
+    return JudgeEstimate(
+        credits_per_scorecard=whole, models=[Decimal(custom_price(book, part, settings)) / 1000 for part in alone]
+    )
 
 
 @router.post("/workspaces/{workspace_id}/judges", status_code=201)
