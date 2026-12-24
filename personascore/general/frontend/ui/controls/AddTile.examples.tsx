@@ -66,5 +66,19 @@ export default {
         </ItemList>
       ),
     },
+    {
+      name: "Stack",
+      note: "A bar over full-width cards.",
+      render: () => (
+        <Stack as="ul" gap="sm" aria-label="Judges">
+          <AddTile view="stack" href="#new">
+            Build a Judge
+          </AddTile>
+          <Panel as="li">
+            <Text weight="semibold">Standard</Text>
+          </Panel>
+        </Stack>
+      ),
+    },
   ],
 } satisfies ExampleSet;

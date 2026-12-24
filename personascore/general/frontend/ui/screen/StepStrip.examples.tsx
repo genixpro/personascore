@@ -29,5 +29,10 @@ export default {
       note: "The person returned to step two; the steps done after it still link.",
       render: () => <StepStrip label="New persona" steps={STEPS} current="who" done={["start", "who", "buying"]} />,
     },
+    {
+      name: "Any order",
+      note: "Every step already has an answer, so each one can be opened at once.",
+      render: () => <StepStrip label="Judge" steps={STEPS} current="who" done={["start"]} anyOrder />,
+    },
   ],
 } satisfies ExampleSet;

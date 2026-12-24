@@ -15,8 +15,8 @@ import type { CollectionView } from "./ViewSwitch";
 import "./AddTile.css";
 
 interface TileProps {
-  /** The layout of the collection it leads: a card-shaped cell in the grid, a row in the list. */
-  view: CollectionView;
+  /** The layout of the collection it leads: a card-shaped cell in the grid, a row in the list, a bar over a stack of cards. */
+  view: CollectionView | "stack";
   /** What is added, as an action: "New scorecard". */
   children: ReactNode;
 }

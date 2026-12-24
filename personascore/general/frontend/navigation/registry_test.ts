@@ -48,6 +48,7 @@ describe("SCREENS", () => {
       "/w/:workspace/settings/members",
       "/invite/:token",
       "/w/:workspace/judges",
+      "/w/:workspace/judges/:judge/:step?",
       "/w/:workspace/billing",
       "/directory",
       "/directory/:key",

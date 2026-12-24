@@ -47,6 +47,12 @@ export const workspaceScreens: readonly ScreenEntry[] = [
   },
   { id: "judges", path: "/w/:workspace/judges", component: lazyScreen(() => import("./JudgesScreen"), "JudgesScreen") },
   {
+    // One route for every step, so the draft lives while the owner moves between them. `new` builds a Judge.
+    id: "judge-editor",
+    path: "/w/:workspace/judges/:judge/:step?",
+    component: lazyScreen(() => import("./JudgeEditor"), "JudgeEditorScreen"),
+  },
+  {
     id: "billing",
     path: "/w/:workspace/billing",
     component: lazyScreen(() => import("./BillingScreen"), "BillingScreen"),

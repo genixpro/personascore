@@ -6,6 +6,7 @@ import { errorDetail } from "./guards";
 import type {
   JudgeLibrary,
   JudgeEdit,
+  JudgeEstimate,
   JudgeView,
   JudgeConfiguration,
   Code,
@@ -263,8 +264,9 @@ export const api = {
     noContent(`/workspaces/${workspace}/api-keys/${id}`, { method: "DELETE" }),
   judges: (workspace: string) => getJson<JudgeLibrary>(`/workspaces/${enc(workspace)}/judges`),
   projectJudges: (project: string) => getJson<JudgeLibrary>(`/projects/${enc(project)}/judges`),
-  previewJudge: (workspace: string, config: JudgeConfiguration) =>
-    getJson<string>(`/workspaces/${enc(workspace)}/judges/preview`, { method: "POST", json: config }),
+  /** What an unsaved Judge would cost per card, whole and by model. */
+  estimateJudge: (workspace: string, config: JudgeConfiguration) =>
+    getJson<JudgeEstimate>(`/workspaces/${enc(workspace)}/judges/estimate`, { method: "POST", json: config }),
   saveJudge: (workspace: string, body: JudgeEdit, id?: string) =>
     getJson<JudgeView>(`/workspaces/${enc(workspace)}/judges${id ? "/" + enc(id) : ""}`, {
       method: id ? "PUT" : "POST",

@@ -1,0 +1,36 @@
+/* Grading models (ModelFace.tsx): the character, the thinking meter and the score blocks. The maker's colour is set
+   once here and read by whatever stands inside. */
+[data-maker="openai"] { --model-tile: var(--ps-model-openai); --model-mark: var(--ps-on-model-openai); }
+[data-maker="claude"] { --model-tile: var(--ps-model-claude); --model-mark: var(--ps-on-model-claude); }
+[data-maker="gemini"] { --model-tile: var(--ps-model-gemini); --model-mark: var(--ps-on-model-gemini); }
+[data-maker="other"] { --model-tile: var(--ps-model-other); --model-mark: var(--ps-on-model-other); }
+
+.model-face { display: block; flex: none; inline-size: calc(var(--ps-space-1) * 5); block-size: calc(var(--ps-space-1) * 5); fill: var(--model-mark); }
+.model-face[data-size="sm"] { inline-size: var(--ps-space-3); block-size: var(--ps-space-3); }
+.model-face[data-size="lg"] { inline-size: var(--ps-space-6); block-size: var(--ps-space-6); }
+.model-face-tile { fill: var(--model-tile); }
+.model-face-initial { font-size: var(--ps-text-lg); font-weight: 700; }
+.model-face-eyes { transform-box: fill-box; transform-origin: center; animation: model-blink var(--ps-duration-blink) infinite; }
+/* Neighbours blink apart, so a panel does not blink as one. */
+[data-maker="claude"] .model-face-eyes { animation-delay: var(--ps-delay-blink); }
+[data-maker="gemini"] .model-face-eyes { animation-delay: calc(var(--ps-delay-blink) * 2); }
+[data-maker="other"] .model-face-eyes { animation-delay: calc(var(--ps-delay-blink) * 3); }
+@keyframes model-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .model-face-eyes { animation: none; } }
+
+.effort { display: inline-flex; align-items: center; gap: var(--ps-space-xs); font-size: var(--ps-text-sm); line-height: var(--ps-leading-sm); white-space: nowrap; }
+.effort-stacked { flex-direction: column; gap: var(--ps-space-2xs); }
+.effort-bars { display: inline-flex; align-items: flex-end; gap: 2px; block-size: 20px; }
+.effort-bar { inline-size: 6px; border-radius: 2px; background: var(--ps-edge-firm); }
+.effort-bar[data-on] { background: var(--ps-ink); }
+.effort-bar[data-level="1"] { block-size: 8px; }
+.effort-bar[data-level="2"] { block-size: 12px; }
+.effort-bar[data-level="3"] { block-size: 16px; }
+.effort-bar[data-level="4"] { block-size: 18px; }
+.effort-bar[data-level="5"] { block-size: 20px; }
+
+.score-blocks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-2xs); }
+.score-block { inline-size: 14px; block-size: 20px; border-radius: var(--ps-radius-block); background: var(--model-tile); }
+
+.weight-bar { display: flex; gap: 2px; block-size: var(--ps-space-3); }
+.weight-bar > * { flex: 1 1 0; min-inline-size: 6px; border-radius: var(--ps-radius-block); background: var(--model-tile); }

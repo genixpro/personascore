@@ -1,6 +1,8 @@
 /**
  * Step strip: where a person is in a flow of a few steps (the new-persona wizard), shown above the step's content.
  *
+ * A flow whose steps all start with an answer (a Judge's editor) is `anyOrder`: its upcoming steps are links as well.
+ *
  * It is a navigation landmark named by the caller holding an ordered list of the steps. The current step is marked
  * `aria-current="step"`; a done step is a kit Link back to its page, so earlier answers can be revisited; an upcoming
  * step is plain text, neither a link nor focusable, because the flow decides when it opens. A "Step N of M" line
@@ -28,11 +30,13 @@ export interface StepStripProps {
   current: string;
   /** The ids of the steps already done. The current step is never shown as a link, even when done. */
   done: readonly string[];
+  /** The steps can be taken in any order, so one that is not done yet links to its page too. */
+  anyOrder?: boolean;
   className?: string;
 }
 
 /** The steps in a row, numbered, with the current one marked and the done ones linked. */
-export function StepStrip({ label, steps, current, done, className }: StepStripProps) {
+export function StepStrip({ label, steps, current, done, anyOrder, className }: StepStripProps) {
   const countId = useId();
   const finished = new Set(done);
   const index = steps.findIndex((s) => s.id === current);
@@ -60,7 +64,7 @@ export function StepStrip({ label, steps, current, done, className }: StepStripP
                 <span className="step-body" aria-current="step">
                   {body}
                 </span>
-              ) : state === "done" && step.href ? (
+              ) : (state === "done" || anyOrder) && step.href ? (
                 <Link href={step.href} className="step-body step-link">
                   {body}
                 </Link>

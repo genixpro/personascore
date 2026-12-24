@@ -56,7 +56,12 @@ JUDGE_LIBRARY = {
             "credits_per_scorecard": "0.5",
             "config": {
                 "criteria_per_call": 1,
-                "models": [{"model": JUDGE_MODELS[0], "effort": "medium", "repeats": 1}],
+                # Different levels and counts, so a card shows how the meters and blocks compare.
+                "models": [
+                    {"model": JUDGE_MODELS[0], "effort": "high", "repeats": 4},
+                    {"model": JUDGE_MODELS[1], "effort": "medium", "repeats": 2},
+                    {"model": JUDGE_MODELS[2], "effort": "low", "repeats": 1},
+                ],
             },
         },
     ],
@@ -954,7 +959,10 @@ API["/api/projects/proj_demo/improvements/imp_demo"] = {
 
 
 POSTS: dict[str, object] = {
-    "/api/workspaces/workspace_demo/judges/preview": "1",
+    "/api/workspaces/workspace_demo/judges/estimate": {
+        "credits_per_scorecard": "1",
+        "models": ["0.408", "0.48", "0.112"],
+    },
     "/api/workspaces/workspace_demo/api-keys": {
         "key": {
             "id": "key_deploy",
@@ -1478,7 +1486,7 @@ def check_long_judge_name(page: Page) -> bool:
     library = {**JUDGE_LIBRARY, "judges": [standard, {**quick, "name": name}]}
     page.route(_at("/api/workspaces/workspace_demo/judges"), lambda route: route.fulfill(json=library))
     page.reload()
-    edit = page.get_by_role("button", name=f"Edit {name}", exact=True)
+    edit = page.get_by_role("link", name=f"Edit {name}", exact=True)
     edit.wait_for()
     if not page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"):
         return False

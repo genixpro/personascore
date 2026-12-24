@@ -8,6 +8,8 @@ Use these notes to identify changes that affect setup, workflows, or integration
 
 - Workspace → Team is one list of people and pending invitations. Invite from its first row, change a role or remove someone from the row's menu, and rename the workspace from the header. See [Team](design/v1.md#team).
 
+- Workspace → Judges shows each Judge as a panel of models, thinking levels and scores. Owners build and edit a Judge in five steps, with the credits for each model beside it. Saved Judges, their prices and the `judge` commands are unchanged. See [the design](design/v1.md).
+
 - Set `MODEL_RESEARCH` to select a model for persona research independently of card authoring. When omitted, research uses `MODEL_ANALYSIS`. See the [model settings](operations/settings-reference.md).
 
 - The web app waits for a backend that is still starting and says so, in place of an error after a gateway timeout. A static host can publish the public sign-in settings in the page so sign-in is available during that wait. The API still serves the web app for local and self-hosted installations, and no setup changes. See [starting while the backend is asleep](design/visual-system.md#starting-while-the-backend-is-asleep).

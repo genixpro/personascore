@@ -72,4 +72,16 @@ describe("StepStrip", () => {
     ).not.toContain(expect.stringContaining("Who they are"));
     expect(links, "a done step after the current one still links").toHaveLength(2);
   });
+
+  it("links every step but the current one when the flow can be taken in any order", () => {
+    renderWithProviders(<StepStrip label="Judge" steps={STEPS} current="buying" done={["start"]} anyOrder />);
+    const links = within(screen.getByRole("navigation")).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/new/start",
+      "/new/who",
+      "/new/research",
+      "/new/review",
+    ]);
+    expect(links[2]?.textContent, "an open step is not announced as done").not.toMatch(/done/i);
+  });
 });

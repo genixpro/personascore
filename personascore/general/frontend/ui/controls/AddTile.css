@@ -27,3 +27,7 @@
    the label lines up with the names beneath it. */
 .add-tile[data-view="list"] .add-tile-link { gap: var(--ps-space-md); margin-inline: calc(-1 * var(--ps-space-xs) - 2px); padding: var(--ps-space-xs); }
 .add-tile[data-view="list"] .add-tile-mark { inline-size: var(--ps-space-4); block-size: var(--ps-space-4); margin-inline: var(--ps-space-xs); }
+
+/* Stack: a bar as wide as the cards under it, the plus where their first picture stands. */
+.add-tile[data-view="stack"] .add-tile-link { gap: var(--ps-space-md); padding: var(--ps-space-md) var(--ps-space-lg); }
+.add-tile[data-view="stack"] .add-tile-mark { inline-size: var(--ps-space-4); block-size: var(--ps-space-4); }

@@ -9,29 +9,40 @@
   [
     "judges",
     "/w/workspace_demo/judges",
-    "Create Judge"
+    "Build a Judge"
   ],
   [
-    "judges--editor",
-    "/w/workspace_demo/judges",
-    "1 credit per completed card",
-    {
-      "steps": [
-        [
-          "press",
-          "Create Judge"
-        ]
-      ]
-    }
+    "judge-editor",
+    "/w/workspace_demo/judges/new/models",
+    "Which models are on the panel?"
   ],
   [
-    "judges--archive",
-    "/w/workspace_demo/judges",
+    "judge-editor--thinking",
+    "/w/workspace_demo/judges/new/thinking",
+    "How hard should each model think?"
+  ],
+  [
+    "judge-editor--requests",
+    "/w/workspace_demo/judges/new/requests",
+    "How many criteria go in one request?"
+  ],
+  [
+    "judge-editor--name",
+    "/w/workspace_demo/judges/new/name",
+    "Name this Judge"
+  ],
+  [
+    "judge-editor--scores",
+    "/w/workspace_demo/judges/judge_quick/scores",
+    "How many times should each model score?"
+  ],
+  [
+    "judge-editor--archive",
+    "/w/workspace_demo/judges/judge_quick/name",
     "Archive Quick?",
     {
       "steps": [
-        ["press", "Edit Quick"],
-        ["press", "Archive Judge"]
+        ["press", "Archive"]
       ]
     }
   ],

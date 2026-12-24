@@ -12,3 +12,13 @@ export function workspaceHref(workspaceId: string): string {
 export function projectHref(projectId: string): string {
   return `/p/${encodeURIComponent(projectId)}`;
 }
+
+/** A workspace's Judges. */
+export function judgesHref(workspaceId: string): string {
+  return `${workspaceHref(workspaceId)}/judges`;
+}
+
+/** One step of a Judge's editor; `new` is the Judge being built. */
+export function judgeHref(workspaceId: string, judgeId: string, step: string): string {
+  return `${judgesHref(workspaceId)}/${encodeURIComponent(judgeId)}/${step}`;
+}

@@ -105,10 +105,12 @@ header or at the foot of its form. Then assemble the screen from the frame above
 | Records to compare across columns | `Table` on a flush card (`Section card="flush"` or `Panel padding="none"`) | A table on the page with no frame |
 | Choosing from more things than fit on a screen (a committee's members, a scorecard's source) | `Finder`: the chosen at the top, a search, the screen's filters, matches a page at a time | A `ChoiceList` or `Select` of every one |
 | Things to open (personas, scorecards) | A `Grid` of `Panel lift` cards or tile links | Rows of links |
-| The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid, the rows or the `ItemList`, opening a wizard (`href`) or a dialog (`onPress`); the `Empty` state's action when there is nothing listed | A "New …" button in the header |
+| The way to add to a collection that is shown as a grid or a list | `AddTile`, first in the grid, the rows, the `ItemList` or the stack of cards, opening a wizard (`href`) or a dialog (`onPress`); the `Empty` state's action when there is nothing listed | A "New …" button in the header |
 | A short form opened from a row or a button (inviting a teammate, renaming) | `FormDialog`: a field or two, Cancel, then the action | A form that is always open above the list it adds to |
 | The one figure the screen is about | `Stat`, as the view's one `featured` surface | A heading with a number in it |
 | A score, or how far to trust one | `ScoreMark`, `ConfidenceMark` (see [Measures](#measures-score-and-confidence)) | A bare number, a coloured dot, a one-off meter |
+| A grading model, how hard it thinks, or how many scores it gives | `ModelFace`, `EffortMeter`, `ScoreBlocks` | A model identifier on its own, a logo without its name, a face on anything that is not a model |
+| A small whole number people nudge up and down | `Stepper` | A `Select` of twenty numbers |
 | Labels and their values | `Facts` in a card | "Label: value" sentences |
 | Anything else: explanation, a code to copy, a few actions | `Section card` | `Text` and buttons on the page |
 | Nothing yet | `Empty`, saying what will appear here and how | A bare "No keys issued yet." |

@@ -1,0 +1,7 @@
+/* Stepper (Stepper.tsx): round buttons a thumb can hit, either side of a number set large enough to read as the answer. */
+.stepper-group { display: inline-flex; align-items: center; gap: var(--ps-space-2xs); }
+.stepper-button { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 1px solid var(--ps-control-border); border-radius: var(--ps-radius-dot); background: var(--ps-raised); color: var(--ps-ink); font-size: var(--ps-text-lg); line-height: 1; cursor: pointer; }
+.stepper-button[data-hovered] { border-color: var(--ps-ink); }
+.stepper-button[data-pressed] { background: var(--ps-inset); }
+.stepper-button[data-disabled] { opacity: .5; cursor: not-allowed; }
+.stepper-input { inline-size: 40px; min-block-size: 44px; padding: 0; border: 0; border-radius: var(--ps-radius-control); background: transparent; color: var(--ps-ink); font-size: var(--ps-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }

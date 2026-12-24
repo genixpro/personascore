@@ -1,0 +1,83 @@
+/* The Judges page and the Judge editor (JudgesScreen.tsx, JudgeEditor.tsx). */
+
+/* A price per card, beside a coin in the brand's butter. */
+.judge-price { display: inline-flex; align-items: center; gap: var(--ps-space-xs); }
+.judge-price svg { flex: none; inline-size: var(--ps-space-3); block-size: var(--ps-space-3); fill: var(--ps-butter); stroke: var(--ps-night); stroke-width: 1.6; stroke-linecap: round; }
+.judge-price strong { font-size: var(--ps-text-lg); font-variant-numeric: tabular-nums; }
+.judge-price[data-large] svg { inline-size: var(--ps-space-4); block-size: var(--ps-space-4); }
+.judge-price[data-large] strong { font-size: var(--ps-text-xl); line-height: 1.2; }
+.judge-price-unit { font-size: var(--ps-text-sm); color: var(--ps-text-muted); white-space: nowrap; }
+
+.judge-model { display: flex; align-items: center; gap: var(--ps-space-sm); min-width: 0; }
+
+/* One Judge: its name, its panel, its price, and the pencil. Every card uses the same columns, so prices line up. */
+.judge-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3.4fr) 184px var(--ps-space-4); align-items: center; gap: var(--ps-space-md) var(--ps-space-lg); }
+.judge-card-name { display: grid; gap: var(--ps-space-2xs); overflow-wrap: anywhere; }
+.judge-card-panel { display: grid; gap: var(--ps-space-sm); margin: 0; padding: 0; list-style: none; }
+.judge-card-panel > li { display: grid; grid-template-columns: minmax(0, 240px) 112px minmax(0, 1fr); align-items: center; gap: var(--ps-space-xs) var(--ps-space-md); }
+
+/* The editor's table. Cells touch, so the column being decided reads as one tinted band from its heading down. */
+.judge-table { overflow: hidden; }
+.judge-rows { margin: 0; padding: 0; list-style: none; }
+.judge-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 96px; border-bottom: var(--ps-hairline); }
+/* The column with the controls gets the room they need. */
+.judge-table[data-step="thinking"] .judge-row { grid-template-columns: minmax(0, 1.2fr) 244px minmax(0, 1fr) 96px; }
+.judge-table[data-step="scores"] .judge-row { grid-template-columns: minmax(0, 1fr) 132px minmax(0, 1.25fr) 96px; }
+.judge-row > * { display: flex; align-items: center; min-width: 0; min-block-size: 72px; padding: var(--ps-space-xs) var(--ps-space-sm); }
+.judge-row > :first-child { padding-inline-start: var(--ps-space-lg); }
+.judge-row > :last-child { justify-content: flex-end; padding-inline-end: var(--ps-space-lg); }
+.judge-head > * { min-block-size: 0; font-size: var(--ps-text-sm); font-weight: 600; color: var(--ps-text-muted); }
+.judge-table [data-active] { background: var(--ps-selected); }
+.judge-model-name { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.judge-scores { gap: var(--ps-space-sm); }
+.judge-cost { gap: var(--ps-space-2xs); font-variant-numeric: tabular-nums; }
+/* The column's heading says "Credits"; the word returns when the cells stack and the headings go. */
+.judge-cost-unit { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* An answer from another step: quiet until pointed at, and tall enough to press. */
+.judge-answer { display: inline-flex; align-items: center; min-block-size: 44px; padding: var(--ps-space-2xs) var(--ps-space-xs); margin-inline-start: calc(-1 * var(--ps-space-xs)); border-radius: var(--ps-radius-control); color: var(--ps-ink); text-decoration: none; }
+.judge-answer[data-hovered] { background: var(--ps-inset); }
+
+/* Three levels fit one line; a model with more wraps. */
+.judge-levels { gap: var(--ps-space-2xs); }
+.judge-levels .seg { inline-size: 70px; padding: var(--ps-space-xs) 0; border-radius: var(--ps-radius-control); }
+
+/* Rows under the models: adding one, how criteria travel, and the name. */
+.judge-band { padding: var(--ps-space-md) var(--ps-space-lg); }
+.judge-band:not(:last-child) { border-bottom: var(--ps-hairline); }
+.judge-adds { display: flex; flex-wrap: wrap; gap: var(--ps-space-xs); }
+.judge-adds .btn { display: inline-flex; align-items: center; gap: var(--ps-space-xs); }
+.judge-requests { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-space-sm) var(--ps-space-lg); }
+.judge-requests .judge-answer { margin: 0; padding: 0; }
+.judge-groups { display: inline-flex; flex-wrap: wrap; gap: var(--ps-space-xs); }
+.judge-group { display: inline-flex; gap: var(--ps-space-2xs); padding: var(--ps-space-2xs); border: 1px solid var(--ps-ink); border-radius: var(--ps-radius-control); }
+.judge-group > * { display: grid; place-items: center; inline-size: var(--ps-space-3); block-size: var(--ps-space-3); border-radius: var(--ps-radius-block); background: var(--ps-inset); font-size: var(--ps-text-xs); font-weight: 600; }
+
+.judge-shares { display: grid; gap: var(--ps-space-xs); margin: 0; padding: 0; list-style: none; }
+.judge-shares > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ps-space-xs); }
+
+/* Narrower: the card's name takes a line of its own with the price, over the panel. */
+@container main (max-width: 960px) {
+  .judge-card { grid-template-columns: minmax(0, 1fr) auto var(--ps-space-4); }
+  .judge-card-panel { grid-row: 2; grid-column: 1 / -1; }
+}
+/* A phone: a model's answers sit under it. */
+@container main (max-width: 760px) {
+  .judge-card { grid-template-columns: minmax(0, 1fr) var(--ps-space-4); }
+  .judge-card-name { grid-column: 1; grid-row: 1; }
+  .judge-card-edit { grid-column: 2; grid-row: 1; }
+  .judge-card-panel > li { grid-template-columns: auto minmax(0, 1fr); }
+  .judge-card-panel .judge-model { grid-column: 1 / -1; }
+  .judge-row { display: flex; flex-wrap: wrap; align-items: center; }
+  .judge-row > *, .judge-row > :first-child, .judge-row > :last-child { min-block-size: 0; padding-inline: var(--ps-space-md); }
+  /* The model, and the cell being decided, each take the whole width. The answers share a line. */
+  .judge-row > :first-child, .judge-row > [data-active] { flex: 1 1 100%; }
+  .judge-row > :last-child { margin-inline-start: auto; }
+  /* The controls come last, under the answers. */
+  .judge-row > [data-active]:not(:first-child) { order: 1; }
+  .judge-head { display: none; }
+  .judge-scores { flex-wrap: wrap; }
+  .judge-cost { font-size: var(--ps-text-sm); color: var(--ps-text-muted); }
+  .judge-cost-unit { position: static; inline-size: auto; block-size: auto; clip-path: none; }
+  .judge-band { padding-inline: var(--ps-space-md); }
+}

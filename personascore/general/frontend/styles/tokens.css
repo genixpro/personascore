@@ -84,6 +84,16 @@
   --ps-series-3: #1baf7a;
   --ps-series-other: #9aa3b8;
 
+  /* grading models: each maker's own colour behind its mark, on a character or its score blocks only */
+  --ps-model-openai: #111111;
+  --ps-on-model-openai: #ffffff;
+  --ps-model-claude: #d97757;
+  --ps-on-model-claude: #ffffff;
+  --ps-model-gemini: #2f6fed;
+  --ps-on-model-gemini: #ffffff;
+  --ps-model-other: var(--ps-neutral-700); /* a model whose maker we do not know */
+  --ps-on-model-other: #ffffff;
+
   /* scorecard sheet: printed card stock, warm off-white by day and charcoal by night */
   --ps-sheet: #fffcf3; /* a scorecard's paper: a step up from the desk in either theme */
   --ps-sheet-ink: var(--ps-night); /* typed and printed text on the sheet */
@@ -152,6 +162,7 @@
   --ps-rule: 2px solid var(--ps-ink); /* opens a finding or section */
   --ps-hairline: 1px solid var(--ps-edge); /* divides rows, frames panels */
   --ps-radius-sheet: 4px; /* a sheet of paper's barely rounded corners */
+  --ps-radius-block: 4px; /* a score block, one of a row */
   --ps-radius-pill: 9999px; /* buttons and segmented choices, the website's pill */
 
   /* motion: short and calm; every animation also has a prefers-reduced-motion rule */
@@ -160,6 +171,8 @@
   --ps-duration-slow: 300ms; /* a larger movement the eye should follow: the sign-in logo answering the pointer */
   --ps-duration-entrance: 900ms; /* a page's one deliberate first arrival: the sign-in form; never a working screen */
   --ps-duration-calm: 1200ms; /* one cycle of a looping wait: the loading dots and shimmer */
+  --ps-duration-blink: 6s; /* between blinks of a grading model's character: rare enough not to draw the eye */
+  --ps-delay-blink: 1.7s; /* how far apart neighbouring characters blink */
   --ps-delay-patience: 300ms; /* how long a loading state stays invisible, so a quick answer never flashes one */
   --ps-ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* arrivals: fast start, soft landing */
   --ps-ease-in: cubic-bezier(0.7, 0, 0.84, 0); /* departures: something closing or leaving */
@@ -212,6 +225,10 @@
     --ps-series-2: #d95926;
     --ps-series-3: #199e70;
     --ps-series-other: #6b7590;
+    --ps-model-openai: #f4f4f4;
+    --ps-on-model-openai: #111111;
+    --ps-model-other: #a9a3bd;
+    --ps-on-model-other: var(--ps-night);
     --ps-sheet: #29263a;
     --ps-sheet-ink: var(--ps-cream);
     --ps-sheet-muted: #d0cadb;
