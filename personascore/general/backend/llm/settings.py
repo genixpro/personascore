@@ -63,6 +63,11 @@ class ModelSettings(BaseModel):
         description="Model id for persona research. Uses the analysis model when omitted. "
         "Set it on both the API and worker when deploying them separately.",
     )
+    parallel_api_key: str = Field(
+        default="",
+        repr=False,
+        description="Parallel Search credential. Enables targeted evidence searches for persona research.",
+    )
     gemini_location: str = Field(
         default="global", description="Vertex AI location Gemini models are called in, when a model id names one."
     )

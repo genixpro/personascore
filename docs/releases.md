@@ -4,6 +4,8 @@ Use these notes to identify changes that affect setup, workflows, or integration
 
 ## December 24, 2026
 
+- Set `PARALLEL_API_KEY` to retrieve persona evidence through targeted Parallel searches. The configured research model writes from those excerpts, and each saved finding links to a retrieved source. See [targeted persona evidence](operations/configuration.md#targeted-persona-evidence).
+
 - Workspace → Team is one list of people and pending invitations. Invite from its first row, change a role or remove someone from the row's menu, and rename the workspace from the header. See [Team](design/v1.md#team).
 
 - Set `MODEL_RESEARCH` to select a model for persona research independently of card authoring. When omitted, research uses `MODEL_ANALYSIS`. See the [model settings](operations/settings-reference.md).

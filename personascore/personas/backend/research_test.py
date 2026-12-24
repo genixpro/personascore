@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, UserPromptPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
@@ -30,6 +30,7 @@ from personascore.general.backend.work.jobs import INTERRUPTED, JOB_LIMIT
 from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, JobKind, JobState, ResearchModule
 from personascore.ontology.backend.stored import now
 from personascore.personas.backend import research
+from personascore.personas.backend.parallel_research import EvidenceList, Passage
 from personascore.personas.backend.research import (
     CUT_OFF,
     INSTRUCTIONS,
@@ -377,6 +378,66 @@ async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job
     (request,) = seen
     prompts = [p.content for m in request if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, UserPromptPart)]
     assert len(prompts) == 1 and "Head of Product" in str(prompts[0]) and "acme.example" not in str(prompts[0])
+
+
+@pytest.mark.record_store
+@pytest.mark.integration
+async def test_parallel_research_cites_only_retrieved_passages(store: Store, project: Project, monkeypatch):
+    settings = Settings(model_research="gemini-4-neon", parallel_api_key="offline")
+    modules = [*persona().research_modules, ResearchModule.demographics]
+    target = await store.personas.insert(SCOPE, persona(research_modules=modules))
+    started = await start_research(store, settings, target, USER_ID)
+    url = "https://engineering.example.com/analytics"
+    excerpt = "Our product team lost tracking after releasing a redesigned checkout."
+    figure = "Product managers in Canada, 2025: 400 jobs"
+    record = (
+        '{"data":{"kind":"statistic","metric":"employment_count","population":"Product managers",'
+        '"geography":"Canada","start_year":2025,"coverage":"broader","unit":"people",'
+        '"statistic":"count","value":400},"quotes":["' + figure + '"]}'
+    )
+    searched = []
+
+    async def collect(*args, **kwargs):
+        searched.append(True)
+        return EvidenceList(
+            [
+                Passage("E1", url, "The analytics we lost", excerpt, ("practitioner write-ups",), None),
+                Passage(
+                    "E2", "https://stats.example.com/jobs", "Employment", figure, ("government and official data",), None
+                ),
+            ],
+            ["Head of Product practitioner write-ups"],
+        )
+
+    monkeypatch.setattr(research, "collect_evidence", collect)
+    response = ModelResponse(
+        parts=[
+            TextPart(
+                f"ROLE: Owns the roadmap. | evidence E1\n"
+                f"PAIN: {BREAKS} | evidence E1\n"
+                f"TRIGGER: {CREDITS} | evidence E99\n"
+                f"OBJECTION: {SPRINT}\n"
+                f"DEMOGRAPHIC_DATA: {record} | evidence E2\n"
+                f"DEMOGRAPHIC_DATA: {record.replace('400', '800')} | evidence E2"
+            )
+        ]
+    )
+    llm, seen = researching(response, store)
+    await execute_research(Workbench(store, llm, settings), SCOPE, started.id)
+
+    assert searched == [True]
+    found = await store.research.latest_for(SCOPE, "per_1")
+    assert found is not None
+    assert found.model == "gemini-4-neon"
+    assert [claim.statement for claim in found.claims] == [BREAKS]
+    assert [(source.url, source.excerpts) for source in found.sources] == [
+        (url, [excerpt]),
+        ("https://stats.example.com/jobs", [figure]),
+    ]
+    assert found.demographics is not None and len(found.demographics) == 1
+    assert found.searches == ["Head of Product practitioner write-ups"]
+    (request,) = seen
+    assert excerpt in str(request) and "acme.example" not in str(request)
 
 
 @pytest.mark.record_store

@@ -52,6 +52,7 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | `openai_api_key` | `OPENAI_API_KEY` | Worker project key for OpenAI grading, on demand and through the Batch API. |
 | `model_analysis` | `MODEL_ANALYSIS` | Model id for card authoring and fallback for persona research. |
 | `model_research` | `MODEL_RESEARCH` | Model id for persona research. Uses the analysis model when omitted. Set it on both the API and worker when deploying them separately. |
+| `parallel_api_key` | `PARALLEL_API_KEY` | Parallel Search credential. Enables targeted evidence searches for persona research. |
 | `gemini_location` | `GEMINI_LOCATION` | Vertex AI location Gemini models are called in, when a model id names one. |
 | `effort_extract` | `EFFORT_EXTRACT` | Effort level (`low`, `medium`, `high`, `xhigh`, `max`; Gemini's thinking level, capped at `high`) for calls that name none. |
 | `effort_analysis` | `EFFORT_ANALYSIS` | Effort level (`low`, `medium`, `high`, `xhigh`, `max`) for research, authoring and grading calls. |

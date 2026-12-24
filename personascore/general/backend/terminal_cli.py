@@ -51,6 +51,7 @@ from personascore.ontology.backend.ids import new_id
 from personascore.ontology.backend.scope import WorkspaceScope
 from personascore.personas.backend import committees, personas
 from personascore.personas.backend.committees import committee_patch
+from personascore.personas.backend.parallel_research import ParallelSearchError
 from personascore.personas.backend.research import research_persona, start_research
 from personascore.personas.backend.schemas import CommitteeCreate, CommitteeEdit, PersonaCreate
 from personascore.personas.backend.suggestions import start_suggestions, suggest_personas
@@ -346,6 +347,8 @@ def research(
         llm = foreground_llm(ws, target.scope)
         try:
             result = await research_persona(llm, get_settings(), role, target)
+        except ParallelSearchError as error:
+            raise ValueError(str(error)) from None
         finally:
             await llm.aclose()
         # Only completed research is published in a foreground workspace.
