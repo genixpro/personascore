@@ -128,6 +128,11 @@ class Settings(  # pyright: ignore[reportIncompatibleVariableOverride]  # BaseSe
             self.model_extract = self.model_analysis
 
     @property
+    def research_model(self) -> str:
+        """The model used to research a persona."""
+        return self.model_research or self.model_analysis
+
+    @property
     def standard_model(self) -> str:
         """The model or fixed panel a new Standard score will run."""
         if self.standard_judge_model:

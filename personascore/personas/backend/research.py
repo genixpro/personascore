@@ -634,7 +634,7 @@ async def research_persona(
         consumer_agent if persona.purchase_context == PurchaseContext.consumer else agent,
         prompt_for(persona, project, persona_sid=persona_sid),
         purpose=f"research {persona_sid or persona.id}",
-        model=settings.model_analysis,
+        model=settings.research_model,
         call=CallSettings(max_tokens=OUTPUT_LIMIT, effort="medium"),
         limits=UsageLimits(request_limit=REQUEST_LIMIT),
     )
@@ -669,7 +669,7 @@ async def research_persona(
         persona_id=persona.id,
         job_id=job.id if job else None,
         foreground=job is None,
-        model=settings.model_analysis,
+        model=settings.research_model,
         role_confidence=found.role_confidence,
         role_summary=found.role_summary,
         role_source_ids=found.role_source_ids,

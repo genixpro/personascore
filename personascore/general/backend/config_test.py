@@ -75,6 +75,7 @@ def test_fresh_laptop_selects_direct_models_from_its_only_key():
     settings = Settings.model_validate({"deployment_preset": "local", "anthropic_api_key": "offline"})
     assert settings.model_analysis == "anthropic:claude-haiku-5-5"
     assert settings.model_extract == settings.model_analysis
+    assert settings.research_model == settings.model_analysis
 
 
 def test_explicit_grader_does_not_change_the_extraction_model():

@@ -36,9 +36,11 @@ def feature_issues(settings: Settings, *, grade: str | None = None, verify_worke
     if grade.startswith("compatible:") and not settings.compatible_pdf_input:
         scoring = "COMPATIBLE_PDF_INPUT for a PDF-capable endpoint"
     # A chat-completions endpoint provides no standard contract for returning grounded web citations.
-    research = missing_setting(settings, settings.model_analysis)
-    if settings.model_analysis.startswith(("compatible:", "openai:")) or settings.model_analysis.startswith("gpt-"):
-        research = "MODEL_ANALYSIS with cited web search and fetch"
+    research_model = settings.research_model
+    research = missing_setting(settings, research_model)
+    if research_model.startswith(("compatible:", "openai:", "gpt-")):
+        research = "MODEL_RESEARCH or MODEL_ANALYSIS with cited web search and fetch"
+    # Artwork and calibration have independently configured model capabilities.
     embedding = settings.model_embedding or ""
     image = settings.image_generation_model
     artwork = (

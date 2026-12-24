@@ -4,6 +4,8 @@ Use these notes to identify changes that affect setup, workflows, or integration
 
 ## December 24, 2026
 
+- Set `MODEL_RESEARCH` to select a model for persona research independently of card authoring. When omitted, research uses `MODEL_ANALYSIS`. See the [model settings](operations/settings-reference.md).
+
 - The web app waits for a backend that is still starting and says so, in place of an error after a gateway timeout. A static host can publish the public sign-in settings in the page so sign-in is available during that wait. The API still serves the web app for local and self-hosted installations, and no setup changes. See [starting while the backend is asleep](design/visual-system.md#starting-while-the-backend-is-asleep).
 
 - The persona API and portable definitions accept an optional purchase context for the internal consumer pilot. Consumer research and described scorecards use personal or household buying decisions. See [the pilot](design/v1.md#internal-consumer-pilot).

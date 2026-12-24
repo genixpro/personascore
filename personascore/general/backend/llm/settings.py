@@ -56,7 +56,12 @@ class ModelSettings(BaseModel):
     )
     model_analysis: str = Field(
         default="gemini-3.8-flash",
-        description="Model id (Gemini or Claude) for research and card authoring.",
+        description="Model id for card authoring and fallback for persona research.",
+    )
+    model_research: str | None = Field(
+        default=None,
+        description="Model id for persona research. Uses the analysis model when omitted. "
+        "Set it on both the API and worker when deploying them separately.",
     )
     gemini_location: str = Field(
         default="global", description="Vertex AI location Gemini models are called in, when a model id names one."

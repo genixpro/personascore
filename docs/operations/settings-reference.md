@@ -50,7 +50,8 @@ See the [configuration guide](configuration.md) for file selection, precedence a
 | `compatible_base_url` | `COMPATIBLE_BASE_URL` | Operator-owned OpenAI-compatible chat endpoint. |
 | `compatible_api_key` | `COMPATIBLE_API_KEY` | Key scoped to the compatible endpoint. |
 | `openai_api_key` | `OPENAI_API_KEY` | Worker project key for OpenAI grading, on demand and through the Batch API. |
-| `model_analysis` | `MODEL_ANALYSIS` | Model id (Gemini or Claude) for research and card authoring. |
+| `model_analysis` | `MODEL_ANALYSIS` | Model id for card authoring and fallback for persona research. |
+| `model_research` | `MODEL_RESEARCH` | Model id for persona research. Uses the analysis model when omitted. Set it on both the API and worker when deploying them separately. |
 | `gemini_location` | `GEMINI_LOCATION` | Vertex AI location Gemini models are called in, when a model id names one. |
 | `effort_extract` | `EFFORT_EXTRACT` | Effort level (`low`, `medium`, `high`, `xhigh`, `max`; Gemini's thinking level, capped at `high`) for calls that name none. |
 | `effort_analysis` | `EFFORT_ANALYSIS` | Effort level (`low`, `medium`, `high`, `xhigh`, `max`) for research, authoring and grading calls. |

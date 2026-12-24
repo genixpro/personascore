@@ -344,17 +344,21 @@ async def test_the_organization_s_daily_cap_refuses_the_next_run(store: Store):
 @pytest.mark.record_store
 @pytest.mark.component
 async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job(store: Store, project: Project):
-    started = await _started(store)
+    settings = Settings(model_analysis="gemini-3.8-flash", model_research="gemini-4-neon")
+    target = await _persona(store)
+    quote = await offer(store, settings, SCOPE, "research", target.id)
+    assert quote.model == "gemini-4-neon"
+    started = await start_research(store, settings, target, USER_ID, quote.id)
     llm, seen = researching(RESPONSE, store)
     llm.cost_usd = 0.1218
-    await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, started.id)
+    await execute_research(Workbench(store, llm, settings, locate), SCOPE, started.id)
 
     found = await store.research.latest_for(SCOPE, "per_1")
     assert found is not None
     assert (found.persona_id, found.job_id, found.model, found.created_by) == (
         "per_1",
         started.id,
-        SETTINGS.model_analysis,
+        "gemini-4-neon",
         USER_ID,
     )
     assert [c.statement for c in found.findings] == [BREAKS, SPRAWL, CREDITS]

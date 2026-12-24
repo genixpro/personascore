@@ -83,6 +83,8 @@ async def offer(
         judge = saved.config
     model = settings.standard_model if standard else settings.model_analysis
     model = (settings.premium_model or model) if tier == "premium" else model
+    if action == "research":
+        model = settings.research_model
     _require_provider(settings, action, model, judge)
     if settings.billing_mode == "unmetered":
         unit = Decimal(0)
