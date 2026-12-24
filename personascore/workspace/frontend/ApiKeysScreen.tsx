@@ -114,7 +114,7 @@ function Inventory({ workspace }: { workspace: string }) {
         secondary={
           <Link
             button="sec"
-            href="/developers"
+            href="https://personascore.app/docs/"
             target="_blank"
             rel="noopener"
             iconEnd="external"

@@ -297,19 +297,21 @@ async def test_expired_keys_cannot_authenticate_or_issue_a_replacement(store, pr
         assert (await client.post(f"{base}/{key['key']['id']}/rotate")).status_code == 404
 
 
-async def test_developer_reference_describes_only_customer_operations(store, monkeypatch):
-    """Public resources need no key and all documented operations have a browsable reference."""
+async def test_developer_contract_is_public_and_the_old_guide_leads_to_the_docs_site(store, monkeypatch):
+    """The contract needs no key and lists only customer operations; the guide's old addresses redirect for good."""
     async with api_client(store, monkeypatch) as client:
         spec = (await client.get("/api/v1/openapi.json")).json()
-        reference = await client.get("/developers/reference")
-        assert reference.status_code == 200
-        for path, commands in spec["paths"].items():
+        assert spec["paths"]
+        for path in spec["paths"]:
             assert path.startswith("/api/v1/")
-            for operation in commands.values():
-                assert f'id="{operation["operationId"]}"' in reference.text
         assert "api-keys" not in spec["paths"]
-        assert (await client.get("/developers")).status_code == 200
-        assert "--ps-font-sans" in (await client.get("/developers/style.css")).text
+        moved = {
+            "/developers": "https://personascore.app/docs/",
+            "/developers/reference": "https://personascore.app/docs/api/",
+        }
+        for old, new in moved.items():
+            reply = await client.get(old)
+            assert (reply.status_code, reply.headers["location"]) == (301, new)
 
 
 async def test_read_grant_is_limited_to_its_project_even_inside_the_workspace(store, project, monkeypatch):

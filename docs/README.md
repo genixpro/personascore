@@ -19,7 +19,7 @@
 | Credential | Use it for | Start here |
 | --- | --- | --- |
 | Personal CLI login | Interactive commands as your signed-in account. | [Hosted CLI session](design/cli.md#personal-hosted-sessions) |
-| Scoped API key | Server-side REST or unattended document scoring against the selected project or workspace. | [Developer quickstart](https://app.personascore.app/developers#score) and [OpenAPI](api/v1/openapi.json) |
+| Scoped API key | Server-side REST or unattended document scoring against the selected project or workspace. | [Developer quickstart](https://personascore.app/docs/quickstart/) and [OpenAPI](api/v1/openapi.json) |
 | MCP grant | An agent explicitly approved by a workspace owner. | [Agent setup](operations/agent-setup.md) and [connection design](design/agent-connections.md) |
 
 See [public API design](design/public-api.md) for native document submission and [semantic IDs](design/semantic-ids.md) for references shared by REST and MCP.

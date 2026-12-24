@@ -69,7 +69,7 @@ export function AgentConnectionsScreen() {
         secondary={
           <Link
             button="sec"
-            href="/developers#agents"
+            href="https://personascore.app/docs/agents/"
             target="_blank"
             rel="noopener"
             iconEnd="external"

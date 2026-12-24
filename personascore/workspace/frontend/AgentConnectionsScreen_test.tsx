@@ -17,7 +17,7 @@ it("shows the hosted connection URL when the workspace has no connected agents",
   expect(await screen.findByText("https://canonical.example/api/mcp")).toBeTruthy();
   expect(screen.getByText("No agents connected yet.")).toBeTruthy();
   const guide = screen.getByRole("link", { name: "Setup guide (opens in a new tab)" });
-  expect(guide.getAttribute("href")).toBe("/developers#agents");
+  expect(guide.getAttribute("href")).toBe("https://personascore.app/docs/agents/");
   expect(guide.getAttribute("target")).toBe("_blank");
 });
 

@@ -104,4 +104,4 @@ Tell the person:
 - what is left for them to do;
 - one thing to try, such as “Which project can you access, and what do its personas care about?”
 
-For what a connected agent can do, read the developer guide at https://app.personascore.app/developers.
+For what a connected agent can do, read the developer guide at https://personascore.app/docs/.

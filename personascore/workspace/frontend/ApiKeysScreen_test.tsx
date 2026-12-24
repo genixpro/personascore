@@ -103,7 +103,7 @@ it("opens the server-rendered developer guide in a separate tab", async () => {
   });
   await renderScreens(workspaceScreens, "/w/workspace_1/settings/api-keys");
   const guide = await screen.findByRole("link", { name: "Developer guide (opens in a new tab)" });
-  expect(guide.getAttribute("href")).toBe("/developers");
+  expect(guide.getAttribute("href")).toBe("https://personascore.app/docs/");
   expect(guide.getAttribute("target")).toBe("_blank");
 });
 

@@ -5,7 +5,8 @@ credential without stopping the integration. Workspace owners manage credentials
 Scoring integrations list current scorecards, quote the page and selected revision IDs, then read the per-card results from one capture. Read access is the default. Editing project data, starting work and creating projects require separate grants.
 Workspace reach requires an explicit choice. Human accounts control purchases and key administration.
 
-Start with the [developer quickstart](https://app.personascore.app/developers#score) for a runnable website scoring example. The [versioned OpenAPI contract](../api/v1/openapi.json) defines request and response shapes.
+Start with the [developer quickstart](https://personascore.app/docs/quickstart/) for a runnable website scoring example.
+The developer docs are published with the website at `personascore.app/docs/`, with a generated [API reference](https://personascore.app/docs/api/). The app links to them from **API keys** and **Agent connections** in a new tab, and its former guide addresses, `/developers` and `/developers/reference`, redirect there permanently. The app still serves the contract at `/api/v1/openapi.json`. The [versioned OpenAPI contract](../api/v1/openapi.json) defines request and response shapes.
 Use the [credential chooser](../README.md#integrate) to select a credential for the workflow.
 
 Every workspace owner can issue keys; there is no enrollment list (owner decision, 2026-12-09, when feature
@@ -15,8 +16,8 @@ charge-safe retry and overlapping key rotation as they change.
 
 ## Verification
 
-The local pilot exercised owner issuance and revocation from the browser, the developer guide in light and dark
-themes at 390 and 1440 pixels, and each published quickstart code block against a fixture server. The API suite
+The local pilot exercised owner issuance and revocation from the browser, and the developer guide in light and dark
+themes at 390 and 1440 pixels. The website repository now runs each published quickstart code block against a fixture server. The API suite
 drives research, grading and capture retrieval with offline doubles. Billing-on and billing-off concurrency cases
 check the number of jobs and reservations. Each public route is also exercised with an out-of-scope target.
 
