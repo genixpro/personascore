@@ -26,6 +26,7 @@ import pytest
 from pydantic_ai import models
 from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError
+from typer import rich_utils
 
 from personascore.general.backend import work
 from personascore.general.backend.config import REPO_ROOT, Settings, get_settings
@@ -38,6 +39,10 @@ from personascore.ontology.backend.enums import MemberRole
 # still work. Set at import, before any test runs, so a test that forgets to fake the model fails instead of calling
 # Vertex AI. llm_testing.FakeVertex lifts it only around its in-memory transport.
 models.ALLOW_MODEL_REQUESTS = False
+
+# Typer styles its output whenever GITHUB_ACTIONS or FORCE_COLOR is set, even when a test captures it, and the codes
+# split the words a test looks for. Read plain output everywhere.
+rich_utils.FORCE_TERMINAL = False
 
 # Fixed ids are safe here: every test session has its own database, so no other run can see them.
 USER_ID = "user_test"
