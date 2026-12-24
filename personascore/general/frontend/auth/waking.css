@@ -1,0 +1,3 @@
+/* The wait while a sleeping backend starts: the mark, the shared loading state and one line on why. */
+.waking { display: grid; justify-items: center; gap: var(--ps-space-2); max-width: 44ch; text-align: center; }
+.waking-note { color: var(--ps-text-muted); }

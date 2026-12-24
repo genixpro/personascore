@@ -162,6 +162,105 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Publish `cfg` in the page, as the static host does for the hosted app. */
+function publishConfig(cfg: ConfigOut) {
+  const script = document.createElement("script");
+  script.type = "application/json";
+  script.id = "boot-config";
+  script.textContent = JSON.stringify(cfg);
+  document.head.append(script);
+}
+
+describe("while the backend wakes up", () => {
+  /** Answers held until the test releases them, as a cold backend does. */
+  let release: (r: Response) => void;
+  const answer = (response: Response) =>
+    act(() => {
+      release(response);
+      return Promise.resolve();
+    });
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve;
+          }),
+      ),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.querySelector("#boot-config")?.remove();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("explains a long wait, but not a short one", async () => {
+    renderGate(null);
+    expect(screen.queryByText(/Waking up/), "an ordinary start says nothing about waking").toBeNull();
+    await wait(2000);
+    expect(screen.getByRole("status").textContent).toContain("Waking up Persona Score");
+    expect(screen.getByText(/goes to sleep when nobody is using it/)).toBeTruthy();
+  });
+
+  it("keeps waiting through gateway timeouts and opens once the backend answers", async () => {
+    renderGate(null);
+    await wait(2000);
+    await answer(new Response("<html>timeout</html>", { status: 504 }));
+    await wait(3000);
+    expect(screen.queryByRole("alert"), "a gateway timeout is part of waking").toBeNull();
+    await answer(Response.json(config("dev@example.com")));
+    expect((await screen.findByLabelText("Signed in as")).textContent).toBe("dev:dev@example.com");
+  });
+
+  it("stops waiting after three minutes and offers a retry", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("", { status: 503 }))),
+    );
+    renderGate(null);
+    await wait(190_000);
+    expect(screen.getByRole("alert").textContent).toContain("Persona Score could not start");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("offers sign-in from the published settings before the backend answers", async () => {
+    publishConfig({ ...config(null), auth_mode: "firebase" });
+    renderGate(null);
+    await firebaseSays(null);
+    await wait(2000);
+    expect(screen.getByRole("button", { name: /Google/ })).toBeTruthy();
+    // Signed in, but the app itself waits for the server's own settings.
+    act(() => fb.listener?.(fakeUser("u1", "pat@example.com")));
+    expect(screen.queryByLabelText("Signed in as")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Waking up Persona Score");
+    await answer(Response.json({ ...config(null), auth_mode: "firebase" }));
+    await firebaseSays(fakeUser("u1", "pat@example.com"));
+    expect((await screen.findByLabelText("Signed in as")).textContent).toBe("firebase:pat@example.com");
+  });
+
+  it("lets the server's delegated session replace the published settings", async () => {
+    publishConfig({ ...config(null), auth_mode: "firebase" });
+    renderGate(null);
+    await firebaseSays(null);
+    await answer(Response.json({ ...config(null), auth_mode: "firebase", agent_session: true }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await answer(Response.json({ user_id: "agent_1", name: "Test client", workspaces: [] }));
+    expect((await screen.findByLabelText("Signed in as")).textContent).toBe("agent:Agent · Test client");
+  });
+
+  it("ignores unusable published settings", async () => {
+    publishConfig({ ...config("dev@example.com"), auth_mode: "firebase" });
+    document.querySelector("#boot-config")!.textContent = "not json";
+    renderGate(null);
+    await wait(2000);
+    expect(fb.initialized).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toContain("Waking up");
+  });
+});
+
 describe("AuthProvider", () => {
   it("opens a delegated browser session without loading Firebase", async () => {
     vi.stubGlobal(

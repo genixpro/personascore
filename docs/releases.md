@@ -2,6 +2,10 @@
 
 Use these notes to identify changes that affect setup, workflows, or integrations. The [operator runbook](operations/troubleshooting.md#deploy-and-roll-back) covers preparing and validating a deployment.
 
+## December 24, 2026
+
+- The web app waits for a backend that is still starting and says so, in place of an error after a gateway timeout. A static host can publish the public sign-in settings in the page so sign-in is available during that wait. The API still serves the web app for local and self-hosted installations, and no setup changes. See [starting while the backend is asleep](design/visual-system.md#starting-while-the-backend-is-asleep).
+
 ## December 10, 2026
 
 - The website installer and fresh-clone guide support the unified installation configuration. Start with the [CLI guide](design/cli.md#install-from-the-website) or [configuration guide](operations/configuration.md).

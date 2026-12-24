@@ -1,6 +1,7 @@
 /**
  * Sign-in for the web app. Loads `/api/config` first, which says whether the server runs with a fixed local user
- * (`auth_dev_user`, no sign-in) or with Firebase Authentication (Google, Microsoft or email and password). Until there is
+ * (`auth_dev_user`, no sign-in) or with Firebase Authentication (Google, Microsoft or email and password). A slow answer
+ * is waited out, and Firebase sign-in can begin from settings published in the page (waking.tsx). Until there is
  * a session, AuthProvider renders the boot or sign-in page instead of the app; inside it, useSession gives the
  * signed-in user.
  */
@@ -16,6 +17,7 @@ import { PasswordSignIn } from "./PasswordSignIn";
 import { VerifyPasswordEmail } from "./VerifyPasswordEmail";
 import { addPassword, emailActionSettings, passwordLinkProvider, popupProvider } from "./password";
 import { PROVIDER_NAME, SignInPage, type SignInProvider } from "./SignInPage";
+import { publishedConfig, Starting, useSlow, whenAwake } from "./waking";
 
 /** The signed-in user as the app sees it. */
 interface Session {
@@ -166,8 +168,15 @@ const SIGN_IN_PROVIDERS: readonly SignInProvider[] = ["google", "microsoft"];
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // The config never changes while the page is open (it is the server's deployment settings), so it is never stale.
-  const configQuery = useQuery({ queryKey: keys.config, queryFn: api.config, staleTime: Infinity });
-  const config = configQuery.data;
+  const configQuery = useQuery({
+    queryKey: keys.config,
+    queryFn: () => whenAwake(api.config),
+    staleTime: Infinity,
+  });
+  // Until the server answers, the settings published in the page can restore or start a Firebase session.
+  const [published] = useState(publishedConfig);
+  const config = configQuery.data ?? published ?? undefined;
+  const slow = useSlow(configQuery.isPending);
   const installation = config?.auth_mode === "password" || config?.auth_mode === "oidc";
   const agent = useQuery({
     queryKey: keys.me,
@@ -347,13 +356,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [agent.data, config, user, signOut, linkProvider, emailVerified, installation]);
 
-  if (configQuery.isPending) {
-    return (
-      <div className="boot">
-        <Loading compact label={`Starting ${PRODUCT_NAME}`} />
-      </div>
-    );
-  }
+  // A visitor known to be signed out can sign in during a long wait. Everything else needs the server's settings,
+  // which alone say whether this browser holds a delegated session.
+  if (configQuery.isPending && !(slow && needsFirebase && auth && user === null)) return <Starting slow={slow} />;
   if (configQuery.isError) {
     return (
       <div className="boot">

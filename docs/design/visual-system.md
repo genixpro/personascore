@@ -57,6 +57,15 @@ from a single grading, preserved citations after assessment parsing, and distinc
 
 Keep the shell and page heading usable during reads. Give the waiting region an accessible status. Show a retry for failed initial reads. Preserve a resolved view during a background refresh while clearly reporting a refresh failure. Keep submitted drafts recoverable and prevent duplicate submissions.
 
+### Starting while the backend is asleep
+
+A founder opening the hosted app after a quiet spell needs to know it is coming, because the backend scales to zero and can take a minute to answer. The page itself comes from a static host. Every address opens on the same start-up page, before the shell.
+
+- An ordinary start shows only the short starting state. After 1.5 seconds the page says Persona Score is waking up, why, and that it will open by itself.
+- Gateway timeouts and unavailable answers are part of waking. The page keeps asking for three minutes, then reports that the app could not start and offers a retry. Other failures are reported straight away.
+- A signed-out visitor can sign in during a long wait, using the public Firebase settings published in the page. The app opens only after the server's own settings arrive, because only the server can see a delegated agent session.
+- The remembered theme applies during the wait. Development and self-hosted installations publish no settings and follow the same states.
+
 ## Acceptance checks
 
 Exercise an initial read, empty result, failure and retry, and data refresh. Use fixture data for UI tests and the browser gate. Verify the accessible name and state of every control and respect reduced-motion preferences.
