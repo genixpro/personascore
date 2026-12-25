@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+import re
+from collections import Counter
+from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
 import httpx
@@ -17,9 +19,11 @@ from personascore.general.backend.web.links import public_page
 from personascore.ontology.backend.enums import PurchaseContext, ResearchModule
 
 SEARCH_URL = "https://api.parallel.ai/v1/search"
-RESULTS_PER_SEARCH = 3
+RESULTS_PER_SEARCH = 9
+PAGES_PER_CATEGORY = 5
 EXCERPTS_PER_PAGE = 2
-EXCERPT_CHARS = 1200
+EXCERPT_CHARS = 1600
+SHARED_PLATFORMS = {"reddit.com", "linkedin.com", "medium.com", "substack.com", "youtube.com"}
 TRACKING = {"fbclid", "gclid", "msclkid"}
 
 BUYING_MODULES = {ResearchModule.triggers, ResearchModule.objections, ResearchModule.buying}
@@ -83,7 +87,7 @@ def plan(persona: Persona, project: Project) -> list[Search]:
     category = (project.product.category or "")[:100]
     # Queries leave the workspace, so only the role, segment and public product category go into them.
     audience = " ".join(filter(None, (role, segment)))
-    subject = " ".join(filter(None, (audience, category)))
+    subject = " ".join(filter(None, (role, category)))
     scope = f" Audience: {audience}." + (f" Product category: {category}." if category else "")
 
     def search(label: str, objective: str, topic: str, first: str, second: str) -> Search:
@@ -114,6 +118,20 @@ def plan(persona: Persona, project: Project) -> list[Search]:
             "workflow examples",
             "practical field evidence",
         ),
+        search(
+            "independent interviews",
+            "Find independent trade or consumer reporting that quotes people in this audience about actual decisions.",
+            subject,
+            "independent interview lessons",
+            "trade press firsthand account",
+        ),
+        search(
+            "operational case reports" if not consumer else "long-term use accounts",
+            "Find specific cases about implementation, handoffs, day-to-day use and tradeoffs over time.",
+            subject,
+            "implementation workflow case study",
+            "long term use lessons learned",
+        ),
     ]
     # Buying accounts can explain specific choices and events that a role description cannot establish.
     if modules & BUYING_MODULES:
@@ -132,7 +150,7 @@ def plan(persona: Persona, project: Project) -> list[Search]:
             search(
                 "job descriptions",
                 "Find employer-authored job descriptions for role responsibilities and tools.",
-                audience,
+                role,
                 "job description responsibilities",
                 "careers tools responsibilities",
             )
@@ -153,7 +171,7 @@ def plan(persona: Persona, project: Project) -> list[Search]:
             search(
                 "government and official data",
                 "Find primary public statistics with the measured population, dates, definitions and geography.",
-                audience,
+                role,
                 "government statistics demographics",
                 "official population data",
             )
@@ -164,7 +182,7 @@ def plan(persona: Persona, project: Project) -> list[Search]:
             search(
                 "surveys and studies",
                 "Find original studies with a stated methodology and sample matching the audience.",
-                audience,
+                role,
                 "survey respondents methodology",
                 "study sample population",
             )
@@ -175,7 +193,7 @@ def plan(persona: Persona, project: Project) -> list[Search]:
             search(
                 "occupational profiles",
                 "Find primary occupational profiles with published measures of work styles, values and interests.",
-                audience,
+                role,
                 "O*NET work styles ratings",
                 "occupational work values interests profile",
             )
@@ -198,7 +216,18 @@ class Response(BaseModel):
     results: list[Result] = Field(description="Pages and excerpts returned in search rank order.")
 
 
-def _page_key(url: str) -> tuple[str, str, tuple[tuple[str, str], ...]]:
+type PageKey = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+def publisher_of(url: str) -> str:
+    """Group ordinary subdomains for diversity and corroboration checks."""
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    labels = host.split(".")
+    suffix_is_regional = len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in {"ac", "co", "com", "edu", "gov", "org"}
+    return ".".join(labels[-(3 if suffix_is_regional else 2) :])
+
+
+def _page_key(url: str) -> PageKey:
     parts = urlsplit(url)
     query = tuple(
         sorted(
@@ -210,10 +239,22 @@ def _page_key(url: str) -> tuple[str, str, tuple[tuple[str, str], ...]]:
     return ((parts.hostname or "").removeprefix("www."), parts.path.rstrip("/"), query)
 
 
-def assemble(searches: list[Search], responses: list[Response]) -> EvidenceList:
-    """Screen addresses and merge repeated pages, retaining their search categories and strongest excerpts."""
-    pages: dict[tuple[str, str, tuple[tuple[str, str], ...]], tuple[Result, list[str], list[str]]] = {}
+@dataclass
+class RankedEvidencePage:
+    """A page with the excerpts and categories collected across search requests."""
+
+    url: str
+    title: str
+    published: str | None
+    categories: list[str] = field(default_factory=list[str])
+    excerpts: list[str] = field(default_factory=list[str])
+
+
+def _ranked_pages(searches: list[Search], responses: list[Response]) -> list[list[RankedEvidencePage]]:
+    pages: dict[PageKey, RankedEvidencePage] = {}
+    groups: list[list[RankedEvidencePage]] = []
     for search, response in zip(searches, responses, strict=True):
+        group: dict[PageKey, RankedEvidencePage] = {}
         for result in response.results[:RESULTS_PER_SEARCH]:
             url = public_page(result.url)
             excerpts = [text.strip()[:EXCERPT_CHARS] for text in result.excerpts if text.strip()]
@@ -221,19 +262,46 @@ def assemble(searches: list[Search], responses: list[Response]) -> EvidenceList:
                 continue
             # Track every matching category but preserve only one copy of each excerpt.
             key = _page_key(url)
-            _, categories, combined = pages.setdefault(key, (result.model_copy(update={"url": url}), [], []))
-            if search.category not in categories:
-                categories.append(search.category)
-            combined.extend(text for text in dict.fromkeys(excerpts[:EXCERPTS_PER_PAGE]) if text not in combined)
+            page = pages.setdefault(key, RankedEvidencePage(url, result.title, result.publish_date))
+            group[key] = page
+            if search.category not in page.categories:
+                page.categories.append(search.category)
+            page.excerpts.extend(text for text in dict.fromkeys(excerpts) if text not in page.excerpts)
+        groups.append(list(group.values()))
+    return groups
+
+
+def _select_pages(groups: list[list[RankedEvidencePage]]) -> list[RankedEvidencePage]:
+    pages: dict[str, RankedEvidencePage] = {}
+    category_counts: Counter[int] = Counter()
+    publishers: Counter[str] = Counter()
+    passages: set[str] = set()
+    # Take one rank at a time across categories and leave room for less represented publishers.
+    for rank in range(RESULTS_PER_SEARCH):
+        for index, group in enumerate(groups):
+            if rank >= len(group) or category_counts[index] >= PAGES_PER_CATEGORY:
+                continue
+            page = group[rank]
+            host = publisher_of(page.url)
+            # A mirrored excerpt counts once, even when it was found under different publisher domains.
+            passage = re.sub(r"\W+", " ", page.excerpts[0].casefold()).strip()[:400]
+            if page.url in pages or passage in passages or publishers[host] >= (4 if host in SHARED_PLATFORMS else 2):
+                continue
+            pages[page.url] = page
+            category_counts[index] += 1
+            publishers[host] += 1
+            passages.add(passage)
+    return list(pages.values())
+
+
+def assemble(searches: list[Search], responses: list[Response]) -> EvidenceList:
+    """Screen addresses, deduplicate pages and select excerpts across categories and publishers."""
+    pages = _select_pages(_ranked_pages(searches, responses))
     # Assign IDs after deduplicating so two searches finding the same excerpt never make it look independent.
     passages = [
-        Passage(f"E{index}", result.url, result.title[:240], excerpt, tuple(categories), result.publish_date)
-        for index, (result, excerpt, categories) in enumerate(
-            (
-                (result, excerpt, categories)
-                for result, categories, excerpts in pages.values()
-                for excerpt in excerpts[:EXCERPTS_PER_PAGE]
-            ),
+        Passage(f"E{index}", page.url, page.title[:240], excerpt, tuple(page.categories), page.published)
+        for index, (page, excerpt) in enumerate(
+            ((page, excerpt) for page in pages for excerpt in page.excerpts[:EXCERPTS_PER_PAGE]),
             start=1,
         )
     ]
@@ -243,7 +311,7 @@ def assemble(searches: list[Search], responses: list[Response]) -> EvidenceList:
 async def collect_evidence(persona: Persona, project: Project, api_key: str) -> EvidenceList:
     """Run independent searches together; incomplete provider requests never reach the writer."""
     searches = plan(persona, project)
-    async with httpx.AsyncClient(timeout=18, follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=35, follow_redirects=False) as client:
 
         async def retrieve(search: Search) -> Response:
             response = await client.post(
@@ -253,6 +321,7 @@ async def collect_evidence(persona: Persona, project: Project, api_key: str) -> 
                     "objective": search.objective,
                     "search_queries": list(search.queries),
                     "mode": "advanced",
+                    "max_chars_total": 12000,
                     "advanced_settings": {"max_results": RESULTS_PER_SEARCH},
                 },
             )

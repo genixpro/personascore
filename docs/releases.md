@@ -4,6 +4,8 @@ Use these notes to identify changes that affect setup, workflows, or integration
 
 ## December 24, 2026
 
+- Parallel persona research searches a larger set of candidates across evidence types and publishers. A separate evidence review checks findings and supporting excerpts before saving the report. See [targeted persona evidence](design/v1.md#targeted-persona-evidence).
+
 - Set `PARALLEL_API_KEY` to retrieve persona evidence through targeted Parallel searches. The configured research model writes from those excerpts, and each saved finding links to a retrieved source. See [targeted persona evidence](operations/configuration.md#targeted-persona-evidence).
 
 - Workspace → Team is one list of people and pending invitations. Invite from its first row, change a role or remove someone from the row's menu, and rename the workspace from the header. See [Team](design/v1.md#team).

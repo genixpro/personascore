@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from personascore.conftest import PROJECT_ID, USER_ID, WORKSPACE_ID
@@ -30,14 +31,16 @@ from personascore.general.backend.work.jobs import INTERRUPTED, JOB_LIMIT
 from personascore.ontology.backend.enums import Backing, ClaimKind, EvidenceKind, JobKind, JobState, ResearchModule
 from personascore.ontology.backend.stored import now
 from personascore.personas.backend import research
-from personascore.personas.backend.parallel_research import EvidenceList, Passage
+from personascore.personas.backend.parallel_research import EvidenceList, ParallelSearchError, Passage
 from personascore.personas.backend.research import (
     CUT_OFF,
+    EVIDENCE_REVIEW_INCOMPLETE,
     INSTRUCTIONS,
     LABELS,
     NOTHING_FOUND,
     OUTAGE,
     PERSONA_GONE,
+    SEARCH_OUTAGE,
     TASK,
     UNEXPECTED,
     ResearchRefusedError,
@@ -46,6 +49,7 @@ from personascore.personas.backend.research import (
     kind_of,
     prompt_for,
     read_answer,
+    research_persona,
     research_task,
     site_of,
     start_research,
@@ -382,13 +386,16 @@ async def test_a_run_stores_what_was_found_with_its_sources_and_finishes_the_job
 
 @pytest.mark.record_store
 @pytest.mark.integration
-async def test_parallel_research_cites_only_retrieved_passages(store: Store, project: Project, monkeypatch):
+@pytest.mark.parametrize("incomplete_review", [False, True])
+async def test_parallel_research_cites_only_retrieved_passages(
+    store: Store, project: Project, monkeypatch, incomplete_review: bool
+):
     settings = Settings(model_research="gemini-4-neon", parallel_api_key="offline")
     modules = [*persona().research_modules, ResearchModule.demographics]
     target = await store.personas.insert(SCOPE, persona(research_modules=modules))
     started = await start_research(store, settings, target, USER_ID)
     url = "https://engineering.example.com/analytics"
-    excerpt = "Our product team lost tracking after releasing a redesigned checkout."
+    excerpt = "Our Head of Product owns the roadmap. We lost tracking after releasing a redesigned checkout."
     figure = "Product managers in Canada, 2025: 400 jobs"
     record = (
         '{"data":{"kind":"statistic","metric":"employment_count","population":"Product managers",'
@@ -410,23 +417,50 @@ async def test_parallel_research_cites_only_retrieved_passages(store: Store, pro
         )
 
     monkeypatch.setattr(research, "collect_evidence", collect)
-    response = ModelResponse(
-        parts=[
-            TextPart(
-                f"ROLE: Owns the roadmap. | evidence E1\n"
-                f"PAIN: {BREAKS} | evidence E1\n"
-                f"TRIGGER: {CREDITS} | evidence E99\n"
-                f"OBJECTION: {SPRINT}\n"
-                f"DEMOGRAPHIC_DATA: {record} | evidence E2\n"
-                f"DEMOGRAPHIC_DATA: {record.replace('400', '800')} | evidence E2"
-            )
+
+    def proposal(label: str, statement: str, quote: str, source: str = "E1", scope: str = "example"):
+        return {"label": label, "statement": statement, "scope": scope, "evidence": [{"id": source, "quote": quote}]}
+
+    proposals = [
+        proposal("ROLE", "Owns the roadmap.", "Head of Product owns the roadmap"),
+        proposal("ROLE", "Owns the roadmap.", "Head of Product owns the roadmap"),
+        proposal("PAIN", BREAKS, "lost tracking after releasing"),
+        proposal("TRIGGER", CREDITS, "lost tracking after releasing", "E99"),
+        proposal("TRIGGER", CREDITS, "lost tracking after releasing"),
+        proposal("OBJECTION", SPRINT, "This quote was never retrieved."),
+        proposal("DEMOGRAPHIC_DATA", record, figure, "E2", "statistic"),
+        proposal("DEMOGRAPHIC_DATA", record.replace("400", "800"), figure, "E2", "statistic"),
+    ]
+    seen = []
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(list(messages))
+        if len(seen) == 1:
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"findings": proposals})])
+        decisions = [
+            {"number": 1, "verdict": "supported"},
+            {"number": 2, "verdict": "supported"},
+            {"number": 3, "verdict": "unsupported"},
+            {"number": 4, "verdict": "context"},
+            {"number": 5, "verdict": "context"},
         ]
-    )
-    llm, seen = researching(response, store)
+        if incomplete_review:
+            decisions.pop()
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"decisions": decisions})])
+
+    llm = LlmRun(store, model=FunctionModel(respond))
     await execute_research(Workbench(store, llm, settings), SCOPE, started.id)
 
     assert searched == [True]
     found = await store.research.latest_for(SCOPE, "per_1")
+    request, review = seen
+    assert excerpt in str(request) and "acme.example" not in str(request)
+    assert CREDITS in str(review) and excerpt in str(review) and "E99" not in str(review)
+    if incomplete_review:
+        assert found is None
+        failed = await store.jobs.get(SCOPE, started.id)
+        assert failed is not None and failed.state == JobState.failed and failed.error == EVIDENCE_REVIEW_INCOMPLETE
+        return
     assert found is not None
     assert found.model == "gemini-4-neon"
     assert [claim.statement for claim in found.claims] == [BREAKS]
@@ -436,16 +470,58 @@ async def test_parallel_research_cites_only_retrieved_passages(store: Store, pro
     ]
     assert found.demographics is not None and len(found.demographics) == 1
     assert found.searches == ["Head of Product practitioner write-ups"]
-    (request,) = seen
-    assert excerpt in str(request) and "acme.example" not in str(request)
 
 
 @pytest.mark.record_store
 @pytest.mark.integration
-@pytest.mark.parametrize("cited", [True, False])
+@pytest.mark.parametrize("failure", [SEARCH_OUTAGE, NOTHING_FOUND, CUT_OFF])
+async def test_parallel_failure_preserves_the_last_report(store: Store, project: Project, monkeypatch, failure: str):
+    settings = Settings(parallel_api_key="offline")
+    started = await _started(store)
+    previous = await store.research.insert(SCOPE, saved_research())
+
+    async def collect(*args, **kwargs):
+        if failure == SEARCH_OUTAGE:
+            raise ParallelSearchError("Search unavailable.")
+        if failure == NOTHING_FOUND:
+            return EvidenceList([], [])
+        return EvidenceList([Passage("E1", "https://research.example/blog", "", "A report of budgeting.", (), None)], [])
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        assert failure == CUT_OFF
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"findings": []})], finish_reason="length")
+
+    monkeypatch.setattr(research, "collect_evidence", collect)
+    await execute_research(Workbench(store, LlmRun(store, model=FunctionModel(respond)), settings), SCOPE, started.id)
+    failed = await store.jobs.get(SCOPE, started.id)
+    assert failed is not None and failed.state == JobState.failed and failed.error == failure
+    assert await store.research.latest_for(SCOPE, "per_1") == previous
+
+
+@pytest.mark.record_store
+@pytest.mark.component
+async def test_parallel_research_rejects_a_persona_from_a_different_project(project: Project):
+    settings = Settings(parallel_api_key="offline")
+    llm, calls = researching(ModelResponse(parts=[]))
+    with pytest.raises(ValueError, match="different project"):
+        await research_persona(llm, settings, persona(project_id="proj_elsewhere"), project)
+    assert calls == []
+
+
+@pytest.mark.record_store
+@pytest.mark.integration
+@pytest.mark.parametrize("evidence", ["excerpt", "page", "none"])
 async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or_a_gap(
-    store: Store, project: Project, cited: bool
+    store: Store, project: Project, evidence: str, monkeypatch
 ):
+    quote_text = "Analysts in Canada, 2025: 400 jobs"
+    opened = []
+
+    async def read_page(self, url):
+        opened.append(url)
+        return SimpleNamespace(text=quote_text)
+
+    monkeypatch.setattr(research.PageReader, "open_page", read_page)
     asked = [ResearchModule.role, ResearchModule.demographics]
     target = await store.personas.insert(SCOPE, persona("per_1", research_modules=asked))
     await store.research.insert(
@@ -461,8 +537,8 @@ async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or
     output = replace(answer(), demographic_data=[line])
     response = provider_response(
         output,
-        {line: [BLOG]} if cited else {},
-        excerpts={BLOG: ["Analysts in Canada, 2025: 400 jobs"]},
+        {line: [BLOG]} if evidence != "none" else {},
+        excerpts={BLOG: [quote_text]} if evidence == "excerpt" else {},
     )
     llm, _ = researching(response, store)
     await execute_research(Workbench(store, llm, SETTINGS, locate), SCOPE, started.id)
@@ -470,10 +546,11 @@ async def test_a_full_refresh_replaces_legacy_demographics_with_verified_data_or
     latest = await store.research.latest_for(SCOPE, "per_1")
     assert latest is not None and latest.job_id == started.id
     assert latest.claims == [] and latest.demographics is not None
-    assert len(latest.demographics) == int(cited)
-    if cited:
+    assert len(latest.demographics) == int(evidence != "none")
+    if evidence != "none":
         assert latest.demographics[0].data.metric == "employment_count"
-        assert latest.sources[0].excerpts == ["Analysts in Canada, 2025: 400 jobs"]
+        assert latest.sources[0].excerpts == [quote_text]
+    assert bool(opened) == (evidence == "page")
     previous = await store.research.get(SCOPE, "res_1")
     assert previous is not None and previous.demographics is None
 
